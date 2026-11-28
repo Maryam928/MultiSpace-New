@@ -1,0 +1,371 @@
+@import "tailwindcss";
+
+/* Dark mode is driven by the `dark` class on <html> (D-13). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  MultiSpace design tokens.
+  - brand:    purple, the primary color
+  - sky:      soft blue accent
+  - mint:     mint green accent
+  - peach:    peach accent
+  - lavender: lavender accent
+  - ink:      neutral scale for text, borders and backgrounds
+*/
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+  --color-brand-950: #2e1065;
+
+  --color-sky-50: #f0f7ff;
+  --color-sky-100: #dfeeff;
+  --color-sky-200: #bcdcff;
+  --color-sky-300: #8cc4ff;
+  --color-sky-400: #5aa6f7;
+  --color-sky-500: #3b8beb;
+  --color-sky-600: #2a6fcc;
+  --color-sky-700: #2457a3;
+  --color-sky-900: #1d3a66;
+
+  --color-mint-50: #effcf6;
+  --color-mint-100: #d6f7e8;
+  --color-mint-200: #aeeed3;
+  --color-mint-300: #78dfb8;
+  --color-mint-400: #43c99a;
+  --color-mint-500: #22ad80;
+  --color-mint-600: #168b67;
+  --color-mint-700: #156f54;
+  --color-mint-900: #10493a;
+
+  --color-peach-50: #fff6f1;
+  --color-peach-100: #ffe9dc;
+  --color-peach-200: #ffd0b5;
+  --color-peach-300: #ffb088;
+  --color-peach-400: #fb8c5c;
+  --color-peach-500: #f26d3d;
+  --color-peach-600: #d9532a;
+  --color-peach-700: #b44023;
+  --color-peach-900: #6e2a1a;
+
+  --color-lavender-50: #faf7ff;
+  --color-lavender-100: #f3ecff;
+  --color-lavender-200: #e7dbff;
+  --color-lavender-300: #d4bfff;
+  --color-lavender-400: #bb9bf7;
+  --color-lavender-500: #a27cec;
+  --color-lavender-600: #8a60d6;
+  --color-lavender-700: #7049b0;
+  --color-lavender-900: #42306a;
+
+  --color-ink-25: #fcfcfe;
+  --color-ink-50: #f7f7fb;
+  --color-ink-100: #efeff5;
+  --color-ink-200: #e3e3ec;
+  --color-ink-300: #cbcbd8;
+  --color-ink-400: #9b9bb0;
+  --color-ink-500: #6f6f86;
+  --color-ink-600: #535369;
+  --color-ink-700: #3c3c50;
+  --color-ink-800: #26263a;
+  --color-ink-850: #1d1d2e;
+  --color-ink-900: #161625;
+  --color-ink-950: #0e0e19;
+
+  --shadow-soft: 0 1px 2px rgb(22 22 37 / 0.04), 0 4px 16px -4px rgb(22 22 37 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(22 22 37 / 0.05), 0 12px 32px -8px rgb(76 29 149 / 0.18);
+  --shadow-glow: 0 8px 24px -6px rgb(124 58 237 / 0.45);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-pop-in: pop-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --animate-slide-in: slide-in 220ms ease-out;
+  --animate-rise-in: rise-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-float-slow: float-slow 7s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-10px) scale(1.04); }
+}
+@keyframes slide-in {
+  from { transform: translateX(calc(-100% * var(--transform-direction, 1))); }
+  to { transform: translateX(0); }
+}
+
+[dir="rtl"] {
+  --transform-direction: -1;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Arabic typography: Cairo font replaces Inter when lang=ar */
+  html[lang="ar"] {
+    --font-sans: "Cairo", ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: normal;
+    letter-spacing: 0;
+  }
+
+  /* Professional Accent Color Themes (12 Palettes) */
+  html[data-accent="indigo"] {
+    --color-brand-50: #eef2ff;
+    --color-brand-100: #e0e7ff;
+    --color-brand-200: #c7d2fe;
+    --color-brand-300: #a5b4fc;
+    --color-brand-400: #818cf8;
+    --color-brand-500: #6366f1;
+    --color-brand-600: #4f46e5;
+    --color-brand-700: #4338ca;
+    --color-brand-800: #3730a3;
+    --color-brand-900: #312e81;
+    --color-brand-950: #1e1b4b;
+    --shadow-glow: 0 8px 24px -6px rgb(79 70 229 / 0.45);
+  }
+  html[data-accent="ocean"] {
+    --color-brand-50: #eff6ff;
+    --color-brand-100: #dbeafe;
+    --color-brand-200: #bfdbfe;
+    --color-brand-300: #93c5fd;
+    --color-brand-400: #60a5fa;
+    --color-brand-500: #3b82f6;
+    --color-brand-600: #2563eb;
+    --color-brand-700: #1d4ed8;
+    --color-brand-800: #1e40af;
+    --color-brand-900: #1e3a8a;
+    --color-brand-950: #172554;
+    --shadow-glow: 0 8px 24px -6px rgb(37 99 235 / 0.45);
+  }
+  html[data-accent="cyan"] {
+    --color-brand-50: #ecfeff;
+    --color-brand-100: #cffafe;
+    --color-brand-200: #a5f3fc;
+    --color-brand-300: #67e8f9;
+    --color-brand-400: #22d3ee;
+    --color-brand-500: #06b6d4;
+    --color-brand-600: #0891b2;
+    --color-brand-700: #0e7490;
+    --color-brand-800: #155e75;
+    --color-brand-900: #164e63;
+    --color-brand-950: #083344;
+    --shadow-glow: 0 8px 24px -6px rgb(8 145 178 / 0.45);
+  }
+  html[data-accent="teal"] {
+    --color-brand-50: #f0fdfa;
+    --color-brand-100: #ccfbf1;
+    --color-brand-200: #99f6e4;
+    --color-brand-300: #5eead4;
+    --color-brand-400: #2dd4bf;
+    --color-brand-500: #14b8a6;
+    --color-brand-600: #0d9488;
+    --color-brand-700: #0f766e;
+    --color-brand-800: #115e59;
+    --color-brand-900: #134e4a;
+    --color-brand-950: #042f2e;
+    --shadow-glow: 0 8px 24px -6px rgb(13 148 136 / 0.45);
+  }
+  html[data-accent="emerald"] {
+    --color-brand-50: #ecfdf5;
+    --color-brand-100: #d1fae5;
+    --color-brand-200: #a7f3d0;
+    --color-brand-300: #6ee7b7;
+    --color-brand-400: #34d399;
+    --color-brand-500: #10b981;
+    --color-brand-600: #059669;
+    --color-brand-700: #047857;
+    --color-brand-800: #065f46;
+    --color-brand-900: #064e3b;
+    --color-brand-950: #022c22;
+    --shadow-glow: 0 8px 24px -6px rgb(5 150 105 / 0.45);
+  }
+  html[data-accent="lime"] {
+    --color-brand-50: #f7fee7;
+    --color-brand-100: #ecfccb;
+    --color-brand-200: #d9f99d;
+    --color-brand-300: #bef264;
+    --color-brand-400: #a3e635;
+    --color-brand-500: #84cc16;
+    --color-brand-600: #65a30d;
+    --color-brand-700: #4d7c0f;
+    --color-brand-800: #3f6212;
+    --color-brand-900: #365314;
+    --color-brand-950: #1a2e05;
+    --shadow-glow: 0 8px 24px -6px rgb(101 163 13 / 0.45);
+  }
+  html[data-accent="amber"] {
+    --color-brand-50: #fffbeb;
+    --color-brand-100: #fef3c7;
+    --color-brand-200: #fde68a;
+    --color-brand-300: #fcd34d;
+    --color-brand-400: #fbbf24;
+    --color-brand-500: #f59e0b;
+    --color-brand-600: #d97706;
+    --color-brand-700: #b45309;
+    --color-brand-800: #92400e;
+    --color-brand-900: #78350f;
+    --color-brand-950: #451a03;
+    --shadow-glow: 0 8px 24px -6px rgb(217 119 6 / 0.45);
+  }
+  html[data-accent="coral"] {
+    --color-brand-50: #fff7ed;
+    --color-brand-100: #ffedd5;
+    --color-brand-200: #fed7aa;
+    --color-brand-300: #fdba74;
+    --color-brand-400: #fb923c;
+    --color-brand-500: #f97316;
+    --color-brand-600: #ea580c;
+    --color-brand-700: #c2410c;
+    --color-brand-800: #9a3412;
+    --color-brand-900: #7c2d12;
+    --color-brand-950: #431407;
+    --shadow-glow: 0 8px 24px -6px rgb(234 88 12 / 0.45);
+  }
+  html[data-accent="sunset"] {
+    --color-brand-50: #fff1f2;
+    --color-brand-100: #ffe4e6;
+    --color-brand-200: #fecdd3;
+    --color-brand-300: #fda4af;
+    --color-brand-400: #fb7185;
+    --color-brand-500: #f43f5e;
+    --color-brand-600: #e11d48;
+    --color-brand-700: #be123c;
+    --color-brand-800: #9f1239;
+    --color-brand-900: #881337;
+    --color-brand-950: #4c0519;
+    --shadow-glow: 0 8px 24px -6px rgb(225 29 72 / 0.45);
+  }
+  html[data-accent="fuchsia"] {
+    --color-brand-50: #fdf4ff;
+    --color-brand-100: #fae8ff;
+    --color-brand-200: #f5d0fe;
+    --color-brand-300: #f0abfc;
+    --color-brand-400: #e879f9;
+    --color-brand-500: #d946ef;
+    --color-brand-600: #c026d3;
+    --color-brand-700: #a21caf;
+    --color-brand-800: #86198f;
+    --color-brand-900: #701a75;
+    --color-brand-950: #4a044e;
+    --shadow-glow: 0 8px 24px -6px rgb(192 38 211 / 0.45);
+  }
+  html[data-accent="slate"] {
+    --color-brand-50: #f8fafc;
+    --color-brand-100: #f1f5f9;
+    --color-brand-200: #e2e8f0;
+    --color-brand-300: #cbd5e1;
+    --color-brand-400: #94a3b8;
+    --color-brand-500: #64748b;
+    --color-brand-600: #475569;
+    --color-brand-700: #334155;
+    --color-brand-800: #1e293b;
+    --color-brand-900: #0f172a;
+    --color-brand-950: #020617;
+    --shadow-glow: 0 8px 24px -6px rgb(71 85 105 / 0.4);
+  }
+
+  /* Aesthetic Theme Presets (Background & Surface Overrides) */
+  html.dark[data-theme-preset="cyber-midnight"] {
+    --color-ink-950: #06070b;
+    --color-ink-900: #0b0d17;
+    --color-ink-850: #121526;
+    --color-ink-800: #1a1e35;
+  }
+  html.dark[data-theme-preset="nordic-frost"] {
+    --color-ink-950: #080d1a;
+    --color-ink-900: #0f172a;
+    --color-ink-850: #17233e;
+    --color-ink-800: #202e4d;
+  }
+  html.dark[data-theme-preset="emerald-matrix"] {
+    --color-ink-950: #020d09;
+    --color-ink-900: #061a14;
+    --color-ink-850: #0c2720;
+    --color-ink-800: #14382f;
+  }
+  html.dark[data-theme-preset="sunset-aura"] {
+    --color-ink-950: #0f0517;
+    --color-ink-900: #180b24;
+    --color-ink-850: #231135;
+    --color-ink-800: #31184a;
+  }
+  html.dark[data-theme-preset="ocean-abyss"] {
+    --color-ink-950: #040d1a;
+    --color-ink-900: #08172e;
+    --color-ink-850: #0f2242;
+    --color-ink-800: #18315c;
+  }
+  html.dark[data-theme-preset="solar-amber"] {
+    --color-ink-950: #0f0a04;
+    --color-ink-900: #1c1408;
+    --color-ink-850: #2a1e0d;
+    --color-ink-800: #3b2b14;
+  }
+  html.dark[data-theme-preset="dracula-tech"] {
+    --color-ink-950: #0f0c17;
+    --color-ink-900: #1a1625;
+    --color-ink-850: #241f33;
+    --color-ink-800: #302a45;
+  }
+  html.dark[data-theme-preset="monochrome-luxury"] {
+    --color-ink-950: #080808;
+    --color-ink-900: #101010;
+    --color-ink-850: #181818;
+    --color-ink-800: #222222;
+  }
+  html[data-theme-preset="nordic-paper"]:not(.dark) {
+    --color-ink-50: #faf8f5;
+    --color-ink-100: #f3efe8;
+    --color-ink-200: #e7e0d5;
+  }
+
+  /* Charts, code blocks and URLs always render LTR regardless of page direction */
+  .dir-ltr {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-800 font-sans dark:bg-ink-950 dark:text-ink-100;
+  }
+  ::selection {
+    @apply bg-brand-200 text-brand-900;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+  /* Subtle scrollbars that work in both themes. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(155 155 176 / 0.4) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

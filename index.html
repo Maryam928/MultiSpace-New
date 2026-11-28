@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MultiSpace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Inter (Latin UI) + Cairo (Arabic UI) loaded together -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Apply the saved theme before React loads to avoid a flash of the wrong theme (D-13). -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('ms-theme') || 'system';
+          var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+          var a = localStorage.getItem('ms-accent') || 'violet';
+          document.documentElement.setAttribute('data-accent', a);
+        } catch (e) {}
+      })();
+    </script>
+    <!-- Apply the saved language/direction before React loads to avoid an RTL flash (D-14). -->
+    <script>
+      (function () {
+        try {
+          var l = localStorage.getItem('ms-lang') || 'en';
+          document.documentElement.setAttribute('lang', l);
+          document.documentElement.setAttribute('dir', l === 'ar' ? 'rtl' : 'ltr');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

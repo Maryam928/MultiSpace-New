@@ -1,0 +1,431 @@
+import { useEffect, useMemo, useState, useCallback } from 'react';
+import { Plus, ListTodo, CalendarRange, RefreshCw, Cpu, Layers, Trash2 } from 'lucide-react';
+import PageHeader from '../components/ui/PageHeader';
+import Button from '../components/ui/Button';
+import EmptyState from '../components/ui/EmptyState';
+import Spinner from '../components/ui/Spinner';
+import Alert from '../components/ui/Alert';
+import SegmentedControl from '../components/ui/SegmentedControl';
+import TaskFilters from '../features/tasks/components/TaskFilters';
+import TaskList from '../features/tasks/components/TaskList';
+import TaskTable from '../features/tasks/components/TaskTable';
+import KanbanBoard from '../features/tasks/components/KanbanBoard';
+import TaskCalendar from '../features/tasks/components/TaskCalendar';
+import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
+import TaskModal from '../features/tasks/components/TaskModal';
+import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
+import TrashBinModal from '../features/files/components/TrashBinModal';
+import CpuScheduler from '../features/scheduler/components/CpuScheduler';
+import { useSpaceScope } from '../features/workspaces/useSpaceScope';
+import { useAuth } from '../contexts/AuthContext';
+import { useWorkspaces } from '../contexts/WorkspaceContext';
+import { useToast } from '../contexts/ToastContext';
+import { useT } from '../contexts/LanguageContext';
+import {
+  getTasksForWorkspace,
+  getAllTasksForUser,
+  createTask,
+  updateTask,
+  deleteTask,
+  softDeleteTask,
+  restoreTask,
+  getLocalTrashTasks,
+} from '../services/tasks.service';
+
+const DEFAULT_FILTERS = { query: '', status: 'all', priority: 'all', sort: 'priority', space: 'all' };
+
+function sortTasks(list, sort) {
+  const far = 8.64e15;
+  const copy = [...list];
+  if (sort === 'priority') copy.sort((a, b) => a.priority - b.priority);
+  if (sort === 'due') copy.sort((a, b) => new Date(a.deadline || a.due_at || far) - new Date(b.deadline || b.due_at || far));
+  if (sort === 'duration') copy.sort((a, b) => (a.estimated_minutes || 0) - (b.estimated_minutes || 0));
+  if (sort === 'title') copy.sort((a, b) => a.title.localeCompare(b.title));
+  return copy;
+}
+
+/** Task Manager. Global at /app/tasks, or scoped to one space inside it. */
+export default function TasksPage() {
+  const { workspaceId, workspace, scoped } = useSpaceScope();
+  const { user } = useAuth();
+  const { workspaces, getSpace, refreshWorkspaces } = useWorkspaces();
+  const { toast } = useToast();
+  const { t } = useT();
+
+  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'scheduler'
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [view, setView] = useState('list'); // 'list' | 'table' | 'board'
+  const [selected, setSelected] = useState(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(null);
+  const [trashOpen, setTrashOpen] = useState(false);
+
+  const fetchTasks = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const trashIds = new Set(getLocalTrashTasks().map((t) => t.id));
+      const res = scoped && workspaceId
+        ? await getTasksForWorkspace(workspaceId, user.id)
+        : await getAllTasksForUser(user.id);
+
+      if (res.error) {
+        setError(res.error.message);
+      } else {
+        const raw = res.data || [];
+        setTasks(raw.filter((t) => !trashIds.has(t.id) && !t.deleted_at));
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to load tasks');
+    } finally {
+      setLoading(false);
+    }
+  }, [scoped, workspaceId, user?.id]);
+
+  useEffect(() => {
+    fetchTasks();
+  }, [fetchTasks]);
+
+  const handleSaveTask = async (data, initialTask) => {
+    if (initialTask) {
+      // Edit existing task
+      const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
+        title: data.title,
+        description: data.description,
+        status: data.status,
+        priority: data.priority,
+        estimatedMinutes: data.estimatedMinutes,
+        deadline: data.deadline,
+        arrivalAt: data.arrivalAt,
+      });
+
+      if (apiErr) {
+        toast({ title: 'Could not update task', description: apiErr.message, type: 'error' });
+        return { error: apiErr };
+      }
+
+      setTasks((prev) => prev.map((t) => (t.id === initialTask.id ? updated : t)));
+      refreshWorkspaces(true);
+      toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+      return { data: updated, error: null };
+    }
+
+    // Create new task
+    const targetSpace = scoped ? workspaceId : data.workspaceId || workspaces[0]?.id;
+    if (!targetSpace) {
+      toast({ title: 'Please select a space first', type: 'error' });
+      return;
+    }
+
+    const { data: created, error: apiErr } = await createTask({
+      userId: user.id,
+      workspaceId: targetSpace,
+      title: data.title,
+      description: data.description,
+      status: data.status,
+      priority: data.priority,
+      estimatedMinutes: data.estimatedMinutes,
+      deadline: data.deadline,
+      arrivalAt: data.arrivalAt,
+    });
+
+    if (apiErr) {
+      toast({ title: 'Could not create task', description: apiErr.message, type: 'error' });
+      return { error: apiErr };
+    }
+
+    setTasks((prev) => [created, ...prev]);
+    refreshWorkspaces(true);
+    toast({ title: 'Task created', description: `“${created.title}” was added.`, type: 'success' });
+    return { data: created, error: null };
+  };
+
+  const handleToggleStatus = async (task) => {
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    const { data: updated, error: apiErr } = await updateTask(task.id, user.id, {
+      status: nextStatus,
+    });
+
+    if (apiErr) {
+      toast({ title: 'Failed to update task', description: apiErr.message, type: 'error' });
+    } else {
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
+      refreshWorkspaces(true);
+      if (selected?.id === task.id) setSelected(null);
+      toast({
+        title: updated.status === 'done' ? 'Task completed' : 'Task reopened',
+        type: 'success',
+      });
+    }
+  };
+
+  const handleConfirmDelete = async (task) => {
+    const { error: apiErr } = await softDeleteTask(task, user.id);
+    if (apiErr) {
+      toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
+      return { error: apiErr };
+    }
+
+    setTasks((prev) => prev.filter((t) => t.id !== task.id));
+    refreshWorkspaces(true);
+    if (selected?.id === task.id) setSelected(null);
+    toast({
+      title: 'Task moved to trash',
+      description: `“${task.title}” unlinked.`,
+      type: 'info',
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          await restoreTask(task.id, user.id);
+          fetchTasks();
+          refreshWorkspaces(true);
+          toast({ title: 'Task restored', type: 'success' });
+        },
+      },
+    });
+    return { error: null };
+  };
+
+  const inSpace = scoped || filters.space === 'all'
+    ? tasks
+    : tasks.filter((t) => t.workspace_id === filters.space);
+
+  const visible = useMemo(() => {
+    const q = filters.query.trim().toLowerCase();
+    const list = inSpace.filter(
+      (t) =>
+        (view === 'board' || filters.status === 'all' || t.status === filters.status) &&
+        (filters.priority === 'all' || t.priority === Number(filters.priority)) &&
+        (!q || `${t.title} ${t.description || ''}`.toLowerCase().includes(q)),
+    );
+    return sortTasks(list, filters.sort);
+  }, [inSpace, filters, view]);
+
+  const counts = {
+    all: inSpace.length,
+    todo: inSpace.filter((t) => t.status === 'todo').length,
+    in_progress: inSpace.filter((t) => t.status === 'in_progress').length,
+    done: inSpace.filter((t) => t.status === 'done').length,
+    cancelled: inSpace.filter((t) => t.status === 'cancelled').length,
+  };
+
+  const isReadOnly = scoped && (workspace?.my_role === 'viewer' || workspace?.is_readonly);
+
+  const actions = (
+    <>
+      <Button
+        variant={activeTab === 'scheduler' ? 'primary' : 'secondary'}
+        icon={Cpu}
+        onClick={() => setActiveTab(activeTab === 'scheduler' ? 'tasks' : 'scheduler')}
+      >
+        {activeTab === 'scheduler' ? 'Tasks View' : 'CPU Scheduler'}
+      </Button>
+      <Button
+        variant="secondary"
+        icon={Trash2}
+        onClick={() => setTrashOpen(true)}
+      >
+        {t('files.trash') || 'Trash'}
+      </Button>
+      {!isReadOnly && (
+        <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+          {t('tasks.add')}
+        </Button>
+      )}
+    </>
+  );
+
+  return (
+    <div className="space-y-6">
+      {scoped ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-ink-900 dark:text-white">
+              {workspace?.name} Tasks
+            </h2>
+            <p className="text-xs text-ink-500 dark:text-ink-400">
+              Tasks independent to this space with CPU burst and arrival time simulation
+            </p>
+          </div>
+          <div className="flex gap-2">{actions}</div>
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow={t('tasks.eyebrow')}
+          title={t('tasks.title')}
+          description={t('tasks.description')}
+          actions={actions}
+        />
+      )}
+
+      {/* Main Mode Switcher Pill */}
+      <div className="flex items-center justify-between border-b border-ink-100 pb-3 dark:border-ink-800">
+        <SegmentedControl
+          label="Mode"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: 'tasks', label: 'Tasks Management', icon: ListTodo },
+            { value: 'scheduler', label: 'CPU Scheduling Simulation', icon: Cpu },
+          ]}
+        />
+        <span className="text-xs text-ink-400 hidden sm:inline">
+          {tasks.length} total tasks
+        </span>
+      </div>
+
+      {error && (
+        <div className="mb-5">
+          <Alert
+            tone="error"
+            title="Failed to load tasks"
+            action={
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchTasks}>
+                Retry
+              </Button>
+            }
+          >
+            {error}
+          </Alert>
+        </div>
+      )}
+
+      {/* Render View Depending on Active Tab */}
+      {activeTab === 'scheduler' ? (
+        <CpuScheduler
+          spaceTasks={inSpace}
+          workspaceName={scoped ? workspace?.name : 'All Spaces'}
+        />
+      ) : (
+        <>
+          <div className="mb-5">
+            <TaskFilters
+              filters={filters}
+              onChange={setFilters}
+              counts={counts}
+              view={view}
+              onViewChange={setView}
+              spaceOptions={
+                scoped
+                  ? null
+                  : [
+                      { value: 'all', label: 'All spaces' },
+                      ...workspaces.map((w) => ({ value: w.id, label: w.name })),
+                    ]
+              }
+            />
+          </div>
+
+          {loading ? (
+            <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+              <Spinner className="size-6 text-brand-500" />
+              <span className="ms-2 text-sm text-ink-500">Loading tasks…</span>
+            </div>
+          ) : visible.length === 0 ? (
+            <EmptyState
+              icon={ListTodo}
+              title={tasks.length === 0 ? 'No tasks yet' : 'No tasks match'}
+              description={
+                tasks.length === 0
+                  ? 'Get started by creating your first task in this space.'
+                  : 'Try a different search or filter.'
+              }
+              action={
+                tasks.length === 0 ? (
+                  <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+                    Create task
+                  </Button>
+                ) : (
+                  <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
+                    Reset filters
+                  </Button>
+                )
+              }
+            />
+          ) : view === 'table' ? (
+            <TaskTable
+              tasks={visible}
+              onSelect={setSelected}
+              onEdit={!isReadOnly ? (t) => setEditingTask(t) : undefined}
+              onDelete={!isReadOnly ? (t) => setDeletingTask(t) : undefined}
+              onToggleStatus={!isReadOnly ? handleToggleStatus : undefined}
+              showSpace={!scoped}
+              getSpace={getSpace}
+            />
+          ) : view === 'list' ? (
+            <TaskList
+              tasks={visible}
+              onSelect={setSelected}
+              showSpace={!scoped}
+            />
+          ) : view === 'calendar' ? (
+            <TaskCalendar
+              tasks={visible}
+              onSelect={setSelected}
+            />
+          ) : (
+            <KanbanBoard
+              tasks={visible}
+              onSelect={setSelected}
+              showSpace={!scoped}
+            />
+          )}
+        </>
+      )}
+
+          {/* Task Details Modal */}
+          {selected && (
+            <TaskDetailsModal
+              task={selected}
+              onClose={() => setSelected(null)}
+              onMarkDone={!isReadOnly ? () => handleToggleStatus(selected) : undefined}
+              onDelete={!isReadOnly ? () => {
+                const t = selected;
+                setSelected(null);
+                setDeletingTask(t);
+              } : undefined}
+              onEdit={!isReadOnly ? (t) => {
+                setSelected(null);
+                setEditingTask(t);
+              } : undefined}
+            />
+          )}
+
+      {/* Create / Edit Task Modal */}
+      <TaskModal
+        open={createOpen || Boolean(editingTask)}
+        initialTask={editingTask}
+        workspaceId={workspaceId || (workspaces[0]?.id)}
+        workspaces={workspaces}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingTask(null);
+        }}
+        onSave={handleSaveTask}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <DeleteTaskModal
+        open={Boolean(deletingTask)}
+        task={deletingTask}
+        onClose={() => setDeletingTask(null)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Trash Bin Modal */}
+      <TrashBinModal
+        open={trashOpen}
+        onClose={() => setTrashOpen(false)}
+        onRestored={() => {
+          fetchTasks();
+          refreshWorkspaces(true);
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,247 @@
+import { useState, useId, useEffect } from 'react';
+import Modal from '../../../components/ui/Modal';
+import Button from '../../../components/ui/Button';
+import { Field, Input, Select } from '../../../components/ui/FormControls';
+import Alert from '../../../components/ui/Alert';
+import { TASK_STATUSES } from '../../../lib/constants';
+
+function toLocalDatetimeString(dateValue) {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  const year = d.getFullYear();
+  const month = pad(d.getMonth() + 1);
+  const day = pad(d.getDate());
+  const hours = pad(d.getHours());
+  const minutes = pad(d.getMinutes());
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+export const PRIORITY_SELECT_OPTIONS = [
+  { value: 1, label: 'High (P1)' },
+  { value: 2, label: 'Medium (P2)' },
+  { value: 3, label: 'Low (P3)' },
+  { value: 4, label: 'Low (P4)' },
+  { value: 5, label: 'Minimal (P5)' },
+];
+
+export default function TaskModal({
+  open,
+  onClose,
+  workspaceId,
+  initialTask = null,
+  workspaces = [],
+  onSave,
+}) {
+  const isEdit = Boolean(initialTask);
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [status, setStatus] = useState('todo');
+  const [priority, setPriority] = useState(2);
+  const [estimatedMinutes, setEstimatedMinutes] = useState(30);
+  const [arrivalAt, setArrivalAt] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [selectedWorkspace, setSelectedWorkspace] = useState('');
+  const [error, setError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const titleId = useId();
+  const descId = useId();
+  const statusId = useId();
+  const priorityId = useId();
+  const estId = useId();
+  const arrId = useId();
+  const dueId = useId();
+  const spaceId = useId();
+
+  useEffect(() => {
+    if (open) {
+      if (initialTask) {
+        setTitle(initialTask.title || '');
+        setDescription(initialTask.description || '');
+        setStatus(initialTask.status || 'todo');
+        setPriority(Number(initialTask.priority) || 2);
+        setEstimatedMinutes(Number(initialTask.estimated_minutes ?? initialTask.estimatedMinutes) || 30);
+        setArrivalAt(toLocalDatetimeString(initialTask.arrival_at || initialTask.arrivalAt));
+        setDeadline(toLocalDatetimeString(initialTask.deadline));
+        setSelectedWorkspace(initialTask.workspace_id || workspaceId || '');
+      } else {
+        setTitle('');
+        setDescription('');
+        setStatus('todo');
+        setPriority(2); // Default Medium
+        setEstimatedMinutes(30);
+        setArrivalAt(toLocalDatetimeString(new Date()));
+        setDeadline('');
+        setSelectedWorkspace(workspaceId || (workspaces[0]?.id || ''));
+      }
+      setError(null);
+      setSubmitting(false);
+    }
+  }, [open, initialTask, workspaceId, workspaces]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setError('Please enter a task title.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+
+    const payload = {
+      workspaceId: selectedWorkspace || workspaceId,
+      title: trimmedTitle,
+      description: description.trim() || null,
+      status,
+      priority: Number(priority),
+      estimatedMinutes: Math.max(1, Number(estimatedMinutes) || 1),
+      arrivalAt: arrivalAt ? new Date(arrivalAt).toISOString() : new Date().toISOString(),
+      deadline: deadline ? new Date(deadline).toISOString() : null,
+    };
+
+    try {
+      const res = await onSave(payload, initialTask);
+      if (res?.error) {
+        setError(res.error.message || 'Failed to save task.');
+        setSubmitting(false);
+      } else {
+        onClose();
+      }
+    } catch (err) {
+      setError(err.message || 'An unexpected error occurred.');
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={isEdit ? 'Edit Task' : 'Create New Task'}
+      description={
+        isEdit
+          ? 'Update task details, scheduling parameters, and completion status.'
+          : 'Add a new task with estimated burst time, arrival time, and priority.'
+      }
+      size="md"
+      footer={
+        <div className="flex w-full items-center justify-between gap-3">
+          <Button variant="ghost" type="button" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" form="task-form" loading={submitting}>
+            {isEdit ? 'Save Changes' : 'Create Task'}
+          </Button>
+        </div>
+      }
+    >
+      <form id="task-form" onSubmit={handleSubmit} className="space-y-4">
+        {error && <Alert tone="error" title={error} />}
+
+        <Field label="Task Title" htmlFor={titleId}>
+          <Input
+            id={titleId}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Implement CPU scheduler"
+            required
+            autoFocus
+          />
+        </Field>
+
+        <Field label="Description (Optional)" htmlFor={descId}>
+          <Input
+            id={descId}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Details, steps, or requirements"
+          />
+        </Field>
+
+        {workspaces.length > 0 && !workspaceId && (
+          <Field label="Space" htmlFor={spaceId}>
+            <Select
+              id={spaceId}
+              value={selectedWorkspace}
+              onChange={(e) => setSelectedWorkspace(e.target.value)}
+              options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
+            />
+          </Field>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Status" htmlFor={statusId}>
+            <Select
+              id={statusId}
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              options={TASK_STATUSES}
+            />
+          </Field>
+
+          <Field
+            label="Priority"
+            htmlFor={priorityId}
+            hint="Smaller number = higher urgency (1 = Highest)"
+          >
+            <Select
+              id={priorityId}
+              value={priority}
+              onChange={(e) => setPriority(Number(e.target.value))}
+              options={PRIORITY_SELECT_OPTIONS}
+            />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field
+            label="Estimated Burst Time (min)"
+            htmlFor={estId}
+            hint="CPU burst execution duration"
+          >
+            <Input
+              id={estId}
+              type="number"
+              min="1"
+              max="1440"
+              value={estimatedMinutes}
+              onChange={(e) => setEstimatedMinutes(e.target.value)}
+              required
+            />
+          </Field>
+
+          <Field
+            label="Arrival Time"
+            htmlFor={arrId}
+            hint="When this task is submitted"
+          >
+            <Input
+              id={arrId}
+              type="datetime-local"
+              value={arrivalAt}
+              onChange={(e) => setArrivalAt(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        <Field
+          label="Deadline (Optional)"
+          htmlFor={dueId}
+          hint="Target date and time for task delivery"
+        >
+          <Input
+            id={dueId}
+            type="datetime-local"
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+          />
+        </Field>
+      </form>
+    </Modal>
+  );
+}

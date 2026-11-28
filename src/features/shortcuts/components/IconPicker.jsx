@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import {
+  Globe,
+  GitBranch,
+  Terminal,
+  Database,
+  BookOpen,
+  Mail,
+  Calendar,
+  MessageSquare,
+  Music,
+  Palette,
+  FileText,
+  Code,
+  CheckCircle,
+  Video,
+  Briefcase,
+  Sparkles,
+  Layers,
+  Link as LinkIcon,
+  Upload,
+} from 'lucide-react';
+import {
+  GithubIcon,
+  FigmaIcon,
+  GoogleDriveIcon,
+  SlackIcon,
+  NotionIcon,
+  VscodeIcon,
+  DiscordIcon,
+  SpotifyIcon,
+  YoutubeIcon,
+  LinearIcon,
+  TrelloIcon,
+  ZoomIcon,
+  ChatGptIcon,
+} from './BrandAppIcon';
+import { ACCENTS } from '../../../lib/constants';
+import { cn } from '../../../utils/cn';
+
+export const APP_ICONS_MAP = {
+  github: GithubIcon,
+  figma: FigmaIcon,
+  gdrive: GoogleDriveIcon,
+  slack: SlackIcon,
+  notion: NotionIcon,
+  vscode: VscodeIcon,
+  discord: DiscordIcon,
+  spotify: SpotifyIcon,
+  youtube: YoutubeIcon,
+  linear: LinearIcon,
+  trello: TrelloIcon,
+  zoom: ZoomIcon,
+  chatgpt: ChatGptIcon,
+  globe: Globe,
+  'git-branch': GitBranch,
+  terminal: Terminal,
+  database: Database,
+  'book-open': BookOpen,
+  mail: Mail,
+  calendar: Calendar,
+  'message-square': MessageSquare,
+  music: Music,
+  palette: Palette,
+  'file-text': FileText,
+  code: Code,
+  'check-circle': CheckCircle,
+  video: Video,
+  briefcase: Briefcase,
+  sparkles: Sparkles,
+  layers: Layers,
+  link: LinkIcon,
+};
+
+export const AVAILABLE_COLORS = ['sky', 'violet', 'mint', 'peach', 'lavender', 'rose'];
+
+/**
+ * Visual icon and color picker for application shortcuts.
+ */
+export default function IconPicker({
+  selectedIcon = 'globe',
+  selectedColor = 'sky',
+  onSelectIcon,
+  onSelectColor,
+}) {
+  const IconComponent = APP_ICONS_MAP[selectedIcon] || Globe;
+  const accent = ACCENTS[selectedColor] || ACCENTS.sky;
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-ink-100 bg-ink-50/50 p-4 dark:border-ink-800 dark:bg-ink-850/50">
+      {/* Live Preview */}
+      <div className="flex items-center gap-3">
+        <div
+          className={cn(
+            'grid size-12 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-soft transition-all',
+            accent.gradient,
+          )}
+        >
+          <IconComponent className="size-6" />
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-ink-800 dark:text-ink-100">
+            Icon & Color Accent
+          </p>
+          <p className="text-[11px] text-ink-500 dark:text-ink-400">
+            Customize how your application launcher tile appears in your workspace.
+          </p>
+        </div>
+      </div>
+
+      {/* Color Swatches */}
+      <div>
+        <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+          Accent Color
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {AVAILABLE_COLORS.map((c) => {
+            const acc = ACCENTS[c];
+            const isSelected = selectedColor === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => onSelectColor(c)}
+                aria-label={`Select ${acc.label} color`}
+                className={cn(
+                  'grid size-7 place-items-center rounded-full transition-all',
+                  acc.solid,
+                  isSelected
+                    ? 'ring-4 ring-brand-500/30 scale-110 shadow-sm'
+                    : 'opacity-80 hover:opacity-100 hover:scale-105',
+                )}
+              >
+                {isSelected && <span className="size-2 rounded-full bg-white shadow-sm" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Icon Grid */}
+      <div>
+        <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+          Select Icon
+        </label>
+        <div className="grid grid-cols-6 gap-2 sm:grid-cols-9">
+          {Object.entries(APP_ICONS_MAP).map(([key, Comp]) => {
+            const isSelected = selectedIcon === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onSelectIcon(key)}
+                title={key}
+                className={cn(
+                  'grid size-9 place-items-center rounded-xl border transition-all',
+                  isSelected
+                    ? 'border-brand-500 bg-brand-50 text-brand-600 ring-2 ring-brand-500/20 dark:border-brand-400 dark:bg-brand-950/40 dark:text-brand-300'
+                    : 'border-ink-200 bg-white text-ink-600 hover:border-brand-200 hover:bg-ink-50 dark:border-ink-700 dark:bg-ink-800 dark:text-ink-300 dark:hover:bg-ink-750',
+                )}
+              >
+                <Comp className="size-4" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

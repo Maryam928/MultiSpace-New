@@ -1,0 +1,394 @@
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { useAuth } from './AuthContext';
+import { useToast } from './ToastContext';
+import {
+  getMyWorkspaces,
+  createWorkspace,
+  updateWorkspace,
+  deleteWorkspace,
+  seedDefaultWorkspaces,
+  isSpaceSuspendedLocally,
+  setSpaceSuspendedLocally,
+  getLocalTrashSpaces,
+  softDeleteWorkspace,
+  restoreWorkspace,
+} from '../services/workspaces.service';
+import { getAllTasksForUser, getLocalTrashTasks } from '../services/tasks.service';
+import { getAllFilesForUser, getLocalTrashFiles } from '../services/files.service';
+import { leaveSpace, listMyInvites, respondToInvite, getLocalSpaceRole, setLocalSpaceRole } from '../services/invites.service';
+
+const WorkspaceContext = createContext(null);
+
+export function WorkspaceProvider({ children }) {
+  const { user, session } = useAuth();
+  const { toast } = useToast();
+
+  const [workspaces, setWorkspaces] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [incomingInvites, setIncomingInvites] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  // Load workspaces, tasks, and files for the signed-in user
+  const loadData = useCallback(async (isSilent = false) => {
+    if (!user?.id) {
+      setWorkspaces([]);
+      setTasks([]);
+      setFiles([]);
+      setIncomingInvites([]);
+      setLoading(false);
+      return;
+    }
+
+    if (!isSilent) setLoading(true);
+    setError(null);
+
+    try {
+      const [wsRes, tasksRes, filesRes, invitesRes] = await Promise.all([
+        getMyWorkspaces(user.id),
+        getAllTasksForUser(user.id),
+        getAllFilesForUser(user.id),
+        listMyInvites(),
+      ]);
+
+      if (wsRes.error) {
+        console.error('Failed to load workspaces:', wsRes.error);
+        setError(wsRes.error.message);
+      } else {
+        const trashSpaceIds = new Set(getLocalTrashSpaces().map((s) => s.id));
+        setWorkspaces(
+          (wsRes.data || [])
+            .filter((w) => !trashSpaceIds.has(w.id) && !w.deleted_at && !w.is_archived)
+            .map((workspace) => {
+              const isOwner = workspace.user_id === user.id;
+              const assignedRole = isOwner ? 'owner' : (workspace.role || getLocalSpaceRole(workspace.id, 'viewer'));
+              const isSuspended = workspace.is_suspended || isSpaceSuspendedLocally(workspace.id);
+              return {
+                ...workspace,
+                is_suspended: Boolean(isSuspended),
+                my_role: assignedRole,
+                is_readonly: assignedRole === 'viewer',
+              };
+            }),
+        );
+      }
+
+      setIncomingInvites(invitesRes.data || []);
+
+      if (tasksRes.data) {
+        const trashTaskIds = new Set(getLocalTrashTasks().map((t) => t.id));
+        setTasks(tasksRes.data.filter((t) => !trashTaskIds.has(t.id) && !t.deleted_at));
+      }
+      if (filesRes.data) {
+        const trashFileIds = new Set(getLocalTrashFiles().map((f) => f.id));
+        setFiles(filesRes.data.filter((f) => !trashFileIds.has(f.id) && !f.deleted_at));
+      }
+    } catch (err) {
+      console.error('Unexpected error loading space data:', err);
+      setError(err.message || 'Failed to load workspaces');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData, session]);
+
+  // Create a new space
+  const createSpace = useCallback(
+    async ({ name, description, icon, color, type }) => {
+      if (!user?.id) return { data: null, error: new Error('You must be logged in to create a space') };
+
+      const trimmedName = (name || '').trim();
+      if (!trimmedName) {
+        const err = new Error('Space name is required');
+        return { data: null, error: err };
+      }
+
+      const { data, error: apiErr } = await createWorkspace({
+        userId: user.id,
+        name: trimmedName,
+        description,
+        icon,
+        color,
+        type,
+      });
+
+      if (apiErr) {
+        toast({
+          title: 'Could not create space',
+          description: apiErr.message || 'Please check your inputs and try again.',
+          type: 'error',
+        });
+        return { data: null, error: apiErr };
+      }
+
+      setWorkspaces((prev) => [...prev, { ...data, my_role: 'owner' }]);
+      toast({
+        title: 'Space created',
+        description: `“${data.name}” is ready to use.`,
+        type: 'success',
+      });
+      return { data, error: null };
+    },
+    [user?.id, toast],
+  );
+
+  // Update an existing space
+  const updateSpace = useCallback(
+    async (workspaceId, patch) => {
+      if (!user?.id) return { data: null, error: new Error('You must be logged in') };
+
+      const { data, error: apiErr } = await updateWorkspace(workspaceId, user.id, patch);
+
+      if (apiErr) {
+        toast({
+          title: 'Could not update space',
+          description: apiErr.message || 'Failed to save changes.',
+          type: 'error',
+        });
+        return { data: null, error: apiErr };
+      }
+
+      const updatedRecord = data ? { ...data } : {};
+      if (patch.is_suspended !== undefined) {
+        updatedRecord.is_suspended = Boolean(patch.is_suspended);
+        setSpaceSuspendedLocally(workspaceId, Boolean(patch.is_suspended));
+      }
+
+      setWorkspaces((prev) =>
+        prev.map((w) =>
+          w.id === workspaceId
+            ? { ...w, ...updatedRecord, my_role: w.my_role || 'owner' }
+            : w,
+        ),
+      );
+      toast({
+        title: patch.is_suspended !== undefined
+          ? (patch.is_suspended ? 'Space suspended' : 'Space resumed')
+          : 'Space updated',
+        description: patch.is_suspended !== undefined
+          ? (patch.is_suspended
+              ? 'This space has been suspended (Process State: Suspended).'
+              : 'This space is active and ready for focus.')
+          : 'Your changes have been saved.',
+        type: 'success',
+      });
+      return { data: { ...data, ...updatedRecord }, error: null };
+    },
+    [user?.id, toast],
+  );
+
+  // Soft delete a space
+  const deleteSpace = useCallback(
+    async (workspaceId) => {
+      if (!user?.id) return { error: new Error('You must be logged in') };
+
+      const target = workspaces.find((w) => w.id === workspaceId);
+      const spaceName = target?.name || 'Space';
+
+      const { error: apiErr } = await softDeleteWorkspace(target || { id: workspaceId, name: spaceName }, user.id);
+
+      if (apiErr) {
+        toast({
+          title: 'Could not delete space',
+          description: apiErr.message || 'Failed to remove space.',
+          type: 'error',
+        });
+        return { error: apiErr };
+      }
+
+      setWorkspaces((prev) => prev.filter((w) => w.id !== workspaceId));
+
+      toast({
+        title: 'Space moved to trash',
+        description: `“${spaceName}” unlinked.`,
+        type: 'info',
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            await restoreWorkspace(workspaceId, user.id);
+            await loadData(true);
+            toast({ title: 'Space restored', type: 'success' });
+          },
+        },
+      });
+      return { error: null };
+    },
+    [user?.id, workspaces, toast, loadData],
+  );
+
+  const respondToSpaceInvite = useCallback(
+    async (invite, accept) => {
+      const { error: apiErr } = await respondToInvite(invite.id, accept);
+      if (apiErr) {
+        toast({
+          title: accept ? 'Could not accept invite' : 'Could not decline invite',
+          description: apiErr.message,
+          type: 'error',
+        });
+        return { error: apiErr };
+      }
+
+      setIncomingInvites((prev) => prev.filter((item) => item.id !== invite.id));
+      toast({
+        title: accept ? 'Invite accepted' : 'Invite declined',
+        description: accept
+          ? `You can now open “${invite.space_name}”.`
+          : `You declined the invite to “${invite.space_name}”.`,
+        type: 'success',
+      });
+
+      if (accept) {
+        // Retrieve role from invite metadata if present
+        if (invite.role) {
+          setLocalSpaceRole(invite.workspace_id, invite.role);
+        } else {
+          try {
+            const rolesKey = `ms-invite-roles-${invite.workspace_id}`;
+            const stored = JSON.parse(localStorage.getItem(rolesKey) || '{}');
+            const myEmail = user?.email?.toLowerCase();
+            if (myEmail && stored[myEmail]) {
+              setLocalSpaceRole(invite.workspace_id, stored[myEmail]);
+            }
+          } catch {}
+        }
+        await loadData(true);
+      }
+      return { error: null };
+    },
+    [toast, loadData],
+  );
+
+  const leaveSharedSpace = useCallback(
+    async (workspaceId) => {
+      const target = workspaces.find((w) => w.id === workspaceId);
+      const { error: apiErr } = await leaveSpace(workspaceId);
+      if (apiErr) {
+        toast({
+          title: 'Could not leave space',
+          description: apiErr.message,
+          type: 'error',
+        });
+        return { error: apiErr };
+      }
+
+      setWorkspaces((prev) => prev.filter((w) => w.id !== workspaceId));
+      setTasks((prev) => prev.filter((t) => t.workspace_id !== workspaceId));
+      setFiles((prev) => prev.filter((f) => f.workspace_id !== workspaceId));
+      toast({
+        title: 'You left the space',
+        description: target?.name ? `“${target.name}” is no longer in your list.` : 'The space was removed from your list.',
+        type: 'success',
+      });
+      return { error: null };
+    },
+    [workspaces, toast],
+  );
+
+  // Seed default starter spaces
+  const seedStarterSpaces = useCallback(async () => {
+    if (!user?.id) return { data: [], error: null };
+    setLoading(true);
+    const { data, error: apiErr } = await seedDefaultWorkspaces(user.id);
+    if (apiErr) {
+      toast({
+        title: 'Failed to create starter spaces',
+        description: apiErr.message,
+        type: 'error',
+      });
+      setLoading(false);
+      return { data: null, error: apiErr };
+    }
+
+    setWorkspaces((data || []).map((workspace) => ({ ...workspace, my_role: 'owner' })));
+    setLoading(false);
+    toast({
+      title: 'Starter spaces created',
+      description: 'Study, Coding, Work, and Personal spaces were set up for you.',
+      type: 'success',
+    });
+    return { data, error: null };
+  }, [user?.id, toast]);
+
+  // Calculate live usage for a given space id
+  const getUsageFor = useCallback(
+    (spaceId) => {
+      const spaceTasks = spaceId ? tasks.filter((t) => t.workspace_id === spaceId) : tasks;
+      const spaceFiles = spaceId ? files.filter((f) => f.workspace_id === spaceId) : files;
+
+      const activeTasks = spaceTasks.filter((t) => t.status !== 'cancelled');
+      const todo = spaceTasks.filter((t) => t.status === 'todo').length;
+      const inProgress = spaceTasks.filter((t) => t.status === 'in_progress').length;
+      const done = spaceTasks.filter((t) => t.status === 'done').length;
+      const cancelled = spaceTasks.filter((t) => t.status === 'cancelled').length;
+
+      const plannedMinutes = activeTasks.reduce((s, t) => s + (t.estimated_minutes || 0), 0);
+      const completedMinutes = spaceTasks
+        .filter((t) => t.status === 'done')
+        .reduce((s, t) => s + (t.estimated_minutes || 0), 0);
+
+      const filesBytes = spaceFiles.reduce((s, f) => s + (f.file_size || 0), 0);
+      const now = new Date();
+      const overdue = spaceTasks.filter(
+        (t) => t.deadline && t.status !== 'done' && t.status !== 'cancelled' && new Date(t.deadline) < now,
+      ).length;
+
+      return {
+        workspace_id: spaceId,
+        tasks_total: spaceTasks.length,
+        todo,
+        in_progress: inProgress,
+        done,
+        cancelled,
+        planned_minutes: plannedMinutes,
+        completed_minutes: completedMinutes,
+        files_count: spaceFiles.length,
+        files_bytes: filesBytes,
+        vault_bytes: 0,
+        overdue,
+      };
+    },
+    [tasks, files],
+  );
+
+  const getSpace = useCallback(
+    (spaceId) => {
+      return workspaces.find((w) => w.id === spaceId) || null;
+    },
+    [workspaces],
+  );
+
+  const value = useMemo(
+    () => ({
+      workspaces,
+      loading,
+      error,
+      refreshWorkspaces: loadData,
+      createSpace,
+      updateSpace,
+      deleteSpace,
+      seedStarterSpaces,
+      getSpace,
+      getUsageFor,
+      tasks,
+      files,
+      incomingInvites,
+      respondToSpaceInvite,
+      leaveSharedSpace,
+    }),
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, files, incomingInvites, respondToSpaceInvite, leaveSharedSpace],
+  );
+
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+}
+
+export function useWorkspaces() {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error('useWorkspaces must be used within a WorkspaceProvider');
+  }
+  return ctx;
+}
