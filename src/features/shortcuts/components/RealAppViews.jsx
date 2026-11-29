@@ -1,5 +1,11 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  CalendarDays,
+  MapPin,
+  Video,
+  PlayCircle,
   ExternalLink,
   FileText,
   GitPullRequest,
@@ -30,6 +36,8 @@ const READ_SCOPE = {
   gmail: { en: 'Read-only: inbox subjects, senders and unread count. We can never send or delete mail.', ar: 'قراءة فقط: عناوين الرسائل والمرسلين وعدد غير المقروء. لا يمكننا إرسال أو حذف أي رسالة.' },
   github: { en: 'Read-only: your notifications and profile. No access to change your code.', ar: 'قراءة فقط: تنبيهاتك وملفك الشخصي. لا يوجد أي صلاحية لتعديل الكود.' },
   'google-drive': { en: 'Read-only: file names and who changed them. File contents stay private.', ar: 'قراءة فقط: أسماء الملفات ومن عدّلها. محتوى الملفات لا نقرأه.' },
+  'google-calendar': { en: 'Read-only: your upcoming events. We can never create, change or delete an event.', ar: 'قراءة فقط: مواعيدك الجاية. لا يمكننا إضافة أو تعديل أو حذف أي ميعاد.' },
+  youtube: { en: 'Read-only: your subscriptions and their new videos. We can never like, comment or upload.', ar: 'قراءة فقط: اشتراكاتك والفيديوهات الجديدة. لا يمكننا عمل لايك أو تعليق أو رفع أي فيديو.' },
 };
 
 // ── Sign-in / problem states ────────────────────────────────────────────────
@@ -308,7 +316,157 @@ function DriveView({ view, isAr }) {
   );
 }
 
-const VIEWS = { gmail: GmailView, github: GitHubView, 'google-drive': DriveView };
+// ── YouTube ─────────────────────────────────────────────────────────────────
+/** Videos from subscriptions; clicking one plays it right here through YouTube's embed player. */
+function YouTubeView({ view, isAr }) {
+  const [playing, setPlaying] = useState(null);
+
+  if (playing) {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setPlaying(null)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800"
+          >
+            <ArrowLeft className="size-3.5 rtl:-scale-x-100" /> {isAr ? 'رجوع للفيديوهات' : 'Back to videos'}
+          </button>
+          <button
+            type="button"
+            onClick={() => openExternal(playing.url)}
+            className="inline-flex items-center gap-1 text-xs text-ink-400 hover:text-ink-700 dark:hover:text-ink-200"
+          >
+            <ExternalLink className="size-3.5" /> YouTube
+          </button>
+        </div>
+        <div className="px-4">
+          <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
+            <iframe
+              title={playing.title}
+              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(playing.id)}?autoplay=1&rel=0`}
+              className="size-full border-0"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+          </div>
+          <p className="mt-3 text-sm font-bold text-ink-900 dark:text-white">{playing.title}</p>
+          <p className="text-xs text-ink-500 dark:text-ink-400">
+            {playing.channel} · {formatRelative(new Date(playing.publishedAt))}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="px-4 pt-3 pb-2 text-xs font-bold uppercase tracking-wide text-ink-400">
+        {isAr ? 'جديد من اشتراكاتك' : 'New from your subscriptions'} · {view.subscriptionCount}{' '}
+        {isAr ? 'قناة' : 'channels'}
+      </div>
+      {view.videos.length === 0 ? (
+        <Empty>{isAr ? 'لا توجد فيديوهات جديدة من اشتراكاتك.' : 'No new videos from your subscriptions.'}</Empty>
+      ) : (
+        <ul className="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2">
+          {view.videos.map((v) => (
+            <li key={v.id}>
+              <button type="button" onClick={() => setPlaying(v)} className="group w-full text-start">
+                <span className="relative block aspect-video overflow-hidden rounded-xl bg-ink-100 dark:bg-ink-800">
+                  {v.thumbnail && (
+                    <img src={v.thumbnail} alt="" className="size-full object-cover transition group-hover:scale-105" referrerPolicy="no-referrer" />
+                  )}
+                  <span className="absolute inset-0 grid place-items-center bg-black/0 transition group-hover:bg-black/30">
+                    <PlayCircle className="size-10 text-white opacity-0 drop-shadow transition group-hover:opacity-100" />
+                  </span>
+                </span>
+                <span className="mt-1.5 block line-clamp-2 text-sm font-semibold leading-snug text-ink-900 dark:text-white">{v.title}</span>
+                <span className="block truncate text-xs text-ink-500 dark:text-ink-400">
+                  {v.channel} · {formatRelative(new Date(v.publishedAt))}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+// ── Google Calendar ─────────────────────────────────────────────────────────
+function CalendarView({ view, isAr }) {
+  const locale = isAr ? 'ar-EG' : undefined;
+  const dayFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  const timeFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
+  const dayKey = (e) => (e.allDay ? e.start : new Date(e.start).toDateString());
+  const dayDate = (e) => (e.allDay ? new Date(`${e.start}T00:00:00`) : new Date(e.start));
+  const today = new Date().toDateString();
+  const tomorrow = new Date(Date.now() + 86400000).toDateString();
+
+  const groups = [];
+  view.events.forEach((e) => {
+    const key = dayKey(e);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.events.push(e);
+    else groups.push({ key, date: dayDate(e), events: [e] });
+  });
+
+  const label = (d) => {
+    const s = d.toDateString();
+    if (s === today) return isAr ? 'النهارده' : 'Today';
+    if (s === tomorrow) return isAr ? 'بكرة' : 'Tomorrow';
+    return dayFmt.format(d);
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-ink-400">
+        <CalendarDays className="size-3.5" /> {isAr ? 'مواعيدك في الأسبوعين الجايين' : 'Next two weeks'}
+      </div>
+      {groups.length === 0 ? (
+        <Empty>{isAr ? 'مفيش مواعيد في الأسبوعين الجايين.' : 'No events in the next two weeks.'}</Empty>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key} className="pt-2">
+            <h3 className="px-4 pb-1 text-xs font-bold text-brand-600 dark:text-brand-300">{label(g.date)}</h3>
+            <ul className="divide-y divide-ink-100 dark:divide-ink-800">
+              {g.events.map((e) => (
+                <Row key={`${e.id}:${e.start}`} onClick={() => openExternal(e.url)}>
+                  <span className="w-16 shrink-0 pt-0.5 text-xs font-semibold text-ink-500 dark:text-ink-400">
+                    {e.allDay ? (isAr ? 'طول اليوم' : 'All day') : timeFmt.format(new Date(e.start))}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink-900 dark:text-white">{e.title}</span>
+                    {e.location && (
+                      <span className="flex items-center gap-1 truncate text-xs text-ink-500 dark:text-ink-400">
+                        <MapPin className="size-3 shrink-0" /> {e.location}
+                      </span>
+                    )}
+                  </span>
+                  {e.meetUrl && (
+                    <span
+                      role="link"
+                      tabIndex={0}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        openExternal(e.meetUrl);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 self-center rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    >
+                      <Video className="size-3.5" /> Meet
+                    </span>
+                  )}
+                </Row>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </>
+  );
+}
+
+const VIEWS = { gmail: GmailView, github: GitHubView, 'google-drive': DriveView, youtube: YouTubeView, 'google-calendar': CalendarView };
 
 /** The live, real-data body of the mini window for an integrated app. */
 export function RealAppView({ appId, account, feed, onRefresh }) {

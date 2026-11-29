@@ -20,6 +20,13 @@ export const INTEGRATIONS = {
     label: 'Google Drive',
     siteUrl: 'https://drive.google.com',
   },
+  youtube: { id: 'youtube', provider: 'google', label: 'YouTube', siteUrl: 'https://www.youtube.com' },
+  'google-calendar': {
+    id: 'google-calendar',
+    provider: 'google',
+    label: 'Google Calendar',
+    siteUrl: 'https://calendar.google.com',
+  },
 };
 
 /** Which integration (if any) a connected-app shortcut belongs to. */

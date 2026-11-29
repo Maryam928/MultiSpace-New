@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, CircleCheck, FileText, TriangleAlert, MoreHorizontal, Pencil, Trash2, Lock, Activity } from 'lucide-react';
+import { ArrowUpRight, ListTodo, FileText, TriangleAlert, MoreHorizontal, Pencil, Trash2, Lock, Activity } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import ProgressBar from '../../../components/ui/ProgressBar';
@@ -48,15 +48,43 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
   const isSuspended = Boolean(workspace.is_suspended);
 
   // OS Process State derived from live space activity
+  const isAr = lang === 'ar';
   const processState = isSuspended
-    ? { label: lang === 'ar' ? 'معلّق' : 'SUSPENDED', cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400', dot: 'bg-amber-500 animate-pulse' }
+    ? {
+        label: isAr ? 'معلّق' : 'SUSPENDED',
+        tip: isAr ? 'المساحة دي متعلّقة: مهامها مش بتتحسب في العدّادات لحد ما تستأنفها.' : 'You suspended this space: its tasks are left out of active counters until you resume it.',
+        cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+        dot: 'bg-amber-500 animate-pulse',
+      }
     : usage.overdue > 0
-    ? { label: lang === 'ar' ? 'مُعطّل' : 'BLOCKED', cls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400', dot: 'bg-rose-500 animate-pulse' }
+    ? {
+        label: isAr ? 'فيه متأخرات' : 'BLOCKED',
+        tip: isAr
+          ? `فيه ${usage.overdue} مهمة فات ميعادها ولسه ماخلصتش. خلّصها أو غيّر ميعادها والحالة هتتغير.`
+          : `${usage.overdue} task(s) are past their deadline and not done. Finish them or move the deadline to clear this.`,
+        cls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
+        dot: 'bg-rose-500 animate-pulse',
+      }
     : usage.in_progress > 0
-      ? { label: lang === 'ar' ? 'قيد التشغيل' : 'RUNNING', cls: 'bg-mint-500/10 text-mint-600 dark:text-mint-400', dot: 'bg-mint-500 animate-pulse' }
+      ? {
+          label: isAr ? 'شغّالة' : 'RUNNING',
+          tip: isAr ? 'فيه مهام قيد التنفيذ ومفيش حاجة متأخرة.' : 'Tasks are in progress and nothing is overdue.',
+          cls: 'bg-mint-500/10 text-mint-600 dark:text-mint-400',
+          dot: 'bg-mint-500 animate-pulse',
+        }
       : usage.todo > 0
-        ? { label: lang === 'ar' ? 'جاهز' : 'READY', cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400', dot: 'bg-sky-500' }
-        : { label: lang === 'ar' ? 'خامل' : 'IDLE', cls: 'bg-ink-100 text-ink-500 dark:bg-ink-800 dark:text-ink-400', dot: 'bg-ink-400' };
+        ? {
+            label: isAr ? 'جاهزة' : 'READY',
+            tip: isAr ? 'فيه مهام مستنية تبدأها، ومفيش حاجة متأخرة.' : 'Tasks are waiting to be started and nothing is overdue.',
+            cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+            dot: 'bg-sky-500',
+          }
+        : {
+            label: isAr ? 'هادية' : 'IDLE',
+            tip: isAr ? 'مفيش مهام مفتوحة في المساحة دي.' : 'No open tasks in this space.',
+            cls: 'bg-ink-100 text-ink-500 dark:bg-ink-800 dark:text-ink-400',
+            dot: 'bg-ink-400',
+          };
 
   // Space Health Score (0-100)
   const baseHealth = active > 0 ? pct * 0.6 + 40 : (usage.files_count > 0 ? 90 : 85);
@@ -148,7 +176,11 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
           </h3>
           <Badge className={cn(accent.soft, accent.text)}>{workspace.type}</Badge>
           {workspace.my_role === 'member' && <Badge tone="brand">{t('invites.shared')}</Badge>}
-          <span className={cn('ms-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold', processState.cls)}>
+          <span
+            title={processState.tip}
+            aria-label={`${processState.label}: ${processState.tip}`}
+            className={cn('ms-auto inline-flex cursor-help items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold', processState.cls)}
+          >
             <span className={cn('size-1.5 rounded-full', processState.dot)} />
             {processState.label}
           </span>
@@ -175,17 +207,30 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
       </div>
       <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500 dark:text-ink-400">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1">
-            <CircleCheck className="size-3.5" /> {usage.todo + usage.in_progress}
+          <span
+            className="inline-flex cursor-help items-center gap-1"
+            title={isAr ? 'المهام المفتوحة (لسه ماخلصتش)' : 'Open tasks (not done yet)'}
+          >
+            <ListTodo className="size-3.5" /> {usage.todo + usage.in_progress}
           </span>
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex cursor-help items-center gap-1" title={isAr ? 'عدد الملفات' : 'Files'}>
             <FileText className="size-3.5" /> {usage.files_count}
           </span>
-          <span className="inline-flex items-center gap-1 font-mono font-semibold text-ink-700 dark:text-ink-300" title="Space Health Score">
+          <span
+            className="inline-flex cursor-help items-center gap-1 font-mono font-semibold text-ink-700 dark:text-ink-300"
+            title={
+              isAr
+                ? 'صحة المساحة (من 100): بتعلى كل ما تخلّص مهام، وبتقل 20 عن كل مهمة متأخرة.'
+                : 'Space health (out of 100): rises as tasks get done, drops 20 for each overdue task.'
+            }
+          >
             <Activity className="size-3.5 text-brand-500" /> {healthScore}%
           </span>
           {usage.overdue > 0 && (
-            <span className="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-300">
+            <span
+              className="inline-flex cursor-help items-center gap-1 font-semibold text-rose-600 dark:text-rose-300"
+              title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}
+            >
               <TriangleAlert className="size-3.5" /> {usage.overdue}
             </span>
           )}

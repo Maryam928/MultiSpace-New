@@ -39,7 +39,7 @@ export const ALLOWED_EXTENSIONS = [
 ];
 
 const FILE_COLUMNS =
-  'id, user_id, workspace_id, file_name, mime_type, file_size, storage_path, title, category, priority, personal_note, deadline, status, linked_task_id, created_at, updated_at';
+  'id, user_id, workspace_id, file_name, mime_type, file_size, storage_path, title, category, priority, personal_note, deadline, status, linked_task_id, folder_id, created_at, updated_at';
 
 /**
  * Validates file size and file format/MIME type.
@@ -152,6 +152,7 @@ export async function uploadFile({
   deadline = null,
   status = 'todo',
   createLinkedTask = false,
+  folderId = null,
 }) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
   if (!userId || !workspaceId) return { data: null, error: new Error('Missing user or workspace identifier') };
@@ -192,6 +193,7 @@ export async function uploadFile({
     personal_note: personalNote ? personalNote.trim() : null,
     deadline: deadline ? new Date(deadline).toISOString() : null,
     status: status || 'todo',
+    folder_id: folderId || null,
   };
 
   // 3. Insert record into database
@@ -424,4 +426,84 @@ export async function convertFileToTask({ file, userId, workspaceId }) {
   await updateFileMetadata(file.id, userId, { linkedTaskId: task.id });
 
   return { data: task, error: null };
+}
+
+// ── Folders ─────────────────────────────────────────────────────────────────
+// Folders are logical: a file's storage path never changes when it moves.
+// Deleting a folder deletes its sub-folders; the files inside go back to the main files.
+
+const FOLDER_COLUMNS = 'id, workspace_id, user_id, parent_id, name, color, created_at, updated_at';
+
+function folderError(error) {
+  if (!error) return null;
+  if (error.code === '23505') return new Error('A folder with this name already exists here.');
+  if (error.code === '23514') return new Error(error.message || 'That folder move is not allowed.');
+  if (error.code === '42501') return new Error('You do not have permission to change this folder.');
+  return new Error(error.message || 'Folder request failed.');
+}
+
+export async function getFoldersForWorkspace(workspaceId) {
+  if (!supabase || !workspaceId) return { data: [], error: null };
+  const { data, error } = await supabase
+    .from('file_folders')
+    .select(FOLDER_COLUMNS)
+    .eq('workspace_id', workspaceId)
+    .order('name', { ascending: true });
+  // Older databases without the folders migration simply have no folders.
+  if (error && (error.code === 'PGRST205' || error.code === '42P01')) return { data: [], error: null, unsupported: true };
+  return { data: data || [], error };
+}
+
+/** Folders of every space the user can open (RLS decides). Used by the global Files page. */
+export async function getAllFolders() {
+  if (!supabase) return { data: [], error: null };
+  const { data, error } = await supabase.from('file_folders').select(FOLDER_COLUMNS).order('name', { ascending: true });
+  if (error && (error.code === 'PGRST205' || error.code === '42P01')) return { data: [], error: null, unsupported: true };
+  return { data: data || [], error };
+}
+
+export async function createFolder({ workspaceId, userId, parentId = null, name }) {
+  const clean = String(name || '').trim();
+  if (!clean) return { data: null, error: new Error('Please enter a folder name.') };
+  if (clean.length > 80) return { data: null, error: new Error('Folder names can be at most 80 characters.') };
+  const { data, error } = await supabase
+    .from('file_folders')
+    .insert({ workspace_id: workspaceId, user_id: userId, parent_id: parentId, name: clean })
+    .select(FOLDER_COLUMNS)
+    .single();
+  return { data, error: folderError(error) };
+}
+
+export async function renameFolder(folderId, name) {
+  const clean = String(name || '').trim();
+  if (!clean) return { data: null, error: new Error('Please enter a folder name.') };
+  if (clean.length > 80) return { data: null, error: new Error('Folder names can be at most 80 characters.') };
+  const { data, error } = await supabase
+    .from('file_folders')
+    .update({ name: clean })
+    .eq('id', folderId)
+    .select(FOLDER_COLUMNS)
+    .maybeSingle();
+  if (!error && !data) return { data: null, error: new Error('You do not have permission to change this folder.') };
+  return { data, error: folderError(error) };
+}
+
+export async function deleteFolder(folderId) {
+  const { data, error } = await supabase.from('file_folders').delete().eq('id', folderId).select('id');
+  if (!error && !data?.length) return { error: new Error('You do not have permission to delete this folder.') };
+  return { error: folderError(error) };
+}
+
+/** Moves files into a folder (null = the space's main files). */
+export async function moveFilesToFolder(fileIds, folderId) {
+  if (!fileIds?.length) return { data: [], error: null };
+  const { data, error } = await supabase
+    .from('files')
+    .update({ folder_id: folderId || null })
+    .in('id', fileIds)
+    .select('id, folder_id');
+  if (!error && (data?.length || 0) < fileIds.length) {
+    return { data, error: new Error('Some files could not be moved (only the uploader or the space owner can move a file).') };
+  }
+  return { data, error: folderError(error) };
 }

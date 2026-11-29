@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CloudUpload, Eye, Download, Trash2, ListTodo, Calendar, Layers } from 'lucide-react';
+import { CloudUpload, Eye, Download, Trash2, ListTodo, Calendar, Layers, Folder } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from '../../tasks/components/DueLabel';
@@ -7,6 +7,17 @@ import FileTypeIcon, { fileKind } from './FileTypeIcon';
 import { getAccent } from '../../../lib/constants';
 import { formatBytes, formatRelative, formatShortDate } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
+
+/** "Lectures / Week 1" (or the main-files label) for a file. */
+function FolderTag({ label }) {
+  if (!label) return null;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-amber-600 dark:text-amber-300" title={label}>
+      <Folder className="size-3 shrink-0 fill-current" />
+      <span dir="auto" className="truncate">{label}</span>
+    </span>
+  );
+}
 
 function SpaceTag({ space }) {
   if (!space) return null;
@@ -18,7 +29,7 @@ function SpaceTag({ space }) {
   );
 }
 
-export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, getSpace }) {
+export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, getSpace, getFolderLabel }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {files.map((f) => {
@@ -51,6 +62,11 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
                   <p className="mt-0.5 truncate text-xs text-ink-400">
                     {f.file_name || f.name}
                   </p>
+                  {getFolderLabel && (
+                    <div className="mt-1 flex min-w-0">
+                      <FolderTag label={getFolderLabel(f)} />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -100,7 +116,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
   );
 }
 
-export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, showSpace, getSpace }) {
+export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, showSpace, getSpace, getFolderLabel, folderHeader = 'Folder' }) {
   return (
     <div className="overflow-hidden rounded-3xl border border-ink-200/70 bg-white shadow-soft dark:border-ink-800 dark:bg-ink-900">
       <div className="overflow-x-auto">
@@ -109,6 +125,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
             <tr>
               <th scope="col" className="px-4 py-3.5 text-start font-semibold">Document / File</th>
               {showSpace && <th scope="col" className="px-3 py-3.5 text-start font-semibold">Space</th>}
+              {getFolderLabel && <th scope="col" className="px-3 py-3.5 text-start font-semibold">{folderHeader}</th>}
               <th scope="col" className="px-3 py-3.5 text-start font-semibold">Category</th>
               <th scope="col" className="px-3 py-3.5 text-start font-semibold">Status</th>
               <th scope="col" className="px-3 py-3.5 text-start font-semibold">Priority</th>
@@ -152,6 +169,12 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
                   {showSpace && (
                     <td className="px-3 py-3 align-middle">
                       <SpaceTag space={space} />
+                    </td>
+                  )}
+
+                  {getFolderLabel && (
+                    <td className="max-w-[12rem] px-3 py-3 align-middle">
+                      <FolderTag label={getFolderLabel(f)} />
                     </td>
                   )}
 

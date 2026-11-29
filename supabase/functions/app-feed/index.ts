@@ -190,10 +190,129 @@ async function driveFeed(token: string) {
   return { view: { kind: 'google-drive', files }, notifications };
 }
 
+// ── YouTube ──────────────────────────────────────────────────────────────────
+/**
+ * YouTube has no API for the bell menu. The honest equivalent: the newest uploads from the
+ * channels the user subscribes to. Every channel's uploads playlist id is its channel id with
+ * "UC" replaced by "UU". Each list call costs 1 unit of the 10,000/day free quota.
+ */
+const YT_CHANNELS = 20;
+const YT_PER_CHANNEL = 3;
+
+async function youtubeFeed(token: string) {
+  const api = 'https://www.googleapis.com/youtube/v3';
+  const subs = await getJson(
+    `${api}/subscriptions?part=snippet&mine=true&maxResults=50&order=relevance`,
+    token,
+  );
+  const channels = (subs.items || [])
+    .map((s: any) => ({ id: s.snippet?.resourceId?.channelId as string, title: s.snippet?.title as string }))
+    .filter((c: { id: string }) => c.id?.startsWith('UC'));
+
+  const lists = await Promise.all(
+    channels.slice(0, YT_CHANNELS).map((c: { id: string; title: string }) =>
+      getJson(
+        `${api}/playlistItems?part=snippet,contentDetails&maxResults=${YT_PER_CHANNEL}&playlistId=UU${c.id.slice(2)}`,
+        token,
+      )
+        .then((r) => ({ channel: c, items: r.items || [] }))
+        .catch((err) => {
+          if (err instanceof ProviderAuthError) throw err;
+          return { channel: c, items: [] };
+        }),
+    ),
+  );
+
+  const videos = lists
+    .flatMap(({ channel, items }) =>
+      items.map((it: any) => {
+        const id = it.contentDetails?.videoId || it.snippet?.resourceId?.videoId;
+        const thumbs = it.snippet?.thumbnails || {};
+        return {
+          id,
+          title: it.snippet?.title || '',
+          channel: channel.title,
+          channelId: channel.id,
+          publishedAt: it.contentDetails?.videoPublishedAt || it.snippet?.publishedAt,
+          thumbnail: (thumbs.medium || thumbs.high || thumbs.default || {}).url || '',
+          url: `https://www.youtube.com/watch?v=${id}`,
+        };
+      }),
+    )
+    .filter((v) => v.id && v.title !== 'Private video' && v.title !== 'Deleted video')
+    .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+    .slice(0, 24);
+
+  const since = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  const notifications: NotificationRow[] = videos
+    .filter((v) => new Date(v.publishedAt).getTime() > since)
+    .map((v) => ({
+      source_notification_id: v.id,
+      title: v.title,
+      body: `New video from ${v.channel}`,
+      destination_url: v.url,
+      created_at: v.publishedAt,
+      source_metadata: { channel: v.channel, channelId: v.channelId, thumbnail: v.thumbnail },
+    }));
+
+  return {
+    view: { kind: 'youtube', subscriptionCount: subs.pageInfo?.totalResults ?? channels.length, videos },
+    notifications,
+  };
+}
+
+// ── Google Calendar ──────────────────────────────────────────────────────────
+/** Upcoming events (next 14 days) from the primary calendar; anything starting within 24h is a notification. */
+async function calendarFeed(token: string) {
+  const now = new Date();
+  const until = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+  const params = new URLSearchParams({
+    timeMin: now.toISOString(),
+    timeMax: until.toISOString(),
+    singleEvents: 'true',
+    orderBy: 'startTime',
+    maxResults: '30',
+  });
+  const data = await getJson(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, token);
+
+  const events = (data.items || [])
+    .filter((e: any) => e.status !== 'cancelled')
+    .map((e: any) => {
+      const allDay = Boolean(e.start?.date && !e.start?.dateTime);
+      return {
+        id: e.id as string,
+        title: (e.summary as string) || '(no title)',
+        start: (e.start?.dateTime || e.start?.date) as string,
+        end: (e.end?.dateTime || e.end?.date) as string,
+        allDay,
+        location: (e.location as string) || '',
+        meetUrl: (e.hangoutLink as string) || '',
+        url: (e.htmlLink as string) || 'https://calendar.google.com',
+      };
+    });
+
+  const soon = now.getTime() + 24 * 60 * 60 * 1000;
+  const notifications: NotificationRow[] = events
+    .filter((e: any) => new Date(e.start).getTime() <= soon)
+    .map((e: any) => ({
+      source_notification_id: `${e.id}:${e.start}`,
+      title: e.title,
+      body: e.location || (e.allDay ? 'All-day event' : e.meetUrl ? 'Google Meet' : 'Upcoming event'),
+      destination_url: e.meetUrl || e.url,
+      // Shown in the feed ordered by when the event starts.
+      created_at: e.start.length === 10 ? `${e.start}T00:00:00Z` : e.start,
+      source_metadata: { start: e.start, end: e.end, allDay: e.allDay, location: e.location },
+    }));
+
+  return { view: { kind: 'google-calendar', timeZone: data.timeZone || 'UTC', events }, notifications };
+}
+
 const FEEDS: Record<SupportedAppId, (token: string) => Promise<{ view: unknown; notifications: NotificationRow[] }>> = {
   gmail: gmailFeed,
   github: githubFeed,
   'google-drive': driveFeed,
+  youtube: youtubeFeed,
+  'google-calendar': calendarFeed,
 };
 
 Deno.serve(async (req) => {

@@ -1,8 +1,13 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
-/** Centered dialog with a blurred backdrop. Closes on Escape or backdrop click. */
+/**
+ * Centered dialog with a blurred backdrop. Closes on Escape or backdrop click.
+ * Rendered into <body> through a portal: a parent with backdrop-blur/transform (like the
+ * sidebar) would otherwise trap this `fixed` overlay inside its own box.
+ */
 export default function Modal({ open, onClose, title, description, children, footer, size = 'md' }) {
   useEffect(() => {
     if (!open) return undefined;
@@ -18,7 +23,7 @@ export default function Modal({ open, onClose, title, description, children, foo
   if (!open) return null;
   const widths = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl' };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={onClose} />
       <div
@@ -44,6 +49,7 @@ export default function Modal({ open, onClose, title, description, children, foo
         <div className="max-h-[70vh] overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-ink-100 px-6 py-4 dark:border-ink-800">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

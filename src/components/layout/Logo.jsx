@@ -89,7 +89,7 @@ export function HyperLayersIcon({ className = 'size-9', tone = 'default' }) {
  * Brand mark. `to` sets where it links; `asStatic` renders it without a link;
  * `tone="onDark"` is the white version for coloured backgrounds.
  */
-export function Logo({ to = '/app', tone = 'default', asStatic = false }) {
+export function Logo({ to = '/app', tone = 'default', asStatic = false, compact = false, tight = false }) {
   const onDark = tone === 'onDark';
   const content = (
     <>
@@ -103,12 +103,18 @@ export function Logo({ to = '/app', tone = 'default', asStatic = false }) {
       >
         <HyperLayersIcon tone={tone} className="size-8" />
       </span>
-      <span className={cn('text-lg font-black tracking-tight', onDark ? 'text-white' : 'text-ink-900 dark:text-white')}>
+      <span
+        className={cn(
+          'whitespace-nowrap text-lg font-black tracking-tight transition-opacity duration-200',
+          compact ? 'opacity-0' : 'opacity-100 delay-100',
+          onDark ? 'text-white' : 'text-ink-900 dark:text-white',
+        )}
+      >
         Multi<span className={onDark ? 'text-white/80' : 'bg-gradient-to-r from-brand-600 via-brand-500 to-sky-500 bg-clip-text text-transparent dark:from-brand-400 dark:to-sky-400'}>Space</span>
       </span>
     </>
   );
-  const className = 'group flex items-center gap-2.5 rounded-2xl px-2 py-1 transition';
+  const className = cn('group flex items-center gap-2.5 rounded-2xl py-1 transition', tight ? 'px-[5px]' : 'px-2');
   if (asStatic) return <div className={className}>{content}</div>;
   return (
     <Link to={to} className={className}>

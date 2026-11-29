@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import DashboardPage from '../pages/DashboardPage';
@@ -13,6 +14,10 @@ import FocusPage from '../pages/FocusPage';
 import { SpaceSchedulerPage, SpaceNotesPage, SpaceDeadlinesPage } from '../pages/SpaceExtrasPages';
 import SettingsPage from '../pages/SettingsPage';
 import NotFoundPage from '../pages/NotFoundPage';
+import Spinner from '../components/ui/Spinner';
+
+// MIA is loaded only when a space's MIA tab is opened.
+const SpaceMiaPage = lazy(() => import('../pages/SpaceMiaPage'));
 import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
@@ -56,6 +61,14 @@ export default function AppRoutes() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="w/:workspaceId" element={<SpaceLayout />}>
           <Route index element={<SpaceOverviewPage />} />
+          <Route
+            path="mia"
+            element={
+              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spinner className="size-7 text-brand-500" /></div>}>
+                <SpaceMiaPage />
+              </Suspense>
+            }
+          />
           <Route path="tasks" element={<TasksPage />} />
           <Route path="focus" element={<FocusPage />} />
           <Route path="files" element={<FilesPage />} />

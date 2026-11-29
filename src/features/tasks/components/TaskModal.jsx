@@ -30,6 +30,7 @@ export default function TaskModal({
   open,
   onClose,
   workspaceId,
+  defaultWorkspaceId = null,
   initialTask = null,
   workspaces = [],
   onSave,
@@ -75,18 +76,31 @@ export default function TaskModal({
         setEstimatedMinutes(30);
         setArrivalAt(toLocalDatetimeString(new Date()));
         setDeadline('');
-        setSelectedWorkspace(workspaceId || (workspaces[0]?.id || ''));
+        setSelectedWorkspace(workspaceId || defaultWorkspaceId || workspaces[0]?.id || '');
       }
       setError(null);
       setSubmitting(false);
     }
-  }, [open, initialTask, workspaceId, workspaces]);
+    // Only when the window opens: a later refresh of the spaces list must not wipe what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialTask]);
+
+  // Spaces can finish loading after the window opened: pick one then.
+  useEffect(() => {
+    if (open && !selectedWorkspace && !workspaceId && workspaces.length) {
+      setSelectedWorkspace(defaultWorkspaceId || workspaces[0].id);
+    }
+  }, [open, selectedWorkspace, workspaceId, defaultWorkspaceId, workspaces]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError('Please enter a task title.');
+      return;
+    }
+    if (!isEdit && !workspaceId && !selectedWorkspace) {
+      setError('Please choose the space this task belongs to.');
       return;
     }
 
@@ -163,7 +177,11 @@ export default function TaskModal({
           />
         </Field>
 
-        {workspaces.length > 0 && !workspaceId && (
+        {!workspaceId && !isEdit && workspaces.length === 0 && (
+          <Alert tone="info" title="Create a space first — every task belongs to a space." />
+        )}
+
+        {workspaces.length > 0 && !workspaceId && !isEdit && (
           <Field label="Space" htmlFor={spaceId}>
             <Select
               id={spaceId}

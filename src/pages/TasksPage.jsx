@@ -116,10 +116,10 @@ export default function TasksPage() {
     }
 
     // Create new task
-    const targetSpace = scoped ? workspaceId : data.workspaceId || workspaces[0]?.id;
+    const targetSpace = scoped ? workspaceId : data.workspaceId;
     if (!targetSpace) {
-      toast({ title: 'Please select a space first', type: 'error' });
-      return;
+      // Keep the window open and show the problem inside it.
+      return { error: new Error('Please choose the space this task belongs to.') };
     }
 
     const { data: created, error: apiErr } = await createTask({
@@ -400,7 +400,8 @@ export default function TasksPage() {
       <TaskModal
         open={createOpen || Boolean(editingTask)}
         initialTask={editingTask}
-        workspaceId={workspaceId || (workspaces[0]?.id)}
+        workspaceId={scoped ? workspaceId : null}
+        defaultWorkspaceId={!scoped && filters.space !== 'all' ? filters.space : null}
         workspaces={workspaces}
         onClose={() => {
           setCreateOpen(false);

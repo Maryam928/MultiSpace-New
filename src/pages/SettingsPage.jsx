@@ -34,7 +34,7 @@ function readNotifPrefs() {
 }
 
 export default function SettingsPage() {
-  const { theme, setTheme, accent, setAccent, preset, applyPreset, presets } = useTheme();
+  const { theme, setTheme, preset, applyPreset, presets } = useTheme();
   const { toast } = useToast();
   const { user, profile, profileLoading, profileError, refreshProfile, updateProfile, displayName, avatarUrl } = useAuth();
   const { workspaces, refreshWorkspaces } = useWorkspaces();
@@ -340,52 +340,10 @@ export default function SettingsPage() {
               })}
             </div>
 
-            {/* Accent Color Palettes */}
-            <div className="mt-6 border-t border-ink-100 pt-5 dark:border-ink-800">
-              <p className="mb-3 text-xs font-bold tracking-wider text-ink-400 uppercase">
-                {lang === 'ar' ? 'ألوان الواجهة' : 'Accent Palette'}
-              </p>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-                {[
-                  { id: 'violet',  en: 'Violet',   ar: 'بنفسجي',   swatch: '#7c3aed' },
-                  { id: 'indigo',  en: 'Indigo',   ar: 'نيلي',     swatch: '#4f46e5' },
-                  { id: 'ocean',   en: 'Ocean',    ar: 'أزرق',     swatch: '#2563eb' },
-                  { id: 'cyan',    en: 'Cyan',     ar: 'سماوي',    swatch: '#0891b2' },
-                  { id: 'teal',    en: 'Teal',     ar: 'فيروزي',   swatch: '#0d9488' },
-                  { id: 'emerald', en: 'Emerald',  ar: 'زمردي',    swatch: '#059669' },
-                  { id: 'lime',    en: 'Matcha',   ar: 'زيتوني',   swatch: '#65a30d' },
-                  { id: 'amber',   en: 'Amber',    ar: 'ذهبي',     swatch: '#d97706' },
-                  { id: 'coral',   en: 'Coral',    ar: 'برتقالي',  swatch: '#ea580c' },
-                  { id: 'sunset',  en: 'Rose',     ar: 'وردي',     swatch: '#e11d48' },
-                  { id: 'fuchsia', en: 'Orchid',   ar: 'أرجواني',  swatch: '#c026d3' },
-                  { id: 'slate',   en: 'Graphite', ar: 'جرافيت',   swatch: '#475569' },
-                ].map((p) => {
-                  const active = accent === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setAccent(p.id)}
-                      className={cn(
-                        'flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-xs font-semibold transition',
-                        active
-                          ? 'border-brand-500 bg-brand-50/70 text-ink-900 dark:bg-brand-500/15 dark:text-white'
-                          : 'border-ink-200 text-ink-600 hover:border-ink-300 dark:border-ink-700 dark:text-ink-300',
-                      )}
-                    >
-                      <span className="size-4 shrink-0 rounded-full shadow-xs" style={{ backgroundColor: p.swatch }} />
-                      <span className="truncate">{lang === 'ar' ? p.ar : p.en}</span>
-                      {active && <Check className="ms-auto size-3.5 shrink-0 text-brand-500" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             {/* Aesthetic OS Theme Presets */}
             <div className="mt-6 border-t border-ink-100 pt-5 dark:border-ink-800">
               <p className="mb-1 text-xs font-bold tracking-wider text-ink-400 uppercase">
-                {lang === 'ar' ? 'الأنماط الجمالية المصممة (10 Presets)' : 'Aesthetic OS Theme Presets'}
+                {lang === 'ar' ? `الأنماط الجمالية المصممة (${presets.length} ثيم)` : `Aesthetic OS Theme Presets (${presets.length})`}
               </p>
               <p className="mb-3 text-xs text-ink-500 dark:text-ink-400">
                 {lang === 'ar'

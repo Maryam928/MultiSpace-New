@@ -27,6 +27,7 @@ export const SECONDARY_NAV = [
  */
 export const SPACE_TABS = [
   { path: '',           key: 'tab.overview',  label: 'Overview' },
+  { path: 'mia',        key: 'tab.mia',       label: 'MIA' },
   { path: 'tasks',      key: 'tab.tasks',     label: 'Tasks' },
   { path: 'focus',      key: 'tab.focus',     label: 'Focus' },
   { path: 'files',      key: 'tab.files',     label: 'Files' },

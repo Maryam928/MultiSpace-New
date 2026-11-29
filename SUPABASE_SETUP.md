@@ -77,7 +77,7 @@ Check it worked: **Table Editor → code_projects** and **code_versions** exist 
 If you later re-run `20261123120000_spaces_management.sql`, run the invites file again so the
 membership policies are restored.
 
-## 2e. Real connected accounts — Gmail, GitHub, Google Drive (optional)
+## 2e. Real connected accounts — Gmail, GitHub, Google Drive, YouTube, Google Calendar (optional)
 
 Clicking Gmail / GitHub / Google Drive in **Connected Apps** opens a window with the user's **real**
 inbox / notifications / files, plus a real notifications panel. These sites refuse to be shown inside
@@ -87,15 +87,15 @@ Other apps open the live site in the window when the site allows it.
 Tokens never reach the browser: the Edge Functions do the OAuth sign-in, keep the tokens encrypted in
 `connected_account_secrets`, and call the provider APIs. Access is **read-only**.
 
-**1. Database** — SQL Editor → paste `supabase/migrations/20261128120000_connected_accounts_and_notifications.sql` → Run.
+**1. Database** — SQL Editor → run `supabase/migrations/20261128120000_connected_accounts_and_notifications.sql`, then `supabase/migrations/20261128130000_youtube_integration.sql` and `supabase/migrations/20261128140000_google_calendar_integration.sql`.
 
 **2. Create the OAuth apps.** The callback URL for both is
 `https://<YOUR-PROJECT-REF>.supabase.co/functions/v1/oauth-callback`.
 
 - **Google** (Gmail + Drive): Google Cloud Console → APIs & Services
-  - *Library*: enable **Gmail API** and **Google Drive API**.
+  - *Library*: enable **Gmail API**, **Google Drive API**, **YouTube Data API v3** and **Google Calendar API**.
   - *OAuth consent screen*: External; add the scopes `gmail.readonly`, `drive.metadata.readonly`,
-    `userinfo.email`, `userinfo.profile`. While the app is in **Testing**, add every person who will sign in
+    `youtube.readonly`, `calendar.readonly`, `userinfo.email`, `userinfo.profile`. While the app is in **Testing**, add every person who will sign in
     under *Test users* (only they can connect). Publishing for everyone requires Google's verification,
     because `gmail.readonly` is a restricted scope.
   - *Credentials* → Create OAuth client ID → **Web application** → add the callback URL above under

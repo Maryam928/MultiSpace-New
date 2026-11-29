@@ -1,7 +1,7 @@
 import { decryptSecret, encryptSecret } from './crypto.ts';
 import { getAdminClient } from './supabase.ts';
 
-export type SupportedAppId = 'gmail' | 'google-drive' | 'github';
+export type SupportedAppId = 'gmail' | 'google-drive' | 'github' | 'youtube' | 'google-calendar';
 export type SupportedProvider = 'google' | 'github';
 
 export const APP_OAUTH_CONFIG: Record<
@@ -29,6 +29,26 @@ export const APP_OAUTH_CONFIG: Record<
       'https://www.googleapis.com/auth/userinfo.email',
       'https://www.googleapis.com/auth/userinfo.profile',
       'https://www.googleapis.com/auth/drive.metadata.readonly',
+    ],
+    notificationSupport: 'partial',
+  },
+  youtube: {
+    provider: 'google',
+    scopes: [
+      'openid',
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'https://www.googleapis.com/auth/youtube.readonly',
+    ],
+    notificationSupport: 'partial',
+  },
+  'google-calendar': {
+    provider: 'google',
+    scopes: [
+      'openid',
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'https://www.googleapis.com/auth/calendar.readonly',
     ],
     notificationSupport: 'partial',
   },

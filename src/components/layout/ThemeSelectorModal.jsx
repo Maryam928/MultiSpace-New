@@ -80,7 +80,7 @@ export default function ThemeSelectorModal({ open, onClose }) {
         {/* Theme Presets Grid */}
         <div>
           <h3 className="mb-3 text-xs font-bold tracking-wide uppercase text-ink-500 dark:text-ink-400">
-            {isAr ? 'الأنماط الجمالية المصممة (10 Presets)' : 'Curated Aesthetic Presets (10 Themes)'}
+            {isAr ? `الأنماط الجمالية المصممة (${presets.length} ثيم)` : `Curated Aesthetic Presets (${presets.length} Themes)`}
           </h3>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {presets.map((p) => {

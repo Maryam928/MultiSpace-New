@@ -340,6 +340,63 @@
     --color-ink-100: #f3efe8;
     --color-ink-200: #e7e0d5;
   }
+  /* Light presets: tinted page background (50), soft fills (100) and borders (200). */
+  html[data-theme-preset="sakura-bloom"]:not(.dark) {
+    --color-ink-50: #fdf6f8;
+    --color-ink-100: #f9eaef;
+    --color-ink-200: #f0d8e0;
+  }
+  html[data-theme-preset="mint-breeze"]:not(.dark) {
+    --color-ink-50: #f2faf8;
+    --color-ink-100: #e3f3ef;
+    --color-ink-200: #cde8e1;
+  }
+  html[data-theme-preset="sky-cloud"]:not(.dark) {
+    --color-ink-50: #f3f7fd;
+    --color-ink-100: #e5eef9;
+    --color-ink-200: #d2e0f2;
+  }
+  html[data-theme-preset="lavender-haze"]:not(.dark) {
+    --color-ink-50: #f8f5fd;
+    --color-ink-100: #efe8fa;
+    --color-ink-200: #e2d6f3;
+  }
+  html[data-theme-preset="matcha-latte"]:not(.dark) {
+    --color-ink-50: #f7f6ef;
+    --color-ink-100: #edebe0;
+    --color-ink-200: #dedbc9;
+  }
+  /* Dark presets: page (950), surfaces (900/850) and borders (800). */
+  html.dark[data-theme-preset="midnight-lagoon"] {
+    --color-ink-950: #031014;
+    --color-ink-900: #06191e;
+    --color-ink-850: #0b252c;
+    --color-ink-800: #12333c;
+  }
+  html.dark[data-theme-preset="royal-navy"] {
+    --color-ink-950: #070a18;
+    --color-ink-900: #0c1124;
+    --color-ink-850: #141b34;
+    --color-ink-800: #1e2747;
+  }
+  html.dark[data-theme-preset="ember-night"] {
+    --color-ink-950: #120807;
+    --color-ink-900: #1b0d0b;
+    --color-ink-850: #271411;
+    --color-ink-800: #351c18;
+  }
+  html.dark[data-theme-preset="forest-moss"] {
+    --color-ink-950: #0a0d06;
+    --color-ink-900: #11160b;
+    --color-ink-850: #1a2112;
+    --color-ink-800: #242e1a;
+  }
+  html.dark[data-theme-preset="aurora"] {
+    --color-ink-950: #070b18;
+    --color-ink-900: #0d1326;
+    --color-ink-850: #141c36;
+    --color-ink-800: #1d2848;
+  }
 
   /* Charts, code blocks and URLs always render LTR regardless of page direction */
   .dir-ltr {

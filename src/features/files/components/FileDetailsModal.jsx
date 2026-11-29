@@ -20,6 +20,9 @@ export default function FileDetailsModal({
   onDelete,
   onUpdateMetadata,
   onConvertToTask,
+  folderOptions = null,
+  folderLabel = 'Folder',
+  onMove,
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [title, setTitle] = useState('');
@@ -218,6 +221,20 @@ export default function FileDetailsModal({
               <dt className="text-ink-500">Space</dt>
               <dd className="font-medium text-ink-800 dark:text-ink-200">{spaceName}</dd>
             </div>
+            {folderOptions && onMove && (
+              <div className="flex items-center justify-between gap-3 py-2">
+                <dt className="text-ink-500">{folderLabel}</dt>
+                <dd className="min-w-0">
+                  <Select
+                    aria-label={folderLabel}
+                    value={file.folder_id || ''}
+                    onChange={(e) => onMove(file, e.target.value || null)}
+                    options={folderOptions}
+                    className="w-auto max-w-[14rem] py-1 text-xs"
+                  />
+                </dd>
+              </div>
+            )}
             <div className="flex items-center justify-between py-2">
               <dt className="text-ink-500">Uploaded</dt>
               <dd className="font-medium text-ink-800 dark:text-ink-200">
