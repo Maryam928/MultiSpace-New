@@ -21,10 +21,12 @@ Your project URL is in `.env`. Dashboard: https://supabase.com/dashboard → ope
 4. Restart `npm run dev` after any change. Vite reads `.env` only at startup.
 5. On your host add the same two variables in the project's environment settings and redeploy.
    `.env` is git-ignored and is not uploaded.
-   - **GitHub Pages:** add them as **repository variables** named exactly
+   - **GitHub Pages:** add them as **repository secrets** named exactly
      `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
-     (Settings → Secrets and variables → Actions → Variables). The deploy workflow passes them
-     to `npm run build`. Without them the published site shows the configuration error page.
+     (Settings → Secrets and variables → Actions → Secrets → New repository secret). The deploy
+     workflow passes them to `npm run build`. These are GitHub secrets that **hold** the public
+     URL and publishable key — do not put the Supabase secret/service-role key in them. Without
+     them the published site shows the configuration error page.
 
 > `.env.example` used to contain your real URL/key and the wrong prefix (`NEXT_PUBLIC_`, which is for
 > Next.js). It now has placeholders. The publishable key is designed to be public, so nothing
