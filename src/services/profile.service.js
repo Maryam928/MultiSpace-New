@@ -6,8 +6,19 @@
  */
 import { supabase } from '../lib/supabase';
 
-const PROFILE_COLUMNS = 'id, display_name, avatar_url, preferred_language, preferred_theme, created_at, updated_at';
-const BASIC_PROFILE_COLUMNS = 'id, display_name, created_at, updated_at';
+// Some deployments use `preferred_language`/`preferred_theme`, older live data
+// uses `language`/`theme`. Selecting `*` avoids a 42703 on either schema.
+const PROFILE_COLUMNS = '*';
+
+/** Expose the canonical names the app uses, regardless of the live column names. */
+function normalizeProfile(profile) {
+  if (!profile) return profile;
+  return {
+    ...profile,
+    preferred_language: profile.preferred_language ?? profile.language ?? 'en',
+    preferred_theme: profile.preferred_theme ?? profile.theme ?? 'system',
+  };
+}
 const AVATAR_BUCKET = 'space-files';
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -57,42 +68,47 @@ function fileToCompactDataUrl(file, maxSize = 192) {
   });
 }
 
-/** Returns { data: profile | null, error }. Falls back to basic columns if extended columns are missing. */
+/** Returns { data: profile | null, error } with canonical preference names. */
 export async function getMyProfile(userId) {
-  // Try full columns first
   const res = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle();
-
-  // If column error — the DB doesn't have the extended columns yet, fall back to basics
-  if (res.error && (res.error.message?.includes('column') || res.error.code === '42703')) {
-    return supabase.from('profiles').select(BASIC_PROFILE_COLUMNS).eq('id', userId).maybeSingle();
-  }
+  if (res.error) return res;
 
   // If the row doesn't exist yet, auto-create a minimal profile row so the user can proceed
-  if (!res.error && res.data === null) {
+  if (res.data === null) {
     const displayName = userId; // will be overwritten by auth metadata in AuthContext
     const insert = await supabase
       .from('profiles')
       .insert({ id: userId, display_name: displayName })
-      .select(BASIC_PROFILE_COLUMNS)
+      .select(PROFILE_COLUMNS)
       .single();
     // If insert also fails (e.g. row already exists race), just return null without error
     if (insert.error) return { data: null, error: null };
-    return insert;
+    return { ...insert, data: normalizeProfile(insert.data) };
   }
 
-  return res;
+  return { ...res, data: normalizeProfile(res.data) };
 }
 
 /** `patch` may contain: display_name, avatar_url, preferred_language, preferred_theme. */
 export async function updateMyProfile(userId, patch) {
-  const res = await supabase.from('profiles').update(patch).eq('id', userId).select(PROFILE_COLUMNS).single();
-  if (res.error && res.error.message?.includes('column')) {
-    const basicPatch = {};
-    if (patch.display_name !== undefined) basicPatch.display_name = patch.display_name;
-    if (patch.avatar_url !== undefined) basicPatch.avatar_url = patch.avatar_url;
-    return supabase.from('profiles').update(basicPatch).eq('id', userId).select(BASIC_PROFILE_COLUMNS).single();
+  // Detect the real column names from the live row before writing.
+  const { data: raw } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle();
+  const usesPreferredNames = raw && Object.prototype.hasOwnProperty.call(raw, 'preferred_language');
+  const dbPatch = { ...patch };
+
+  if (!usesPreferredNames) {
+    if (dbPatch.preferred_language !== undefined) {
+      dbPatch.language = dbPatch.preferred_language;
+      delete dbPatch.preferred_language;
+    }
+    if (dbPatch.preferred_theme !== undefined) {
+      dbPatch.theme = dbPatch.preferred_theme;
+      delete dbPatch.preferred_theme;
+    }
   }
-  return res;
+
+  const res = await supabase.from('profiles').update(dbPatch).eq('id', userId).select(PROFILE_COLUMNS).single();
+  return { ...res, data: normalizeProfile(res.data) };
 }
 
 /**

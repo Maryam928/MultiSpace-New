@@ -150,6 +150,12 @@ The app sends people to `<base>/auth/callback` (confirm e-mail) and `<base>/rese
 If an e-mail link opens a GitHub 404 or says the redirect is not allowed, this list is the cause.
 The `/**` form is used because the client appends a small query parameter to these links.
 
+> **Current project setting:** e-mail confirmation is disabled (`mailer_autoconfirm = true`) because
+> Supabase's built-in mailer only sends **2 e-mails/hour per project**. New accounts are signed in
+> immediately, so no confirmation e-mail is needed. To re-enable confirmation, set
+> `mailer_autoconfirm = false` and configure custom SMTP (or a Send Email hook) first so the
+> hourly limit can be raised.
+
 For connected-account OAuth, the Edge Function also reads the `APP_ALLOWED_ORIGINS` secret.
 Add `https://maryam928.github.io` there (comma-separated if you keep localhost too), otherwise
 Gmail/GitHub return links will be rejected.
