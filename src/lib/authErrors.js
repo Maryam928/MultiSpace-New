@@ -15,7 +15,7 @@ const MESSAGES = {
   email_address_invalid: "That email address can't be used. Please check it and try again.",
   email_address_not_authorized: "We can't send email to that address right now. Please use a different one.",
   over_request_rate_limit: 'Too many attempts. Please wait a minute and try again.',
-  over_email_send_rate_limit: "We've sent several emails recently. Please wait a few minutes before asking for another.",
+  over_email_send_rate_limit: "We've reached the email limit for now. Please try again later — it resets within an hour.",
   user_banned: 'This account has been suspended. Please contact support.',
   captcha_failed: 'Verification failed. Please try again.',
   otp_expired: 'That link has expired. Please request a new one.',

@@ -226,4 +226,4 @@ Deep links such as `/reset-password` must serve `index.html`.
 | Name shows as the start of the e-mail address | Profile row missing: re-run step 2 (it back-fills) |
 | E-mail link opens the Site URL instead of the right page | Step 3 redirect list |
 | Reset/confirm link says "same browser" | The link was opened in a different browser than the one used to request it (by design: one-time codes are tied to the requesting browser). Request a new link |
-| "We've sent several emails recently" | Supabase e-mail rate limit; wait, or set up custom SMTP (step 5) |
+| "We've reached the email limit for now" | Built-in Supabase e-mail provider allows only **2 emails/hour per project**. It cannot be raised without custom SMTP or a Send Email hook (step 5); wait up to an hour for the bucket to refill |
