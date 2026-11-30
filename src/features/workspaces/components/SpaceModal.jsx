@@ -238,7 +238,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
                 >
                   <span
                     className={cn(
-                      'grid size-9 place-items-center rounded-xl text-white shadow-soft transition-transform group-hover:scale-105',
+                      'grid size-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow-soft transition-transform group-hover:scale-105',
                       catAccent.gradient,
                     )}
                   >
