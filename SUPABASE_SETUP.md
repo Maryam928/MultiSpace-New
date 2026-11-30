@@ -233,3 +233,4 @@ Deep links such as `/reset-password` must serve `index.html`.
 | E-mail link opens the Site URL instead of the right page | Step 3 redirect list |
 | Reset/confirm link says "same browser" | The link was opened in a different browser than the one used to request it (by design: one-time codes are tied to the requesting browser). Request a new link |
 | "We've reached the email limit for now" | Built-in Supabase e-mail provider allows only **2 emails/hour per project**. It cannot be raised without custom SMTP or a Send Email hook (step 5); wait up to an hour for the bucket to refill |
+| Google sign-in: "Access blocked … has not completed the Google verification process" / `403 access_denied` | The Google OAuth consent screen is in **Testing**. Add that Google account under **Test users** (step 2e). To allow everyone, publish the app — but the read-only Gmail/Drive/YouTube/Calendar scopes require Google's verification |
