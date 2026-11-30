@@ -13,7 +13,8 @@ import FileTypeIcon from '../features/files/components/FileTypeIcon';
 import ShortcutCard from '../features/shortcuts/components/ShortcutCard';
 import InAppMiniWindow from '../features/shortcuts/components/InAppMiniWindow';
 import { ActivityChart } from '../features/resources/components/ResourceCharts';
-import { tasks as sampleTasks, files as sampleFiles, shortcuts, activity, getWorkspace } from '../data/sampleData';
+import { buildRealActivitySeries } from '../services/resources.service';
+import { getAllAppsForUser } from '../services/connectedApps.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
@@ -35,6 +36,7 @@ export default function DashboardPage() {
   const [editingTask, setEditingTask] = useState(null);
   const [deletingTask, setDeletingTask] = useState(null);
   const [viewerApp, setViewerApp] = useState(null);
+  const [quickApps, setQuickApps] = useState([]);
   const { user, displayName } = useAuth();
   const { workspaces, tasks: realTasks, files: realFiles, refreshWorkspaces } = useWorkspaces();
   const { toast } = useToast();
@@ -72,6 +74,21 @@ export default function DashboardPage() {
     try { localStorage.setItem('ms-streak', JSON.stringify(next)); } catch {}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStats.sessions, realTasks]);
+
+  // Quick launch uses the signed-in user's real connected apps.
+  useEffect(() => {
+    if (!user?.id) {
+      setQuickApps([]);
+      return undefined;
+    }
+    let cancelled = false;
+    getAllAppsForUser(user.id).then(({ data }) => {
+      if (!cancelled && data) setQuickApps(data.slice(0, 4));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const handleSaveTask = async (data, initialTask) => {
     if (!user?.id) return { error: new Error('Not signed in') };
@@ -163,13 +180,17 @@ export default function DashboardPage() {
   );
 
   const activeWorkspaces = workspaces.filter((w) => !w.is_suspended);
-  const tasks = realTasks.length > 0 ? realTasks : sampleTasks;
+  const tasks = realTasks;
   const today = new Date().toDateString();
   const doneTodayCount = realTasks.filter(
     (task) => task.status === 'done' &&
       task.updated_at && new Date(task.updated_at).toDateString() === today
   ).length;
-  const files = realFiles.length > 0 ? realFiles : sampleFiles;
+  const files = realFiles;
+  const activityData = useMemo(
+    () => buildRealActivitySeries(realTasks, realFiles, 14),
+    [realTasks, realFiles],
+  );
 
   // Exclude tasks from suspended spaces from active overdue/open counts
   const open = tasks.filter(
@@ -354,7 +375,7 @@ export default function DashboardPage() {
           <TaskList tasks={focus} onSelect={setSelected} showSpace />
         </section>
         <div className="xl:col-span-2">
-          <ActivityChart data={activity} height={230} />
+          <ActivityChart data={activityData} height={230} />
         </div>
       </div>
 
@@ -370,20 +391,23 @@ export default function DashboardPage() {
             }
           />
           <ul className="space-y-1">
-            {recentFiles.map((f) => (
-              <li key={f.id}>
-                <Link to={`/app/w/${f.workspace_id}/files`} className="flex items-center gap-3 rounded-2xl p-2 transition hover:bg-ink-50 dark:hover:bg-ink-800">
-                  <FileTypeIcon mime={f.mime_type} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-ink-900 dark:text-white">{f.name}</p>
-                    <p className="text-xs text-ink-500 dark:text-ink-400">
-                      {getWorkspace(f.workspace_id)?.name} · {formatBytes(f.size_bytes)}
-                    </p>
-                  </div>
-                  <span className="text-xs text-ink-400">{formatRelative(f.created_at)}</span>
-                </Link>
-              </li>
-            ))}
+            {recentFiles.map((f) => {
+              const spaceName = workspaces.find((w) => w.id === f.workspace_id)?.name || 'Space';
+              return (
+                <li key={f.id}>
+                  <Link to={`/app/w/${f.workspace_id}/files`} className="flex items-center gap-3 rounded-2xl p-2 transition hover:bg-ink-50 dark:hover:bg-ink-800">
+                    <FileTypeIcon mime={f.mime_type} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink-900 dark:text-white">{f.file_name || f.title || f.name}</p>
+                      <p className="text-xs text-ink-500 dark:text-ink-400">
+                        {spaceName} · {formatBytes(f.file_size || f.size_bytes || 0)}
+                      </p>
+                    </div>
+                    <span className="text-xs text-ink-400">{formatRelative(f.created_at)}</span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </Card>
         <Card>
@@ -398,13 +422,26 @@ export default function DashboardPage() {
             }
           />
           <div className="grid grid-cols-2 gap-3">
-            {shortcuts.slice(3, 7).map((s) => (
-              <ShortcutCard
-                key={s.id}
-                shortcut={s}
-                onOpenViewer={(app) => setViewerApp(app)}
-              />
-            ))}
+            {quickApps.length === 0 ? (
+              <p className="col-span-2 py-6 text-center text-sm text-ink-400">
+                No apps added yet. Add one from a space to launch it here.
+              </p>
+            ) : (
+              quickApps.map((a) => (
+                <ShortcutCard
+                  key={a.id}
+                  shortcut={{
+                    id: a.id,
+                    name: a.app_name || a.name,
+                    url: a.app_url || a.url,
+                    icon: a.icon,
+                    color: a.color,
+                    workspace_id: a.workspace_id,
+                  }}
+                  onOpenViewer={(app) => setViewerApp(app)}
+                />
+              ))
+            )}
           </div>
         </Card>
       </div>

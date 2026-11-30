@@ -507,16 +507,16 @@ export default function FilesPage() {
               value={query}
               onChange={setQuery}
               placeholder="Search files by title, name, or note…"
-              className="lg:w-72"
+              className="w-full min-w-0 lg:w-72"
               aria-label="Search files"
             />
-            <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <Select
                 aria-label="File type"
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
                 options={KINDS.map((k) => ({ value: k, label: k === 'All' ? 'All types' : k }))}
-                className="w-auto"
+                className="w-full min-w-0 sm:w-auto"
               />
               <Select
                 aria-label="Filter status"
@@ -526,7 +526,7 @@ export default function FilesPage() {
                   { value: 'all', label: 'All statuses' },
                   ...TASK_STATUSES.map((s) => ({ value: s.value, label: s.label })),
                 ]}
-                className="w-auto"
+                className="w-full min-w-0 sm:w-auto"
               />
               <Select
                 aria-label="Filter category"
@@ -536,12 +536,12 @@ export default function FilesPage() {
                   { value: 'All', label: 'All categories' },
                   ...FILE_CATEGORIES.map((c) => ({ value: c, label: c })),
                 ]}
-                className="w-auto"
+                className="w-full min-w-0 sm:w-auto"
               />
             </div>
             <SegmentedControl
               label="View"
-              className="lg:ms-auto"
+              className="max-w-full overflow-x-auto lg:ms-auto"
               value={view}
               onChange={setView}
               options={[

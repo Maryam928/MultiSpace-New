@@ -34,6 +34,15 @@ import {
 
 const DEFAULT_FILTERS = { query: '', status: 'all', priority: 'all', sort: 'priority', space: 'all' };
 
+/** Never show raw Postgres constraint text to the user (BUG-04). */
+function friendlyTaskError(error) {
+  const message = String(error?.message || 'Failed to save task.');
+  if (error?.code === '23514' || /tasks_title_check|check constraint/i.test(message)) {
+    return new Error('Task title must be between 1 and 200 characters.');
+  }
+  return error instanceof Error ? error : new Error(message);
+}
+
 function sortTasks(list, sort) {
   const far = 8.64e15;
   const copy = [...list];
@@ -105,8 +114,9 @@ export default function TasksPage() {
       });
 
       if (apiErr) {
-        toast({ title: 'Could not update task', description: apiErr.message, type: 'error' });
-        return { error: apiErr };
+        const friendly = friendlyTaskError(apiErr);
+        toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+        return { error: friendly, reported: true };
       }
 
       setTasks((prev) => prev.map((t) => (t.id === initialTask.id ? updated : t)));
@@ -135,8 +145,9 @@ export default function TasksPage() {
     });
 
     if (apiErr) {
-      toast({ title: 'Could not create task', description: apiErr.message, type: 'error' });
-      return { error: apiErr };
+      const friendly = friendlyTaskError(apiErr);
+      toast({ title: 'Could not create task', description: friendly.message, type: 'error' });
+      return { error: friendly, reported: true };
     }
 
     setTasks((prev) => [created, ...prev]);
@@ -252,7 +263,7 @@ export default function TasksPage() {
               Tasks independent to this space with CPU burst and arrival time simulation
             </p>
           </div>
-          <div className="flex gap-2">{actions}</div>
+          <div className="flex min-w-0 flex-wrap gap-2">{actions}</div>
         </div>
       ) : (
         <PageHeader
@@ -264,9 +275,10 @@ export default function TasksPage() {
       )}
 
       {/* Main Mode Switcher Pill */}
-      <div className="flex items-center justify-between border-b border-ink-100 pb-3 dark:border-ink-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-3 dark:border-ink-800">
         <SegmentedControl
           label="Mode"
+          className="max-w-full overflow-x-auto"
           value={activeTab}
           onChange={setActiveTab}
           options={[

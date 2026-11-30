@@ -1,37 +1,78 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, ListTodo, FileText, Braces, Plug, CornerDownLeft, Layers } from 'lucide-react';
-import { tasks, files, codeProjects, shortcuts } from '../../data/sampleData';
+import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
+import { getAllAppsForUser } from '../../services/connectedApps.service';
+import { getAllProjectsForUser } from '../../services/codeVault.service';
 import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useT } from '../../contexts/LanguageContext';
 import { cn } from '../../utils/cn';
 
-/** Builds the searchable index from user spaces and sample data. */
-function buildIndex(userSpaces = []) {
+/** Builds the searchable index from the signed-in user's real data. */
+function buildIndex({ userSpaces = [], tasks = [], files = [], projects = [], apps = [] } = {}) {
   const pages = [...MAIN_NAV, ...SECONDARY_NAV].map((n) => ({ id: `page-${n.to}`, group: 'Pages', icon: n.icon, title: n.label, to: n.to }));
-  const spaces = userSpaces.map((w) => ({ id: w.id, group: 'Spaces', icon: Layers, title: w.name, subtitle: w.description, to: `/app/w/${w.id}` }));
+  const spaces = userSpaces.map((w) => ({ id: `space-${w.id}`, group: 'Spaces', icon: Layers, title: w.name, subtitle: w.description, to: `/app/w/${w.id}` }));
   const spaceMap = new Map(userSpaces.map((w) => [w.id, w.name]));
-  const taskItems = tasks.map((t) => ({ id: t.id, group: 'Tasks', icon: ListTodo, title: t.title, subtitle: spaceMap.get(t.workspace_id) || 'Space', to: `/app/w/${t.workspace_id}/tasks` }));
-  const fileItems = files.map((f) => ({ id: f.id, group: 'Files', icon: FileText, title: f.name, subtitle: spaceMap.get(f.workspace_id) || 'Space', to: `/app/w/${f.workspace_id}/files` }));
-  const projectItems = codeProjects.map((p) => ({ id: p.id, group: 'Code Vault', icon: Braces, title: p.name, subtitle: p.language, to: `/app/w/${p.workspace_id}/vault` }));
-  const appItems = shortcuts.map((s) => ({ id: s.id, group: 'Connected Apps', icon: Plug, title: s.name, subtitle: spaceMap.get(s.workspace_id) || 'Space', to: `/app/w/${s.workspace_id}/apps` }));
+  const spaceTo = (workspaceId, section) =>
+    workspaceId ? `/app/w/${workspaceId}/${section}` : `/app/${section}`;
+  const subtitle = (workspaceId) => spaceMap.get(workspaceId) || 'Space';
+  const taskItems = tasks.map((t) => ({
+    id: `task-${t.id}`,
+    group: 'Tasks',
+    icon: ListTodo,
+    title: t.title,
+    subtitle: subtitle(t.workspace_id),
+    to: spaceTo(t.workspace_id, 'tasks'),
+  }));
+  const fileItems = files.map((f) => ({
+    id: `file-${f.id}`,
+    group: 'Files',
+    icon: FileText,
+    title: f.file_name || f.title || f.name || 'Untitled file',
+    subtitle: subtitle(f.workspace_id),
+    to: spaceTo(f.workspace_id, 'files'),
+  }));
+  const projectItems = projects.map((p) => ({
+    id: `project-${p.id}`,
+    group: 'Code Vault',
+    icon: Braces,
+    title: p.project_name || p.name || 'Untitled project',
+    subtitle: p.language || subtitle(p.workspace_id),
+    to: spaceTo(p.workspace_id, 'vault'),
+  }));
+  const appItems = apps.map((a) => ({
+    id: `app-${a.id}`,
+    group: 'Connected Apps',
+    icon: Plug,
+    title: a.app_name || a.name || 'Untitled app',
+    subtitle: subtitle(a.workspace_id),
+    to: spaceTo(a.workspace_id, 'apps'),
+  }));
   return [...pages, ...spaces, ...taskItems, ...fileItems, ...projectItems, ...appItems];
 }
 
 /**
  * Search box in the top bar. Opens a command-palette style dialog
- * (also with Ctrl/⌘ + K) that searches sample data and navigates on select.
+ * (also with Ctrl/⌘ + K) that searches the user's real spaces, tasks, files,
+ * code projects and connected apps, then navigates on select.
  */
 export default function GlobalSearch() {
-  const { workspaces } = useWorkspaces();
+  const { workspaces, tasks, files } = useWorkspaces();
+  const { user } = useAuth();
+  const [extra, setExtra] = useState({ projects: [], apps: [] });
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
+  const triggerRef = useRef(null);
   const navigate = useNavigate();
-  const index = useMemo(() => buildIndex(workspaces), [workspaces]);
+  const index = useMemo(
+    () => buildIndex({ userSpaces: workspaces, tasks, files, ...extra }),
+    [workspaces, tasks, files, extra],
+  );
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -44,11 +85,25 @@ export default function GlobalSearch() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setOpen(true);
+      } else if (e.key === 'Escape' && open) {
+        // Escape must work even when focus moved outside the search input.
+        setOpen(false);
       }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [open]);
+
+  // Close on any click/tap outside the palette (and outside the trigger).
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointerDown(e) {
+      if (panelRef.current?.contains(e.target) || triggerRef.current?.contains(e.target)) return;
+      setOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -57,6 +112,25 @@ export default function GlobalSearch() {
       setTimeout(() => inputRef.current?.focus(), 0);
     }
   }, [open]);
+
+  // Code projects and connected apps are not in WorkspaceContext; load them
+  // when the palette opens so every result points at a real record (BUG-06).
+  useEffect(() => {
+    if (!open || !user?.id) return undefined;
+    let cancelled = false;
+    Promise.all([getAllProjectsForUser(user.id), getAllAppsForUser(user.id)]).then(
+      ([projectsRes, appsRes]) => {
+        if (cancelled) return;
+        setExtra({
+          projects: projectsRes.data || [],
+          apps: appsRes.data || [],
+        });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user?.id]);
 
   useEffect(() => setActiveIndex(0), [query]);
 
@@ -89,8 +163,10 @@ export default function GlobalSearch() {
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
         className="flex h-10 w-full max-w-md items-center gap-2 rounded-xl border border-ink-200 bg-white px-3 text-sm text-ink-400 transition hover:border-brand-300 hover:text-ink-600 dark:border-ink-700 dark:bg-ink-850 dark:hover:border-brand-500/50 dark:hover:text-ink-200"
       >
         <Search className="size-4" />
@@ -103,7 +179,7 @@ export default function GlobalSearch() {
       {open && (
         <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]" role="dialog" aria-modal="true" aria-label="Search">
           <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className="relative w-full max-w-xl animate-pop-in overflow-hidden rounded-3xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
+          <div ref={panelRef} className="relative w-full max-w-xl animate-pop-in overflow-hidden rounded-3xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
             <div className="flex items-center gap-3 border-b border-ink-100 px-5 dark:border-ink-800">
               <Search className="size-5 text-brand-500" />
               <input

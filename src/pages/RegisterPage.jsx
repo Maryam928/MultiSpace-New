@@ -115,7 +115,7 @@ export default function RegisterPage() {
             name="name"
             autoComplete="name"
             placeholder="How should we call you?"
-            maxLength={DISPLAY_NAME_MAX + 20}
+            maxLength={DISPLAY_NAME_MAX}
             value={values.displayName}
             onChange={set('displayName')}
             disabled={submitting}

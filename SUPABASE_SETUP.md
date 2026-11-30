@@ -19,8 +19,12 @@ Your project URL is in `.env`. Dashboard: https://supabase.com/dashboard → ope
 3. **Never** use the **Secret** key (`sb_secret_…`) or the legacy **`service_role`** key. They bypass
    every security rule. The app refuses to start if it sees one.
 4. Restart `npm run dev` after any change. Vite reads `.env` only at startup.
-5. On your host (Vercel / Netlify) add the same two variables in the project's *Environment
-   Variables* settings and redeploy. `.env` is git-ignored and is not uploaded.
+5. On your host add the same two variables in the project's environment settings and redeploy.
+   `.env` is git-ignored and is not uploaded.
+   - **GitHub Pages:** add them as **repository variables** named exactly
+     `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
+     (Settings → Secrets and variables → Actions → Variables). The deploy workflow passes them
+     to `npm run build`. Without them the published site shows the configuration error page.
 
 > `.env.example` used to contain your real URL/key and the wrong prefix (`NEXT_PUBLIC_`, which is for
 > Next.js). It now has placeholders. The publishable key is designed to be public, so nothing
@@ -135,12 +139,18 @@ connections are not set up instead of showing anything fake.
 
 | Setting | Value |
 |---|---|
-| **Site URL** | Your production address, e.g. `https://multispace.example.com` (for local-only work: `http://localhost:5173`) |
-| **Redirect URLs** | `http://localhost:5173/**` and `https://multispace.example.com/**` (add your preview domains too) |
+| **Site URL** | Your production address, e.g. `https://maryam928.github.io/MultiSpace-New/` (for local-only work: `http://localhost:5173/`) |
+| **Redirect URLs** | `http://localhost:5173/**` and `https://maryam928.github.io/MultiSpace-New/**` (add preview domains too) |
 
-The app sends people to `/auth/callback` (confirm e-mail) and `/reset-password` (reset). If an
-e-mail link opens the wrong page or says the redirect is not allowed, this list is the cause.
+The app sends people to `<base>/auth/callback` (confirm e-mail) and `<base>/reset-password`
+(reset). On GitHub Pages `<base>` is `/MultiSpace-New`; the code builds the full URL from
+`window.location.origin` plus Vite's base, so the link does **not** land on the bare `github.io` root.
+If an e-mail link opens a GitHub 404 or says the redirect is not allowed, this list is the cause.
 The `/**` form is used because the client appends a small query parameter to these links.
+
+For connected-account OAuth, the Edge Function also reads the `APP_ALLOWED_ORIGINS` secret.
+Add `https://maryam928.github.io` there (comma-separated if you keep localhost too), otherwise
+Gmail/GitHub return links will be rejected.
 
 ## 4. E-mail sign-in settings
 
@@ -176,6 +186,9 @@ If sign-up works but no e-mail ever arrives, this is the first thing to check.
 
 Deep links such as `/reset-password` must serve `index.html`.
 
+- **GitHub Pages:** the repo includes `public/404.html`. It redirects any unknown path back to the
+  app base with `?spa-redirect=…`, and `index.html` restores the original path before React boots.
+  Keep the base in `public/404.html` in sync with `base` in `vite.config.js`.
 - **Netlify:** file `public/_redirects` containing `/*  /index.html  200`
 - **Vercel:** file `vercel.json` containing `{ "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }`
 

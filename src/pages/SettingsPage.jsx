@@ -225,6 +225,7 @@ export default function SettingsPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    className="w-full sm:w-auto"
                     icon={Upload}
                     loading={avatarUploading}
                     onClick={() => fileInputRef.current?.click()}
@@ -236,6 +237,7 @@ export default function SettingsPage() {
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="w-full sm:w-auto"
                       disabled={avatarUploading}
                       onClick={handleRemoveAvatar}
                     >
@@ -277,7 +279,7 @@ export default function SettingsPage() {
                     autoComplete="name"
                     value={name}
                     onChange={(e) => { setName(e.target.value); if (nameError) setNameError(''); }}
-                    maxLength={DISPLAY_NAME_MAX + 20}
+                    maxLength={DISPLAY_NAME_MAX}
                     disabled={saving || (profileLoading && !profile)}
                   />
                 </Field>

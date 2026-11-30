@@ -38,7 +38,7 @@ export default function TaskList({ tasks, onSelect, showSpace = false }) {
                       {space.name}
                     </span>
                   )}
-                  <DueLabel date={task.due_at} done={done} />
+                  <DueLabel date={task.deadline || task.due_at} done={done} />
                   <span className="inline-flex items-center gap-1 text-xs text-ink-500 dark:text-ink-400 sm:hidden">
                     <Clock className="size-3.5" /> {formatMinutes(task.estimated_minutes)}
                   </span>

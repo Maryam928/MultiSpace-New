@@ -5,6 +5,10 @@ import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
 import { TASK_STATUSES } from '../../../lib/constants';
 
+const TITLE_MAX = 200;
+const MINUTES_MIN = 1;
+const MINUTES_MAX = 1440;
+
 function toLocalDatetimeString(dateValue) {
   if (!dateValue) return '';
   const d = new Date(dateValue);
@@ -99,8 +103,17 @@ export default function TaskModal({
       setError('Please enter a task title.');
       return;
     }
+    if (trimmedTitle.length > TITLE_MAX) {
+      setError(`Task title must be ${TITLE_MAX} characters or fewer.`);
+      return;
+    }
     if (!isEdit && !workspaceId && !selectedWorkspace) {
       setError('Please choose the space this task belongs to.');
+      return;
+    }
+    const minutes = Number(estimatedMinutes);
+    if (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX) {
+      setError(`Estimated time must be a whole number between ${MINUTES_MIN} and ${MINUTES_MAX} minutes.`);
       return;
     }
 
@@ -113,7 +126,7 @@ export default function TaskModal({
       description: description.trim() || null,
       status,
       priority: Number(priority),
-      estimatedMinutes: Math.max(1, Number(estimatedMinutes) || 1),
+      estimatedMinutes: minutes,
       arrivalAt: arrivalAt ? new Date(arrivalAt).toISOString() : new Date().toISOString(),
       deadline: deadline ? new Date(deadline).toISOString() : null,
     };
@@ -121,7 +134,8 @@ export default function TaskModal({
     try {
       const res = await onSave(payload, initialTask);
       if (res?.error) {
-        setError(res.error.message || 'Failed to save task.');
+        // Errors already shown as a toast by the page are not repeated inline.
+        if (!res.reported) setError(res.error.message || 'Failed to save task.');
         setSubmitting(false);
       } else {
         onClose();
@@ -163,6 +177,7 @@ export default function TaskModal({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Implement CPU scheduler"
+            maxLength={TITLE_MAX}
             required
             autoFocus
           />
@@ -225,8 +240,8 @@ export default function TaskModal({
             <Input
               id={estId}
               type="number"
-              min="1"
-              max="1440"
+              min={MINUTES_MIN}
+              max={MINUTES_MAX}
               value={estimatedMinutes}
               onChange={(e) => setEstimatedMinutes(e.target.value)}
               required

@@ -32,6 +32,29 @@ async function getJson(url: string, token: string, extraHeaders: Record<string, 
   return res.json();
 }
 
+/** Convert a calendar's local all-day date (YYYY-MM-DD) to the UTC instant of
+ *  local midnight. Without this, Cairo users see all-day events 2 hours late. */
+function allDayStartUtc(date: string, timeZone: string): string {
+  try {
+    const naive = new Date(`${date}T00:00:00Z`);
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(naive);
+    const part = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+    const wallAsUtc = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+    return new Date(naive.getTime() - (wallAsUtc - naive.getTime())).toISOString();
+  } catch {
+    return `${date}T00:00:00Z`;
+  }
+}
+
 // ── Gmail ────────────────────────────────────────────────────────────────────
 function header(headers: { name: string; value: string }[], name: string) {
   return headers.find((h) => h.name.toLowerCase() === name)?.value || '';
@@ -300,7 +323,7 @@ async function calendarFeed(token: string) {
       body: e.location || (e.allDay ? 'All-day event' : e.meetUrl ? 'Google Meet' : 'Upcoming event'),
       destination_url: e.meetUrl || e.url,
       // Shown in the feed ordered by when the event starts.
-      created_at: e.start.length === 10 ? `${e.start}T00:00:00Z` : e.start,
+      created_at: e.allDay ? allDayStartUtc(e.start, data.timeZone || 'UTC') : e.start,
       source_metadata: { start: e.start, end: e.end, allDay: e.allDay, location: e.location },
     }));
 

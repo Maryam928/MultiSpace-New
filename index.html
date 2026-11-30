@@ -34,6 +34,18 @@
         } catch (e) {}
       })();
     </script>
+    <!-- GitHub Pages fallback: 404.html redirects unknown routes back here with
+         the original path. Restore it before React Router reads the URL. -->
+    <script>
+      (function () {
+        try {
+          var target = new URLSearchParams(location.search).get('spa-redirect');
+          if (target && target.charAt(0) === '/') {
+            history.replaceState(null, '', target);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MultiSpace</title>
+    <!--
+      GitHub Pages fallback for direct links and refresh (BUG-01).
+      Keep this base in sync with `base` in vite.config.js.
+      The original URL is passed to index.html, which restores it with
+      history.replaceState before React Router boots.
+    -->
+    <script>
+      (function () {
+        var base = '/MultiSpace-New/';
+        var target = location.pathname + location.search + location.hash;
+        location.replace(base + '?spa-redirect=' + encodeURIComponent(target));
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>This page requires JavaScript. Please open <a href="/MultiSpace-New/">MultiSpace</a>.</noscript>
+  </body>
+</html>

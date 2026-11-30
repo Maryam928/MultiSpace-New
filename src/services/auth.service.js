@@ -5,8 +5,11 @@
  */
 import { supabase } from '../lib/supabase';
 
-/** Where Supabase sends people after they click a link in an e-mail. */
-const siteUrl = () => window.location.origin;
+/** Where Supabase sends people after they click a link in an e-mail.
+ *  On GitHub Pages the app lives under /MultiSpace-New/, so the deploy base must
+ *  be part of the redirect URL or the link lands on a GitHub 404. */
+const deployBase = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+const siteUrl = () => `${window.location.origin}${deployBase}`;
 export const CONFIRM_REDIRECT_PATH = '/auth/callback';
 export const RESET_REDIRECT_PATH = '/reset-password';
 

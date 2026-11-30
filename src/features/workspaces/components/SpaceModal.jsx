@@ -179,7 +179,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
         </div>
       }
     >
-      <form id="space-form" onSubmit={handleSubmit} className="space-y-6">
+      <form id="space-form" onSubmit={handleSubmit} noValidate className="space-y-6">
         {error && <Alert tone="error" title={error} />}
 
         {/* Live Preview Card */}

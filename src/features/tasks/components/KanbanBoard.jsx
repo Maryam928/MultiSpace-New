@@ -54,7 +54,7 @@ export default function KanbanBoard({ tasks, onSelect, showSpace = false }) {
                             {space.name}
                           </span>
                         )}
-                        <DueLabel date={task.due_at} done={task.status === 'done'} />
+                        <DueLabel date={task.deadline || task.due_at} done={task.status === 'done'} />
                       </div>
                     </button>
                   );

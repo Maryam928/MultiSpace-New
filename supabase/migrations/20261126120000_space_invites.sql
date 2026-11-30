@@ -470,11 +470,16 @@ grant execute on function public.leave_space(uuid) to authenticated;
 
 -- 4. Space content policies --------------------------------------------------
 -- Workspaces: members can open the space. Only the owner can change or delete it.
+-- The direct user_id check is required so INSERT ... RETURNING can read back a
+-- newly inserted row; is_space_member(id) alone cannot see that row yet.
 drop policy if exists "workspaces_select_own" on public.workspaces;
 drop policy if exists "workspaces_select_member" on public.workspaces;
 create policy "workspaces_select_member" on public.workspaces
   for select to authenticated
-  using (public.is_space_member(id));
+  using (
+    ((select auth.uid()) = user_id)
+    or public.is_space_member(id)
+  );
 
 drop policy if exists "workspaces_insert_own" on public.workspaces;
 create policy "workspaces_insert_own" on public.workspaces

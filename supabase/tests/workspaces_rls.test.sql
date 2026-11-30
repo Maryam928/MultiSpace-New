@@ -40,6 +40,22 @@ select set_config('request.jwt.claims',
 insert into public.workspaces (id, user_id, name, type, color, icon, description)
 values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111', 'User A Space', 'study', 'sky', 'book-open', 'Space for user A');
 
+-- 2b. INSERT ... RETURNING (the shape used by createWorkspace) must work -------
+insert into public.workspaces (id, user_id, name, type, color, icon)
+values ('cccccccc-cccc-cccc-cccc-cccccccccccc', '11111111-1111-1111-1111-111111111111', 'User A Returning Space', 'work', 'mint', 'briefcase')
+returning id;
+
+do $$
+declare
+  n int;
+begin
+  select count(*) into n from public.workspaces
+  where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  if n <> 1 then
+    raise exception 'FAIL: user A could not read back a newly inserted workspace (INSERT ... RETURNING)';
+  end if;
+end $$;
+
 -- 3. User B tests isolation ----------------------------------------------------
 set local role authenticated;
 select set_config('request.jwt.claims',
@@ -49,8 +65,11 @@ do $$
 declare
   n int;
 begin
-  -- 3a. User B sees 0 workspaces (cannot see User A's space)
-  select count(*) into n from public.workspaces;
+  -- 3a. User B sees 0 of User A's workspaces.
+  -- Count only A's rows: the signup trigger gives every new user 4 default
+  -- workspaces of their own, which B is legitimately allowed to see.
+  select count(*) into n from public.workspaces
+  where user_id = '11111111-1111-1111-1111-111111111111';
   if n <> 0 then
     raise exception 'FAIL: user B can see user A workspaces (count = %)', n;
   end if;
