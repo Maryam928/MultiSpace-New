@@ -7,6 +7,8 @@ import {
   scheduleRoundRobin,
   compareAlgorithms,
   normalizeTasks,
+  buildSchedulerExplanation,
+  SCHEDULER_PRESETS,
 } from '../src/lib/scheduling/index.js';
 
 describe('Educational CPU Scheduling Simulation Engine', () => {
@@ -283,6 +285,46 @@ describe('Educational CPU Scheduling Simulation Engine', () => {
       // For this sample set, SJF is optimal
       assert.equal(comp.bestForWaitingTime, 'SJF');
       assert.equal(comp.minAverageWaitingTime, 4.25);
+    });
+  });
+
+  describe('Beginner teaching view', () => {
+    it('the default learning example gives four different answers', () => {
+      const demo = SCHEDULER_PRESETS.find((preset) => preset.id === 'learn-compare');
+      assert.ok(demo, 'learning preset must exist');
+
+      const explanation = buildSchedulerExplanation(demo.tasks, demo.defaultQuantum);
+      const waits = explanation.comparison.comparison.map((row) => row.averageWaitingTime);
+      const orders = explanation.orders.map((entry) => entry.order.join('→'));
+
+      assert.equal(explanation.allSame, false);
+      assert.equal(new Set(waits).size, 4, 'all four algorithms must have different average waits');
+      assert.equal(new Set(orders).size, 4, 'all four algorithms must have different run orders');
+      assert.equal(explanation.comparison.bestForWaitingTime, 'SJF');
+    });
+
+    it('explains why identical tasks make every algorithm look the same', () => {
+      const sameTasks = [
+        { id: 'A', arrivalTime: 0, burstTime: 2, priority: 2 },
+        { id: 'B', arrivalTime: 0, burstTime: 2, priority: 2 },
+      ];
+      const explanation = buildSchedulerExplanation(sameTasks, 2);
+
+      assert.equal(explanation.allSame, true);
+      assert.equal(explanation.reason, 'similar');
+      assert.equal(explanation.comparison.tiedForWaitingTime, true);
+      assert.equal(explanation.comparison.bestForWaitingTime, null);
+    });
+
+    it('explains when a large quantum makes Round Robin match FCFS', () => {
+      const shortTasks = [
+        { id: 'A', arrivalTime: 0, burstTime: 2, priority: 1 },
+        { id: 'B', arrivalTime: 1, burstTime: 1, priority: 2 },
+      ];
+      const explanation = buildSchedulerExplanation(shortTasks, 5);
+
+      assert.equal(explanation.allSame, true);
+      assert.equal(explanation.reason, 'quantum');
     });
   });
 });

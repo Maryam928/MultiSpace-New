@@ -629,19 +629,29 @@ export function compareAlgorithms(rawTasks, timeQuantum = 2, options = {}) {
 
   const results = [fcfs, sjf, priority, roundRobin];
 
-  // Identify best algorithm for average waiting time
-  let bestWaiting = null;
+  // Identify best algorithm for average waiting time. When several rules tie,
+  // do not arbitrarily crown the first one as "best" — that is exactly the
+  // confusing case beginners ask about.
   let minWait = Infinity;
 
   results.forEach((r) => {
     if (r.tasks.length > 0 && r.metrics.averageWaitingTime < minWait) {
       minWait = r.metrics.averageWaitingTime;
-      bestWaiting = r.algorithm;
     }
   });
 
+  const bestAlgorithms = minWait === Infinity
+    ? []
+    : results
+        .filter((r) => r.tasks.length > 0 && r.metrics.averageWaitingTime === minWait)
+        .map((r) => r.algorithm);
+  const tiedForWaitingTime = bestAlgorithms.length > 1;
+
   return {
     results,
+    bestAlgorithms,
+    tiedForWaitingTime,
+    bestForWaitingTime: tiedForWaitingTime ? null : bestAlgorithms[0] || null,
     comparison: results.map((r) => ({
       algorithm: r.algorithm,
       algorithmName: r.algorithmName,
@@ -655,8 +665,74 @@ export function compareAlgorithms(rawTasks, timeQuantum = 2, options = {}) {
       throughput: r.metrics.throughput,
       idleTime: r.metrics.idleTime,
     })),
-    bestForWaitingTime: bestWaiting,
     minAverageWaitingTime: minWait === Infinity ? 0 : minWait,
+  };
+}
+
+/**
+ * Plain-language diagnostics for the teaching UI.
+ *
+ * Beginners often think the algorithms are broken because their own tasks all
+ * have the same burst/priority, so every rule produces the same line-up. This
+ * helper detects that case and returns a stable reason code the UI can
+ * translate, plus the short execution order of every algorithm.
+ *
+ * @param {Array<Object>} rawTasks
+ * @param {number} [timeQuantum=2]
+ * @param {Object} [options]
+ */
+export function buildSchedulerExplanation(rawTasks, timeQuantum = 2, options = {}) {
+  const normalized = normalizeTasks(rawTasks, options);
+  const comparison = compareAlgorithms(rawTasks, timeQuantum, options);
+
+  if (normalized.length === 0) {
+    return {
+      allSame: false,
+      reason: null,
+      orders: [],
+      comparison,
+    };
+  }
+
+  const orders = comparison.results.map((result) => ({
+    algorithm: result.algorithm,
+    order: result.ganttChart
+      .filter((segment) => !segment.isIdle)
+      .map((segment) => segment.taskId),
+  }));
+
+  const signatures = orders.map((entry) => entry.order.join('→'));
+  const waits = comparison.results.map((result) => result.metrics.averageWaitingTime);
+  const allSame =
+    signatures.every((signature) => signature === signatures[0]) &&
+    waits.every((wait) => wait === waits[0]);
+
+  let reason = null;
+  if (allSame) {
+    const bursts = normalized.map((task) => task.burstTime);
+    const priorities = normalized.map((task) => task.priority);
+    const allBurstsEqual = bursts.every((burst) => burst === bursts[0]);
+    const allPrioritiesEqual = priorities.every((priority) => priority === priorities[0]);
+    const tq = Math.max(1, Math.round(Number(timeQuantum) || 2));
+
+    if (allBurstsEqual && allPrioritiesEqual) {
+      reason = 'similar';
+    } else if (allBurstsEqual) {
+      reason = 'burst';
+    } else if (allPrioritiesEqual) {
+      reason = 'priority';
+    } else if (Math.max(...bursts) <= tq) {
+      reason = 'quantum';
+    } else {
+      reason = 'similar';
+    }
+  }
+
+  return {
+    allSame,
+    reason,
+    orders,
+    comparison,
   };
 }
 
@@ -664,10 +740,29 @@ export function compareAlgorithms(rawTasks, timeQuantum = 2, options = {}) {
  * Educational presets / benchmarks for testing and demonstration in the UI.
  */
 export const SCHEDULER_PRESETS = [
+  // Kept first on purpose: this is the example shown to a first-time user.
+  // Every rule gives a visibly different order, which answers the common
+  // question "why do all algorithms look the same?".
+  {
+    id: 'learn-compare',
+    name: 'Compare me (start here)',
+    nameKey: 'schedulerSim.preset.learn.name',
+    description: 'Four tasks with different lengths and priorities. Watch all four rules choose differently.',
+    descriptionKey: 'schedulerSim.preset.learn.desc',
+    tasks: [
+      { id: 'A', title: 'Long upload', burstTime: 8, arrivalTime: 0, priority: 3 },
+      { id: 'B', title: 'Quick click', burstTime: 2, arrivalTime: 0, priority: 1 },
+      { id: 'C', title: 'Medium report', burstTime: 4, arrivalTime: 0, priority: 4 },
+      { id: 'D', title: 'Important sync', burstTime: 6, arrivalTime: 0, priority: 2 },
+    ],
+    defaultQuantum: 2,
+  },
   {
     id: 'textbook-classic',
     name: 'Classic OS Textbook (P1–P4)',
+    nameKey: 'schedulerSim.preset.textbook.name',
     description: '4 processes with varied arrival and burst times demonstrating convoy effects and SJF efficiency.',
+    descriptionKey: 'schedulerSim.preset.textbook.desc',
     tasks: [
       { id: 'P1', title: 'Compile Kernel (P1)', burstTime: 6, arrivalTime: 0, priority: 2 },
       { id: 'P2', title: 'Database Query (P2)', burstTime: 8, arrivalTime: 1, priority: 1 },
@@ -679,7 +774,9 @@ export const SCHEDULER_PRESETS = [
   {
     id: 'idle-cpu-gap',
     name: 'Idle CPU Gap Test',
+    nameKey: 'schedulerSim.preset.idle.name',
     description: 'Demonstrates scheduling behavior when CPU becomes idle waiting for future process arrival.',
+    descriptionKey: 'schedulerSim.preset.idle.desc',
     tasks: [
       { id: 'P1', title: 'Initial Bootstrap', burstTime: 3, arrivalTime: 0, priority: 1 },
       { id: 'P2', title: 'Delayed Webhook', burstTime: 4, arrivalTime: 6, priority: 2 },
@@ -690,7 +787,9 @@ export const SCHEDULER_PRESETS = [
   {
     id: 'priority-test',
     name: 'Priority Inversion / Hierarchy',
+    nameKey: 'schedulerSim.preset.priority.name',
     description: 'Tests strict priority scheduling where smaller number represents higher urgency.',
+    descriptionKey: 'schedulerSim.preset.priority.desc',
     tasks: [
       { id: 'T1', title: 'Background Indexing', burstTime: 5, arrivalTime: 0, priority: 4 },
       { id: 'T2', title: 'Security Patch (Critical)', burstTime: 3, arrivalTime: 1, priority: 1 },
@@ -702,7 +801,9 @@ export const SCHEDULER_PRESETS = [
   {
     id: 'round-robin-stress',
     name: 'Round Robin Time Slicing',
+    nameKey: 'schedulerSim.preset.rr.name',
     description: 'Identical arrival times with varied bursts to observe round robin fairness.',
+    descriptionKey: 'schedulerSim.preset.rr.desc',
     tasks: [
       { id: 'Job-A', title: 'Render Video Chunk A', burstTime: 5, arrivalTime: 0, priority: 2 },
       { id: 'Job-B', title: 'Encode Audio Stream', burstTime: 3, arrivalTime: 0, priority: 2 },
