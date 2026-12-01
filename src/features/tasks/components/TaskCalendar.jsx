@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
 import { useT } from '../../../contexts/LanguageContext';
+import { useWorkspaces } from '../../../contexts/WorkspaceContext';
+import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
 const PRIORITY_PILL = {
@@ -18,8 +20,10 @@ function dateKey(d) {
 }
 
 /** Monthly calendar grid displaying tasks on their deadline dates. */
-export default function TaskCalendar({ tasks = [], onSelect }) {
+export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, getSpace = null }) {
   const { lang } = useT();
+  const { getSpace: ctxGetSpace } = useWorkspaces();
+  const resolveSpace = getSpace || ctxGetSpace;
   const isAr = lang === 'ar';
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
@@ -145,21 +149,27 @@ export default function TaskCalendar({ tasks = [], onSelect }) {
                 {d.getDate()}
               </span>
               <div className="space-y-1 overflow-y-auto">
-                {dayTasks.slice(0, 3).map((tk) => (
-                  <button
-                    key={tk.id}
-                    type="button"
-                    onClick={() => onSelect?.(tk)}
-                    className={cn(
-                      'block w-full truncate rounded-lg border px-1.5 py-0.5 text-start text-[11px] font-semibold transition hover:opacity-80',
-                      tk.status === 'done' ? 'line-through opacity-60' : '',
-                      PRIORITY_PILL[tk.priority] || PRIORITY_PILL[3],
-                    )}
-                    title={tk.title}
-                  >
-                    {tk.title}
-                  </button>
-                ))}
+                {dayTasks.slice(0, 3).map((tk) => {
+                  const space = showSpace && resolveSpace ? resolveSpace(tk.workspace_id) : null;
+                  return (
+                    <button
+                      key={tk.id}
+                      type="button"
+                      onClick={() => onSelect?.(tk)}
+                      className={cn(
+                        'flex w-full items-center gap-1 rounded-lg border px-1.5 py-0.5 text-start text-[11px] font-semibold transition hover:opacity-80',
+                        tk.status === 'done' ? 'line-through opacity-60' : '',
+                        PRIORITY_PILL[tk.priority] || PRIORITY_PILL[3],
+                      )}
+                      title={space ? `${tk.title} · ${space.name}` : tk.title}
+                    >
+                      {space && (
+                        <span className={cn('size-1.5 shrink-0 rounded-full', getAccent(space.color).solid)} />
+                      )}
+                      <span className="truncate">{tk.title}</span>
+                    </button>
+                  );
+                })}
                 {dayTasks.length > 3 && (
                   <span className="block px-1 text-[10px] font-semibold text-ink-400">
                     +{dayTasks.length - 3}

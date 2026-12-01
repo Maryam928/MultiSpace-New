@@ -13,7 +13,7 @@ import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
 import { STATUS_ICONS } from './TaskList';
 import { formatMinutes, formatShortDate } from '../../../utils/format';
-import { getWorkspace } from '../../../data/sampleData';
+import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
@@ -37,6 +37,8 @@ export default function TaskTable({
   showSpace = false,
   getSpace = null,
 }) {
+  const { getSpace: ctxGetSpace } = useWorkspaces();
+  const resolveSpace = getSpace || ctxGetSpace;
   const [sortField, setSortField] = useState('priority');
   const [sortAsc, setSortAsc] = useState(true);
 
@@ -131,7 +133,7 @@ export default function TaskTable({
               onClick={() => handleSort('burst')}
             >
               <div className="flex items-center">
-                <span>Burst Time</span>
+                <span>Duration</span>
                 {renderSortIcon('burst')}
               </div>
             </th>
@@ -165,7 +167,7 @@ export default function TaskTable({
             const { icon: StatusIcon, className: statusClass } =
               STATUS_ICONS[task.status] || STATUS_ICONS.todo;
             const done = task.status === 'done' || task.status === 'cancelled';
-            const space = getSpace ? getSpace(task.workspace_id) : getWorkspace(task.workspace_id);
+            const space = resolveSpace ? resolveSpace(task.workspace_id) : null;
 
             return (
               <tr

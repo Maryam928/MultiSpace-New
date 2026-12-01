@@ -20,7 +20,7 @@ import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { useFocus } from '../contexts/FocusContext';
-import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask } from '../services/tasks.service';
+import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
 
 function greeting(t) {
@@ -103,8 +103,9 @@ export default function DashboardPage() {
         arrivalAt: data.arrivalAt,
       });
       if (apiErr) {
-        toast({ title: 'Could not update task', description: apiErr.message, type: 'error' });
-        return { error: apiErr };
+        const friendly = friendlyTaskError(apiErr);
+        toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+        return { error: friendly, reported: true };
       }
       await refreshWorkspaces(true);
       toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
@@ -128,8 +129,9 @@ export default function DashboardPage() {
       arrivalAt: data.arrivalAt,
     });
     if (apiErr) {
-      toast({ title: 'Could not create task', description: apiErr.message, type: 'error' });
-      return { error: apiErr };
+      const friendly = friendlyTaskError(apiErr);
+      toast({ title: 'Could not create task', description: friendly.message, type: 'error' });
+      return { error: friendly, reported: true };
     }
     await refreshWorkspaces(true);
     toast({ title: 'Task created', description: `“${created.title}” was added.`, type: 'success' });

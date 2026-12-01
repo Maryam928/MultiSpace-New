@@ -34,7 +34,7 @@ export const SPACE_TABS = [
   { path: 'apps',       key: 'tab.apps',      label: 'Connected Apps' },
   { path: 'resources',  key: 'tab.resources', label: 'Resources' },
   { path: 'vault',      key: 'tab.vault',     label: 'Code Vault',  codingOnly: true },
-  { path: 'scheduler',  key: 'tab.scheduler', label: 'Scheduler' },
+  { path: 'scheduler',  key: 'tab.scheduler', label: 'Smart Scheduling' },
   { path: 'notes',      key: 'tab.notes',     label: 'Notes' },
   { path: 'deadlines',  key: 'tab.deadlines', label: 'Deadlines' },
 ];

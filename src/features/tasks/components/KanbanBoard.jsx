@@ -3,7 +3,7 @@ import { PriorityBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
 import { STATUS_ICONS } from './TaskList';
 import { TASK_STATUSES, getAccent } from '../../../lib/constants';
-import { getWorkspace } from '../../../data/sampleData';
+import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { formatMinutes } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
 
@@ -14,14 +14,17 @@ const COLUMN_TINT = {
   cancelled: 'bg-peach-50/60 dark:bg-peach-500/5',
 };
 
-/** Board grouped by status. Drag & drop arrives with real task updates (Phase 4). */
-export default function KanbanBoard({ tasks, onSelect, showSpace = false }) {
+/** Board grouped by status. */
+export default function KanbanBoard({ tasks, onSelect, showSpace = false, getSpace = null }) {
+  const { getSpace: ctxGetSpace } = useWorkspaces();
+  const resolveSpace = getSpace || ctxGetSpace;
+
   return (
     <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
       <div className="grid min-w-[56rem] grid-cols-4 gap-4">
         {TASK_STATUSES.map((col) => {
           const items = tasks.filter((t) => t.status === col.value);
-          const { icon: Icon, className } = STATUS_ICONS[col.value];
+          const { icon: Icon, className } = STATUS_ICONS[col.value] || STATUS_ICONS.todo;
           return (
             <section key={col.value} className={cn('rounded-3xl p-3', COLUMN_TINT[col.value])} aria-label={col.label}>
               <header className="mb-3 flex items-center gap-2 px-2 pt-1">
@@ -31,7 +34,7 @@ export default function KanbanBoard({ tasks, onSelect, showSpace = false }) {
               </header>
               <div className="space-y-2.5">
                 {items.map((task) => {
-                  const space = getWorkspace(task.workspace_id);
+                  const space = resolveSpace ? resolveSpace(task.workspace_id) : null;
                   return (
                     <button
                       key={task.id}

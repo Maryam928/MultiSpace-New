@@ -1,7 +1,7 @@
 import { Circle, CircleCheck, CircleDot, CircleSlash, Clock, ChevronRight } from 'lucide-react';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
-import { getWorkspace } from '../../../data/sampleData';
+import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getAccent } from '../../../lib/constants';
 import { formatMinutes } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
@@ -14,12 +14,15 @@ export const STATUS_ICONS = {
 };
 
 /** Table-like list of tasks. Clicking a row opens its details. */
-export default function TaskList({ tasks, onSelect, showSpace = false }) {
+export default function TaskList({ tasks, onSelect, showSpace = false, getSpace = null }) {
+  const { getSpace: ctxGetSpace } = useWorkspaces();
+  const resolveSpace = getSpace || ctxGetSpace;
+
   return (
     <ul className="divide-y divide-ink-100 overflow-hidden rounded-3xl border border-ink-200/70 bg-white shadow-soft dark:divide-ink-800 dark:border-ink-800 dark:bg-ink-900">
       {tasks.map((task) => {
-        const { icon: StatusIcon, className } = STATUS_ICONS[task.status];
-        const space = getWorkspace(task.workspace_id);
+        const { icon: StatusIcon, className } = STATUS_ICONS[task.status] || STATUS_ICONS.todo;
+        const space = resolveSpace ? resolveSpace(task.workspace_id) : null;
         const done = task.status === 'done' || task.status === 'cancelled';
         return (
           <li key={task.id}>

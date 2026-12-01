@@ -5,8 +5,9 @@ import Button from '../../../components/ui/Button';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
-import { PHASES } from '../../../lib/constants';
-import { formatMinutes } from '../../../utils/format';
+import { getAccent, PHASES } from '../../../lib/constants';
+import { formatMinutes, formatShortDate } from '../../../utils/format';
+import { cn } from '../../../utils/cn';
 
 function Row({ label, children }) {
   return (
@@ -76,7 +77,8 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
         <dl className="divide-y divide-ink-100 dark:divide-ink-800">
           <Row label="Space">
             {space ? (
-              <Link to={`/app/w/${space.id}`} onClick={onClose} className="text-brand-600 hover:underline dark:text-brand-300">
+              <Link to={`/app/w/${space.id}`} onClick={onClose} className="inline-flex items-center gap-1.5 text-brand-600 hover:underline dark:text-brand-300">
+                <span className={cn('size-2 rounded-full', getAccent(space.color).solid)} />
                 {space.name}
               </Link>
             ) : (
@@ -89,7 +91,15 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
           <Row label="Priority">
             <PriorityBadge priority={task.priority} />
           </Row>
-          <Row label="Estimated duration (burst time)">{formatMinutes(task.estimated_minutes)}</Row>
+          <Row label="Estimated duration">{formatMinutes(task.estimated_minutes || 0)}</Row>
+          {task.arrival_at && (
+            <Row label="Ready / Arrival">
+              <span>
+                {formatShortDate(task.arrival_at)}{' '}
+                {new Date(task.arrival_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            </Row>
+          )}
           <Row label="Due">
             <DueLabel date={task.deadline || task.due_at} done={task.status === 'done'} />
           </Row>

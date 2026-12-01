@@ -69,7 +69,10 @@ export default function TaskModal({
         setStatus(initialTask.status || 'todo');
         setPriority(Number(initialTask.priority) || 2);
         setEstimatedMinutes(Number(initialTask.estimated_minutes ?? initialTask.estimatedMinutes) || 30);
-        setArrivalAt(toLocalDatetimeString(initialTask.arrival_at || initialTask.arrivalAt));
+        const initArr = initialTask.arrival_at || initialTask.arrivalAt;
+        // Only prefill datetime input if it was scheduled in the future; past timestamps mean immediately available.
+        const isFutureArrival = initArr && new Date(initArr).getTime() > Date.now() + 60000;
+        setArrivalAt(isFutureArrival ? toLocalDatetimeString(initArr) : '');
         setDeadline(toLocalDatetimeString(initialTask.deadline));
         setSelectedWorkspace(initialTask.workspace_id || workspaceId || '');
       } else {
@@ -78,7 +81,7 @@ export default function TaskModal({
         setStatus('todo');
         setPriority(2); // Default Medium
         setEstimatedMinutes(30);
-        setArrivalAt(toLocalDatetimeString(new Date()));
+        setArrivalAt('');
         setDeadline('');
         setSelectedWorkspace(workspaceId || defaultWorkspaceId || workspaces[0]?.id || '');
       }
@@ -120,6 +123,14 @@ export default function TaskModal({
     setSubmitting(true);
     setError(null);
 
+    const preservedPastArrival =
+      isEdit &&
+      !arrivalAt &&
+      initialTask?.arrival_at &&
+      new Date(initialTask.arrival_at).getTime() <= Date.now() + 60000
+        ? initialTask.arrival_at
+        : null;
+
     const payload = {
       workspaceId: selectedWorkspace || workspaceId,
       title: trimmedTitle,
@@ -127,7 +138,9 @@ export default function TaskModal({
       status,
       priority: Number(priority),
       estimatedMinutes: minutes,
-      arrivalAt: arrivalAt ? new Date(arrivalAt).toISOString() : new Date().toISOString(),
+      arrivalAt: arrivalAt
+        ? new Date(arrivalAt).toISOString()
+        : (preservedPastArrival || new Date().toISOString()),
       deadline: deadline ? new Date(deadline).toISOString() : null,
     };
 
@@ -153,8 +166,8 @@ export default function TaskModal({
       title={isEdit ? 'Edit Task' : 'Create New Task'}
       description={
         isEdit
-          ? 'Update task details, scheduling parameters, and completion status.'
-          : 'Add a new task with estimated burst time, arrival time, and priority.'
+          ? 'Update task details, estimated duration, priority, and status.'
+          : 'Add a new task with estimated duration, ready time, and priority.'
       }
       size="md"
       footer={
@@ -233,9 +246,9 @@ export default function TaskModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field
-            label="Estimated Burst Time (min)"
+            label="Estimated Duration (min)"
             htmlFor={estId}
-            hint="CPU burst execution duration"
+            hint="Expected time needed to complete this task"
           >
             <Input
               id={estId}
@@ -249,9 +262,9 @@ export default function TaskModal({
           </Field>
 
           <Field
-            label="Arrival Time"
+            label="Available From (Optional)"
             htmlFor={arrId}
-            hint="When this task is submitted"
+            hint="Leave blank if ready now; set a future time to delay start"
           >
             <Input
               id={arrId}

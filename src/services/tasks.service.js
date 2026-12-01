@@ -4,24 +4,34 @@
  * Handles task management for individual spaces using Supabase.
  */
 import { supabase } from '../lib/supabase';
+import {
+  friendlyTaskError,
+  normalizeTaskRow,
+  normalizeTaskRows,
+  shouldRetryCanceledStatus,
+} from './tasks.helpers';
+
+export { friendlyTaskError, normalizeTaskRow, normalizeTaskRows, shouldRetryCanceledStatus };
 
 const TASK_COLUMNS = 'id, user_id, workspace_id, title, description, status, priority, estimated_minutes, deadline, arrival_at, completed_at, created_at, updated_at';
 
 export async function getTasksForWorkspace(workspaceId) {
   if (!supabase || !workspaceId) return { data: [], error: null };
-  return supabase
+  const res = await supabase
     .from('tasks')
     .select(TASK_COLUMNS)
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: false });
+  return res.data ? { ...res, data: normalizeTaskRows(res.data) } : res;
 }
 
 export async function getAllTasksForUser(userId) {
   if (!supabase || !userId) return { data: [], error: null };
-  return supabase
+  const res = await supabase
     .from('tasks')
     .select(TASK_COLUMNS)
     .order('created_at', { ascending: false });
+  return res.data ? { ...res, data: normalizeTaskRows(res.data) } : res;
 }
 
 export async function createTask({ userId, workspaceId, title, description, status, priority, estimatedMinutes, deadline, arrivalAt }) {
@@ -39,11 +49,22 @@ export async function createTask({ userId, workspaceId, title, description, stat
     arrival_at: arrivalAt ? new Date(arrivalAt).toISOString() : new Date().toISOString(),
   };
 
-  return supabase
+  let res = await supabase
     .from('tasks')
     .insert(row)
     .select(TASK_COLUMNS)
     .single();
+
+  if (res.error && shouldRetryCanceledStatus(res.error, row.status)) {
+    const retry = await supabase
+      .from('tasks')
+      .insert({ ...row, status: 'canceled' })
+      .select(TASK_COLUMNS)
+      .single();
+    if (!retry.error) res = retry;
+  }
+
+  return res.data ? { ...res, data: normalizeTaskRow(res.data) } : res;
 }
 
 export async function updateTask(taskId, userId, patch) {
@@ -69,12 +90,25 @@ export async function updateTask(taskId, userId, patch) {
     updates.arrival_at = rawArr ? new Date(rawArr).toISOString() : new Date().toISOString();
   }
 
-  return supabase
+  let res = await supabase
     .from('tasks')
     .update(updates)
     .eq('id', taskId)
     .select(TASK_COLUMNS)
     .single();
+
+  // Compatibility fallback for live databases whose tasks_status_check expects 'canceled' (1 L).
+  if (res.error && shouldRetryCanceledStatus(res.error, updates.status)) {
+    const retry = await supabase
+      .from('tasks')
+      .update({ ...updates, status: 'canceled' })
+      .eq('id', taskId)
+      .select(TASK_COLUMNS)
+      .single();
+    if (!retry.error) res = retry;
+  }
+
+  return res.data ? { ...res, data: normalizeTaskRow(res.data) } : res;
 }
 
 const TRASH_TASKS_KEY = 'ms-trash-tasks';
@@ -117,7 +151,7 @@ export async function deleteTask(taskId, userId) {
 export async function softDeleteTask(task, userId) {
   softDeleteTaskLocally(task);
   if (!supabase) return { error: null };
-  const res = await supabase.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', task.id);
+  await supabase.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', task.id);
   return { error: null };
 }
 

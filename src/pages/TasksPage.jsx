@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Plus, ListTodo, CalendarRange, RefreshCw, Cpu, Layers, Trash2 } from 'lucide-react';
+import { Plus, ListTodo, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -30,18 +30,10 @@ import {
   softDeleteTask,
   restoreTask,
   getLocalTrashTasks,
+  friendlyTaskError,
 } from '../services/tasks.service';
 
 const DEFAULT_FILTERS = { query: '', status: 'all', priority: 'all', sort: 'priority', space: 'all' };
-
-/** Never show raw Postgres constraint text to the user (BUG-04). */
-function friendlyTaskError(error) {
-  const message = String(error?.message || 'Failed to save task.');
-  if (error?.code === '23514' || /tasks_title_check|check constraint/i.test(message)) {
-    return new Error('Task title must be between 1 and 200 characters.');
-  }
-  return error instanceof Error ? error : new Error(message);
-}
 
 function sortTasks(list, sort) {
   const far = 8.64e15;
@@ -163,7 +155,8 @@ export default function TasksPage() {
     });
 
     if (apiErr) {
-      toast({ title: 'Failed to update task', description: apiErr.message, type: 'error' });
+      const friendly = friendlyTaskError(apiErr);
+      toast({ title: 'Failed to update task', description: friendly.message, type: 'error' });
     } else {
       setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
       refreshWorkspaces(true);
@@ -231,10 +224,10 @@ export default function TasksPage() {
     <>
       <Button
         variant={activeTab === 'scheduler' ? 'primary' : 'secondary'}
-        icon={Cpu}
+        icon={Sparkles}
         onClick={() => setActiveTab(activeTab === 'scheduler' ? 'tasks' : 'scheduler')}
       >
-        {activeTab === 'scheduler' ? 'Tasks View' : 'CPU Scheduler'}
+        {activeTab === 'scheduler' ? t('tasks.mode.tasksView') : t('tasks.mode.scheduler')}
       </Button>
       <Button
         variant="secondary"
@@ -257,10 +250,10 @@ export default function TasksPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-ink-900 dark:text-white">
-              {workspace?.name} Tasks
+              {workspace?.name} · {t('tab.tasks')}
             </h2>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              Tasks independent to this space with CPU burst and arrival time simulation
+              {t('tasks.scopedSubtitle')}
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">{actions}</div>
@@ -282,12 +275,12 @@ export default function TasksPage() {
           value={activeTab}
           onChange={setActiveTab}
           options={[
-            { value: 'tasks', label: 'Tasks Management', icon: ListTodo },
-            { value: 'scheduler', label: 'CPU Scheduling Simulation', icon: Cpu },
+            { value: 'tasks', label: t('tasks.mode.tasks'), icon: ListTodo },
+            { value: 'scheduler', label: t('tasks.mode.scheduler'), icon: Sparkles },
           ]}
         />
         <span className="text-xs text-ink-400 hidden sm:inline">
-          {tasks.length} total tasks
+          {t('tasks.totalCount', { n: tasks.length })}
         </span>
       </div>
 
@@ -310,8 +303,15 @@ export default function TasksPage() {
       {/* Render View Depending on Active Tab */}
       {activeTab === 'scheduler' ? (
         <CpuScheduler
-          spaceTasks={inSpace}
-          workspaceName={scoped ? workspace?.name : 'All Spaces'}
+          spaceTasks={tasks}
+          workspaceName={scoped ? workspace?.name : ''}
+          scoped={scoped}
+          workspace={workspace}
+          workspaceId={workspaceId}
+          getSpace={getSpace}
+          onSelectTask={setSelected}
+          onBackToTasks={() => setActiveTab('tasks')}
+          onCreateTask={!isReadOnly ? () => setCreateOpen(true) : undefined}
         />
       ) : (
         <>
@@ -349,9 +349,11 @@ export default function TasksPage() {
               }
               action={
                 tasks.length === 0 ? (
-                  <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-                    Create task
-                  </Button>
+                  !isReadOnly ? (
+                    <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+                      Create task
+                    </Button>
+                  ) : null
                 ) : (
                   <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
                     Reset filters
@@ -374,17 +376,21 @@ export default function TasksPage() {
               tasks={visible}
               onSelect={setSelected}
               showSpace={!scoped}
+              getSpace={getSpace}
             />
           ) : view === 'calendar' ? (
             <TaskCalendar
               tasks={visible}
               onSelect={setSelected}
+              showSpace={!scoped}
+              getSpace={getSpace}
             />
           ) : (
             <KanbanBoard
               tasks={visible}
               onSelect={setSelected}
               showSpace={!scoped}
+              getSpace={getSpace}
             />
           )}
         </>

@@ -29,18 +29,21 @@ import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
-import { getTasksForWorkspace, updateTask } from '../services/tasks.service';
+import { getLocalTrashTasks, getTasksForWorkspace, updateTask } from '../services/tasks.service';
 import { formatRelative } from '../utils/format';
 import { cn } from '../utils/cn';
 
 /**
- * Space-scoped CPU Scheduler tab (/app/w/:workspaceId/scheduler)
+ * Space-scoped Smart Scheduling tab (/app/w/:workspaceId/scheduler)
  */
 export function SpaceSchedulerPage() {
   const { workspace, workspaceId } = useSpaceScope();
   const { user } = useAuth();
+  const { getSpace, refreshWorkspaces } = useWorkspaces();
+  const { toast } = useToast();
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [selectedTask, setSelectedTask] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -49,15 +52,35 @@ export function SpaceSchedulerPage() {
       return;
     }
     setLoading(true);
+    const trashIds = new Set(getLocalTrashTasks().map((t) => t.id));
     getTasksForWorkspace(workspaceId, user.id)
       .then((res) => {
-        if (active) setTasks(res.data || []);
+        if (active) {
+          const raw = res.data || [];
+          setTasks(raw.filter((t) => !trashIds.has(t.id) && !t.deleted_at));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
   }, [workspaceId, user?.id]);
+
+  const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
+
+  const handleToggleDone = async (task) => {
+    if (!task || !user?.id || isReadOnly) return;
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    const { data: updated, error } = await updateTask(task.id, user.id, { status: nextStatus });
+    if (error) {
+      toast({ title: 'Failed to update task', description: error.message, type: 'error' });
+      return;
+    }
+    setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));
+    setSelectedTask(null);
+    refreshWorkspaces(true);
+    toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+  };
 
   if (loading) {
     return (
@@ -67,7 +90,24 @@ export function SpaceSchedulerPage() {
     );
   }
 
-  return <CpuScheduler spaceTasks={tasks} workspaceName={workspace?.name} />;
+  return (
+    <>
+      <CpuScheduler
+        spaceTasks={tasks}
+        workspaceName={workspace?.name}
+        scoped
+        workspace={workspace}
+        workspaceId={workspaceId}
+        getSpace={getSpace}
+        onSelectTask={setSelectedTask}
+      />
+      <TaskDetailsModal
+        task={selectedTask}
+        onClose={() => setSelectedTask(null)}
+        onMarkDone={!isReadOnly ? () => handleToggleDone(selectedTask) : undefined}
+      />
+    </>
+  );
 }
 
 /* ── Multi-Note Helpers ──────────────────────────────────── */
