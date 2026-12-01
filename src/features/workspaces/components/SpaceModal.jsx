@@ -65,6 +65,22 @@ const AVAILABLE_ICONS = [
   { key: 'compass', label: 'Compass' },
   { key: 'coffee', label: 'Coffee' },
   { key: 'camera', label: 'Camera' },
+  { key: 'activity', label: 'Activity' },
+  { key: 'atom', label: 'Atom' },
+  { key: 'bookmark', label: 'Saved' },
+  { key: 'bot', label: 'Bot' },
+  { key: 'calendar', label: 'Calendar' },
+  { key: 'clipboard', label: 'Tasks' },
+  { key: 'code', label: 'Code' },
+  { key: 'database', label: 'Database' },
+  { key: 'file-text', label: 'Notes' },
+  { key: 'laptop', label: 'Laptop' },
+  { key: 'map', label: 'Map' },
+  { key: 'message', label: 'Chat' },
+  { key: 'puzzle', label: 'Puzzle' },
+  { key: 'star', label: 'Star' },
+  { key: 'users', label: 'Team' },
+  { key: 'wallet', label: 'Wallet' },
 ];
 
 export default function SpaceModal({ open, onClose, onSave, initialData = null }) {
