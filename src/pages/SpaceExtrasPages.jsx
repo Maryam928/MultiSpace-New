@@ -24,6 +24,7 @@ import CpuScheduler from '../features/scheduler/components/CpuScheduler';
 import TaskList from '../features/tasks/components/TaskList';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
+import { loadSpaceNotes, saveSpaceNotes } from '../services/spaceNotes.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
@@ -78,53 +79,18 @@ const NOTE_COLORS = {
   neutral:  { dot: '#6f6f86', card: 'border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900' },
 };
 
-function loadSpaceNotes(workspaceId) {
-  const listKey = `ms-space-notes-list-${workspaceId}`;
-  const legacyKey = `ms-space-notes-${workspaceId}`;
-  try {
-    const raw = localStorage.getItem(listKey);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-    // Migrate legacy single note if present
-    const legacy = localStorage.getItem(legacyKey);
-    if (legacy && legacy.trim()) {
-      const migrated = [
-        {
-          id: `note-${Date.now()}`,
-          title: 'Quick Note',
-          content: legacy,
-          color: 'lavender',
-          pinned: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ];
-      localStorage.setItem(listKey, JSON.stringify(migrated));
-      return migrated;
-    }
-  } catch {}
-  return [];
-}
-
-function saveSpaceNotes(workspaceId, notes) {
-  try {
-    localStorage.setItem(`ms-space-notes-list-${workspaceId}`, JSON.stringify(notes));
-  } catch {}
-}
-
 /**
  * Space-scoped Multi-Notes (/app/w/:workspaceId/notes)
  * Supports creating, editing, pinning, color-coding, searching, and deleting multiple notes per space.
  */
 export function SpaceNotesPage() {
   const { workspace, workspaceId } = useSpaceScope();
+  const { user } = useAuth();
   const { toast } = useToast();
   const { lang, t } = useT();
   const isAr = lang === 'ar';
 
-  const [notes, setNotes] = useState(() => loadSpaceNotes(workspaceId));
+  const [notes, setNotes] = useState(() => loadSpaceNotes(workspaceId, user?.id));
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
@@ -136,8 +102,8 @@ export function SpaceNotesPage() {
   const [pinned, setPinned] = useState(false);
 
   useEffect(() => {
-    setNotes(loadSpaceNotes(workspaceId));
-  }, [workspaceId]);
+    setNotes(loadSpaceNotes(workspaceId, user?.id));
+  }, [workspaceId, user?.id]);
 
   const openCreate = () => {
     setEditingNote(null);
@@ -159,7 +125,7 @@ export function SpaceNotesPage() {
 
   const persist = (nextNotes) => {
     setNotes(nextNotes);
-    saveSpaceNotes(workspaceId, nextNotes);
+    saveSpaceNotes(workspaceId, user?.id, nextNotes);
   };
 
   const handleSave = (e) => {
@@ -258,7 +224,7 @@ export function SpaceNotesPage() {
               : (isAr ? 'جرّب البحث بكلمة أخرى.' : 'Try a different search term.')
           }
           action={
-            notes.length === 0 && (
+            notes.length === 0 && !isReadOnly && (
               <Button icon={Plus} onClick={openCreate}>
                 {isAr ? 'إضافة أول ملاحظة' : 'Add your first note'}
               </Button>
@@ -282,19 +248,21 @@ export function SpaceNotesPage() {
                     <h3 className="line-clamp-1 text-base font-bold text-ink-900 dark:text-white">
                       {note.title}
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() => togglePin(note.id)}
-                      title={note.pinned ? (isAr ? 'إلغاء التثبيت' : 'Unpin') : (isAr ? 'تثبيت' : 'Pin note')}
-                      className={cn(
-                        'rounded-lg p-1.5 transition',
-                        note.pinned
-                          ? 'bg-brand-500/15 text-brand-600 dark:text-brand-300'
-                          : 'text-ink-400 hover:bg-black/5 dark:hover:bg-white/10',
-                      )}
-                    >
-                      {note.pinned ? <Pin className="size-4" /> : <PinOff className="size-4" />}
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => togglePin(note.id)}
+                        title={note.pinned ? (isAr ? 'إلغاء التثبيت' : 'Unpin') : (isAr ? 'تثبيت' : 'Pin note')}
+                        className={cn(
+                          'rounded-lg p-1.5 transition',
+                          note.pinned
+                            ? 'bg-brand-500/15 text-brand-600 dark:text-brand-300'
+                            : 'text-ink-400 hover:bg-black/5 dark:hover:bg-white/10',
+                        )}
+                      >
+                        {note.pinned ? <Pin className="size-4" /> : <PinOff className="size-4" />}
+                      </button>
+                    )}
                   </div>
                   <p className="line-clamp-5 whitespace-pre-wrap text-sm leading-relaxed text-ink-600 dark:text-ink-300">
                     {note.content || (isAr ? 'لا يوجد محتوى' : 'No content')}

@@ -28,6 +28,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { updateTask } from '../../../services/tasks.service';
+import { loadSpaceNotes, saveSpaceNotes } from '../../../services/spaceNotes.service';
 import { getSignedFileUrl } from '../../../services/files.service';
 import { getAppsForWorkspace } from '../../../services/connectedApps.service';
 import AppIframeView from '../../shortcuts/components/AppIframeView';
@@ -60,7 +61,7 @@ function incrementContextSwitches() {
   }
 }
 
-export default function SpaceIsolationModal({ open, workspace, onClose }) {
+export default function SpaceIsolationModal({ open, workspace, onClose, readOnly = false }) {
   const { workspaces, tasks, files, refreshWorkspaces } = useWorkspaces();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -155,7 +156,7 @@ export default function SpaceIsolationModal({ open, workspace, onClose }) {
   const timerPct = durationSec > 0 ? Math.round(((durationSec - secondsLeft) / durationSec) * 100) : 0;
 
   async function handleToggleTaskDone(task) {
-    if (!user?.id || busyTaskId) return;
+    if (readOnly || !user?.id || busyTaskId) return;
     setBusyTaskId(task.id);
     const { error } = await updateTask(task.id, user.id, { status: 'done' });
     setBusyTaskId(null);
@@ -172,29 +173,29 @@ export default function SpaceIsolationModal({ open, workspace, onClose }) {
 
   function handleSaveQuickNote(e) {
     e.preventDefault();
+    if (readOnly) return;
     const text = quickNote.trim();
-    if (!text) return;
-    const key = `ms-space-notes-${workspace.id}`;
-    try {
-      const existing = JSON.parse(localStorage.getItem(key) || '[]');
-      const next = [
-        {
-          id: `${Date.now()}`,
-          title: lang === 'ar' ? 'ملاحظة من وضع العزل' : 'Isolation Note',
-          content: text,
-          color: 'violet',
-          pinned: false,
-          updatedAt: new Date().toISOString(),
-        },
-        ...(Array.isArray(existing) ? existing : []),
-      ];
-      localStorage.setItem(key, JSON.stringify(next));
-      setQuickNote('');
-      toast({
-        type: 'success',
-        title: lang === 'ar' ? 'تم حفظ الملاحظة في هذه المساحة' : 'Saved to this space notes',
-      });
-    } catch {}
+    if (!text || !user?.id) return;
+    const now = new Date().toISOString();
+    const existing = loadSpaceNotes(workspace.id, user.id);
+    const next = [
+      {
+        id: `note-${Date.now()}`,
+        title: lang === 'ar' ? 'ملاحظة من وضع العزل' : 'Isolation Note',
+        content: text,
+        color: 'lavender',
+        pinned: false,
+        created_at: now,
+        updated_at: now,
+      },
+      ...existing,
+    ];
+    saveSpaceNotes(workspace.id, user.id, next);
+    setQuickNote('');
+    toast({
+      type: 'success',
+      title: lang === 'ar' ? 'تم حفظ الملاحظة في ملاحظاتك' : 'Saved to your notes',
+    });
   }
 
   async function handleOpenFile(file) {
@@ -368,27 +369,33 @@ export default function SpaceIsolationModal({ open, workspace, onClose }) {
                 {lang === 'ar' ? 'مفكرة المساحة المعزولة' : 'Isolated Space Scratchpad'}
               </h2>
             </div>
-            <form onSubmit={handleSaveQuickNote} className="space-y-3">
-              <textarea
-                rows={3}
-                value={quickNote}
-                onChange={(e) => setQuickNote(e.target.value)}
-                placeholder={
-                  lang === 'ar'
-                    ? `اكتب فكرة خاصة بـ ${workspace.name} فقط...`
-                    : `Capture a note scoped strictly to ${workspace.name}...`
-                }
-                className="w-full rounded-2xl border border-ink-800 bg-ink-950 p-3 text-sm text-white placeholder:text-ink-500 focus:border-brand-500 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!quickNote.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-ink-800 px-3.5 py-2 text-xs font-semibold text-ink-200 transition hover:bg-brand-500 hover:text-white disabled:opacity-40"
-              >
-                <Plus className="size-3.5" />
-                {lang === 'ar' ? 'حفظ في ملاحظات المساحة' : 'Save to Space Notes'}
-              </button>
-            </form>
+            {readOnly ? (
+              <p className="text-xs text-ink-400">
+                {lang === 'ar' ? 'وضع القراءة فقط: يمكنك المشاهدة بدون إضافة ملاحظات.' : 'Read-only: you can look around without adding notes.'}
+              </p>
+            ) : (
+              <form onSubmit={handleSaveQuickNote} className="space-y-3">
+                <textarea
+                  rows={3}
+                  value={quickNote}
+                  onChange={(e) => setQuickNote(e.target.value)}
+                  placeholder={
+                    lang === 'ar'
+                      ? `اكتب فكرة خاصة بـ ${workspace.name} فقط...`
+                      : `Capture a note scoped strictly to ${workspace.name}...`
+                  }
+                  className="w-full rounded-2xl border border-ink-800 bg-ink-950 p-3 text-sm text-white placeholder:text-ink-500 focus:border-brand-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!quickNote.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-ink-800 px-3.5 py-2 text-xs font-semibold text-ink-200 transition hover:bg-brand-500 hover:text-white disabled:opacity-40"
+                >
+                  <Plus className="size-3.5" />
+                  {lang === 'ar' ? 'حفظ في ملاحظاتي' : 'Save to my notes'}
+                </button>
+              </form>
+            )}
           </section>
         </div>
 
@@ -439,9 +446,11 @@ export default function SpaceIsolationModal({ open, workspace, onClose }) {
                       <div className="flex min-w-0 items-center gap-3">
                         <button
                           type="button"
-                          disabled={busyTaskId === task.id}
+                          disabled={readOnly || busyTaskId === task.id}
                           onClick={() => handleToggleTaskDone(task)}
-                          title={lang === 'ar' ? 'تحديد كمكتملة' : 'Mark complete'}
+                          title={readOnly
+                            ? (lang === 'ar' ? 'قراءة فقط' : 'Read-only')
+                            : (lang === 'ar' ? 'تحديد كمكتملة' : 'Mark complete')}
                           className="shrink-0 text-ink-400 transition hover:text-mint-400"
                         >
                           {busyTaskId === task.id ? (

@@ -206,7 +206,7 @@ export function validateAppUrl(rawUrl) {
 /**
  * Retrieves connected apps for a specific workspace.
  */
-export async function getAppsForWorkspace(workspaceId) {
+export async function getAppsForWorkspace(workspaceId, userId) {
   if (!supabase || !workspaceId) return { data: [], error: null };
   let query = supabase
     .from('connected_apps')
@@ -214,6 +214,10 @@ export async function getAppsForWorkspace(workspaceId) {
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: false });
 
+  // Connected apps carry a signed-in user's own launchers/account links.
+  // Never show someone else's shortcuts (and their account labels) to a
+  // viewer or editor just because they share the space.
+  if (userId) query = query.eq('user_id', userId);
   return query;
 }
 

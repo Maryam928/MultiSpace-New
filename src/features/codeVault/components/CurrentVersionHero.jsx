@@ -28,6 +28,7 @@ export default function CurrentVersionHero({
   currentVersion,
   latestVersion,
   onUploadClick,
+  readOnly = false,
 }) {
   const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
@@ -114,14 +115,16 @@ export default function CurrentVersionHero({
         <p className="mx-auto mt-1 max-w-md text-xs text-ink-500 dark:text-ink-400">
           Upload your project ZIP file as the initial version to begin tracking release history in this Coding Space.
         </p>
-        <Button
-          variant="primary"
-          icon={Upload}
-          onClick={onUploadClick}
-          className="mt-4"
-        >
-          Upload Initial Version
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="primary"
+            icon={Upload}
+            onClick={onUploadClick}
+            className="mt-4"
+          >
+            Upload Initial Version
+          </Button>
+        )}
       </div>
     );
   }
@@ -206,13 +209,15 @@ export default function CurrentVersionHero({
             </Button>
           )}
 
-          <Button
-            variant="secondary"
-            icon={Upload}
-            onClick={onUploadClick}
-          >
-            Upload New Version
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="secondary"
+              icon={Upload}
+              onClick={onUploadClick}
+            >
+              Upload New Version
+            </Button>
+          )}
         </div>
       </div>
 

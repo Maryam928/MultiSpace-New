@@ -144,18 +144,20 @@ export default function SpaceLayout() {
             >
               {isOwner ? t('invites.invite') : t('invites.people')}
             </Button>
-            <Button
-              size="sm"
-              icon={isSuspended ? PlayCircle : PauseCircle}
-              variant={isSuspended ? 'primary' : 'secondary'}
-              loading={togglingSuspend}
-              onClick={handleToggleSuspend}
-              className={isSuspended ? 'bg-amber-500! hover:bg-amber-600! text-white!' : ''}
-            >
-              {isSuspended
-                ? (lang === 'ar' ? 'استئناف المساحة' : 'Resume Space')
-                : (lang === 'ar' ? 'تعليق المساحة' : 'Suspend Space')}
-            </Button>
+            {isOwner && (
+              <Button
+                size="sm"
+                icon={isSuspended ? PlayCircle : PauseCircle}
+                variant={isSuspended ? 'primary' : 'secondary'}
+                loading={togglingSuspend}
+                onClick={handleToggleSuspend}
+                className={isSuspended ? 'bg-amber-500! hover:bg-amber-600! text-white!' : ''}
+              >
+                {isSuspended
+                  ? (lang === 'ar' ? 'استئناف المساحة' : 'Resume Space')
+                  : (lang === 'ar' ? 'تعليق المساحة' : 'Suspend Space')}
+              </Button>
+            )}
             <Button
               size="sm"
               icon={Lock}
@@ -279,6 +281,7 @@ export default function SpaceLayout() {
         open={isolationOpen}
         workspace={workspace}
         onClose={() => setIsolationOpen(false)}
+        readOnly={isReadOnly}
       />
 
       <SpacePeopleModal

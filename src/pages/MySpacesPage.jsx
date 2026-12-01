@@ -198,8 +198,8 @@ export default function MySpacesPage() {
             <WorkspaceCard
               key={w.id}
               workspace={w}
-              onEdit={w.my_role === 'member' ? undefined : (space) => setEditingSpace(space)}
-              onDelete={w.my_role === 'member' ? undefined : (space) => setDeletingSpace(space)}
+              onEdit={w.my_role === 'owner' ? (space) => setEditingSpace(space) : undefined}
+              onDelete={w.my_role === 'owner' ? (space) => setDeletingSpace(space) : undefined}
             />
           ))}
 

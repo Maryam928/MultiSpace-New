@@ -124,6 +124,32 @@ export default function CodeVaultPage() {
     return projects.find((p) => p.id === selectedProjectId) || projects[0];
   }, [projects, selectedProjectId]);
 
+  // Viewers can browse projects and download archives, but cannot mutate them.
+  // Editor spaces are included because they have full owner-like access.
+  const writableSpaceIds = useMemo(
+    () =>
+      new Set(
+        workspaces
+          .filter((w) => w.my_role !== 'viewer' && !w.is_readonly)
+          .map((w) => w.id),
+      ),
+    [workspaces],
+  );
+  const canWriteInSpace = useCallback(
+    (spaceId) => Boolean(spaceId && writableSpaceIds.has(spaceId)),
+    [writableSpaceIds],
+  );
+  const writableWorkspaces = useMemo(
+    () => workspaces.filter((w) => writableSpaceIds.has(w.id)),
+    [workspaces, writableSpaceIds],
+  );
+  const selectedReadOnly = scoped
+    ? Boolean(workspace && (workspace.my_role === 'viewer' || workspace.is_readonly))
+    : Boolean(project && !canWriteInSpace(project.workspace_id));
+  const canCreateProject = scoped
+    ? !selectedReadOnly
+    : writableSpaceIds.size > 0;
+
   // Load versions for the selected project
   const loadVersions = useCallback(async () => {
     if (!project?.id || !user?.id) {
@@ -170,6 +196,10 @@ export default function CodeVaultPage() {
 
   // Handlers
   const handleCreateProject = async ({ projectName, description, repoUrl, language, workspaceId }) => {
+    if (!canWriteInSpace(workspaceId)) {
+      return { error: new Error('You have read-only access to this space') };
+    }
+
     const res = await createProject({
       userId: user.id,
       workspaceId,
@@ -195,6 +225,10 @@ export default function CodeVaultPage() {
   };
 
   const handleUpdateProject = async (projectId, patch) => {
+    if (selectedReadOnly) {
+      return { error: new Error('You have read-only access to this space') };
+    }
+
     const res = await updateProject(projectId, user.id, patch);
     if (res?.error) return res;
 
@@ -209,6 +243,10 @@ export default function CodeVaultPage() {
   };
 
   const handleDeleteProject = async (projectId) => {
+    if (selectedReadOnly) {
+      return { error: new Error('You have read-only access to this space') };
+    }
+
     const res = await deleteProject(projectId, user.id);
     if (res?.error) return res;
 
@@ -232,6 +270,10 @@ export default function CodeVaultPage() {
     snippetLanguage,
     makeCurrent,
   }) => {
+    if (selectedReadOnly) {
+      return { error: new Error('You have read-only access to this space') };
+    }
+
     const res = await uploadProjectVersion({
       file,
       userId: user.id,
@@ -258,7 +300,7 @@ export default function CodeVaultPage() {
   };
 
   const handleMarkCurrent = async (versionId) => {
-    if (!project?.id || !user?.id) return;
+    if (selectedReadOnly || !project?.id || !user?.id) return;
 
     const targetVer = versions.find((v) => v.id === versionId);
     const verLabel = targetVer?.version_label || targetVer?.version_name || 'Selected version';
@@ -298,20 +340,24 @@ export default function CodeVaultPage() {
 
   const actions = (
     <>
-      <Button
-        variant="secondary"
-        icon={Upload}
-        disabled={!project}
-        onClick={() => setUploadVersionOpen(true)}
-      >
-        New version
-      </Button>
-      <Button
-        icon={Plus}
-        onClick={() => setCreateProjectOpen(true)}
-      >
-        {t('vault.add')}
-      </Button>
+      {!selectedReadOnly && (
+        <Button
+          variant="secondary"
+          icon={Upload}
+          disabled={!project}
+          onClick={() => setUploadVersionOpen(true)}
+        >
+          New version
+        </Button>
+      )}
+      {canCreateProject && (
+        <Button
+          icon={Plus}
+          onClick={() => setCreateProjectOpen(true)}
+        >
+          {t('vault.add')}
+        </Button>
+      )}
     </>
   );
 
@@ -349,9 +395,11 @@ export default function CodeVaultPage() {
           title="No code projects yet"
           description="Create your first coding project to upload version ZIPs, track release history, and connect your GitHub repository."
           action={
-            <Button icon={Plus} onClick={() => setCreateProjectOpen(true)}>
-              Create Coding Project
-            </Button>
+            canCreateProject ? (
+              <Button icon={Plus} onClick={() => setCreateProjectOpen(true)}>
+                Create Coding Project
+              </Button>
+            ) : null
           }
         />
       ) : (
@@ -362,13 +410,15 @@ export default function CodeVaultPage() {
               <span className="text-xs font-bold uppercase tracking-wider text-ink-400">
                 Projects ({projects.length})
               </span>
-              <button
-                type="button"
-                onClick={() => setCreateProjectOpen(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300"
-              >
-                <Plus className="size-3.5" /> Add
-              </button>
+              {canCreateProject && (
+                <button
+                  type="button"
+                  onClick={() => setCreateProjectOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                >
+                  <Plus className="size-3.5" /> Add
+                </button>
+              )}
             </div>
 
             {projects.map((p) => {
@@ -402,14 +452,16 @@ export default function CodeVaultPage() {
                 icon={GitBranch}
                 action={
                   <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={Pencil}
-                      onClick={() => setEditProjectOpen(true)}
-                    >
-                      Edit Project
-                    </Button>
+                    {!selectedReadOnly && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={Pencil}
+                        onClick={() => setEditProjectOpen(true)}
+                      >
+                        Edit Project
+                      </Button>
+                    )}
                     {project.repo_url && (
                       <Button
                         size="sm"
@@ -444,6 +496,7 @@ export default function CodeVaultPage() {
                   currentVersion={currentVersion}
                   latestVersion={latestVersion}
                   onUploadClick={() => setUploadVersionOpen(true)}
+                  readOnly={selectedReadOnly}
                 />
               </div>
 
@@ -459,14 +512,16 @@ export default function CodeVaultPage() {
                     </p>
                   </div>
 
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={Upload}
-                    onClick={() => setUploadVersionOpen(true)}
-                  >
-                    Upload Version
-                  </Button>
+                  {!selectedReadOnly && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={Upload}
+                      onClick={() => setUploadVersionOpen(true)}
+                    >
+                      Upload Version
+                    </Button>
+                  )}
                 </div>
 
                 {versionsLoading ? (
@@ -479,7 +534,7 @@ export default function CodeVaultPage() {
                     versions={versions}
                     projectName={project.name}
                     currentVersionId={currentVersion?.id}
-                    onMarkCurrent={handleMarkCurrent}
+                    onMarkCurrent={selectedReadOnly ? undefined : handleMarkCurrent}
                   />
                 )}
               </div>
@@ -493,15 +548,15 @@ export default function CodeVaultPage() {
 
       {/* Modals */}
       <CreateProjectModal
-        open={createProjectOpen}
+        open={createProjectOpen && canCreateProject}
         onClose={() => setCreateProjectOpen(false)}
-        workspaces={workspaces}
+        workspaces={writableWorkspaces}
         currentWorkspaceId={scoped ? workspace?.id : ''}
         onCreate={handleCreateProject}
         onCreateWorkspace={() => setCreateSpaceOpen(true)}
       />
 
-      {project && (
+      {project && !selectedReadOnly && (
         <>
           <UploadVersionModal
             open={uploadVersionOpen}

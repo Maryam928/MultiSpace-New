@@ -62,7 +62,12 @@ export function WorkspaceProvider({ children }) {
             .filter((w) => !trashSpaceIds.has(w.id) && !w.deleted_at && !w.is_archived)
             .map((workspace) => {
               const isOwner = workspace.user_id === user.id;
-              const assignedRole = isOwner ? 'owner' : (workspace.role || getLocalSpaceRole(workspace.id, 'viewer'));
+              // Legacy 'member' rows predate viewer/editor and were always
+              // treated as read-only by the UI, so keep that meaning.
+              const dbRole = workspace.role === 'member' ? 'viewer' : workspace.role;
+              const assignedRole = isOwner
+                ? 'owner'
+                : (dbRole || getLocalSpaceRole(workspace.id, 'viewer'));
               const isSuspended = workspace.is_suspended || isSpaceSuspendedLocally(workspace.id);
               return {
                 ...workspace,

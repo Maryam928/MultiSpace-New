@@ -50,6 +50,29 @@ export default function ConnectedAppsPage() {
     return new Map(workspaces.map((w) => [w.id, w.name]));
   }, [workspaces]);
 
+  // Viewers can open apps but never add/edit/remove them. Editors are included
+  // here because their role is the DB-backed "full access" role.
+  const writableSpaceIds = useMemo(
+    () =>
+      new Set(
+        workspaces
+          .filter((w) => w.my_role !== 'viewer' && !w.is_readonly)
+          .map((w) => w.id),
+      ),
+    [workspaces],
+  );
+  const canWriteInSpace = useCallback(
+    (spaceId) => Boolean(spaceId && writableSpaceIds.has(spaceId)),
+    [writableSpaceIds],
+  );
+  const writableWorkspaces = useMemo(
+    () => workspaces.filter((w) => writableSpaceIds.has(w.id)),
+    [workspaces, writableSpaceIds],
+  );
+  const canAddApps = scoped
+    ? canWriteInSpace(workspaceId)
+    : writableSpaceIds.size > 0;
+
   const fetchApps = useCallback(async () => {
     if (!user?.id) return;
     setLoading(true);
@@ -87,6 +110,10 @@ export default function ConnectedAppsPage() {
       toast({ title: 'Please select a space first', type: 'error' });
       return { error: new Error('No space selected') };
     }
+    if (!canWriteInSpace(targetSpace)) {
+      toast({ title: 'Read-only space', type: 'error' });
+      return { error: new Error('You have read-only access to this space') };
+    }
 
     const { data: created, error: apiErr } = await createConnectedApp({
       userId: user.id,
@@ -118,6 +145,12 @@ export default function ConnectedAppsPage() {
   };
 
   const handleUpdateApp = async (appId, patch) => {
+    const target = apps.find((a) => a.id === appId);
+    if (!canWriteInSpace(target?.workspace_id)) {
+      toast({ title: 'Read-only space', type: 'error' });
+      return { error: new Error('You have read-only access to this space') };
+    }
+
     const { data: updated, error: apiErr } = await updateConnectedApp(appId, user.id, patch);
     if (apiErr) {
       toast({ title: 'Could not update app', description: apiErr.message, type: 'error' });
@@ -142,6 +175,10 @@ export default function ConnectedAppsPage() {
   const handleDeleteApp = async (appId) => {
     const target = apps.find((a) => a.id === appId);
     const appName = target?.name || 'Application';
+    if (!canWriteInSpace(target?.workspace_id)) {
+      toast({ title: 'Read-only space', type: 'error' });
+      return { error: new Error('You have read-only access to this space') };
+    }
 
     const { error: apiErr } = await deleteConnectedApp(appId, user.id);
     if (apiErr) {
@@ -166,7 +203,7 @@ export default function ConnectedAppsPage() {
   const q = query.trim().toLowerCase();
   const filtered = apps.filter((s) => !q || `${s.name} ${s.url}`.toLowerCase().includes(q));
 
-  const addAction = (
+  const addAction = canAddApps ? (
     <div className="flex items-center gap-2">
       <Button
         variant="secondary"
@@ -185,7 +222,7 @@ export default function ConnectedAppsPage() {
         Connect App
       </Button>
     </div>
-  );
+  ) : null;
 
   return (
     <div>
@@ -210,12 +247,14 @@ export default function ConnectedAppsPage() {
         />
       )}
 
-      {/* Suggested Apps Bar */}
-      <SuggestedAppsBar
-        spaceType={workspace?.type}
-        existingApps={apps}
-        onSelectSuggestion={handleSelectSuggestion}
-      />
+      {/* Suggested Apps Bar (quick-add is hidden for viewers) */}
+      {canAddApps && (
+        <SuggestedAppsBar
+          spaceType={workspace?.type}
+          existingApps={apps}
+          onSelectSuggestion={handleSelectSuggestion}
+        />
+      )}
 
       {error && (
         <div className="mb-5">
@@ -268,7 +307,7 @@ export default function ConnectedAppsPage() {
               : 'Try searching with a different application name or domain.'
           }
           action={
-            apps.length === 0 ? (
+            apps.length === 0 && canAddApps ? (
               <Button
                 icon={Plus}
                 onClick={() => {
@@ -290,8 +329,16 @@ export default function ConnectedAppsPage() {
               showSpace={!scoped}
               workspaceName={spaceMap.get(s.workspace_id)}
               onOpenViewer={(app) => setViewerApp(app)}
-              onEdit={(app) => setEditingApp(app)}
-              onDelete={(app) => handleDeleteApp(app.id)}
+              onEdit={
+                canWriteInSpace(s.workspace_id)
+                  ? (app) => setEditingApp(app)
+                  : undefined
+              }
+              onDelete={
+                canWriteInSpace(s.workspace_id)
+                  ? (app) => handleDeleteApp(app.id)
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -317,8 +364,16 @@ export default function ConnectedAppsPage() {
                       shortcut={s}
                       workspaceName={w.name}
                       onOpenViewer={(app) => setViewerApp(app)}
-                      onEdit={(app) => setEditingApp(app)}
-                      onDelete={(app) => handleDeleteApp(app.id)}
+                      onEdit={
+                        canWriteInSpace(s.workspace_id)
+                          ? (app) => setEditingApp(app)
+                          : undefined
+                      }
+                      onDelete={
+                        canWriteInSpace(s.workspace_id)
+                          ? (app) => handleDeleteApp(app.id)
+                          : undefined
+                      }
                     />
                   ))}
                 </div>
@@ -330,9 +385,13 @@ export default function ConnectedAppsPage() {
 
       {/* Add App Modal */}
       <AddAppModal
-        open={addOpen}
-        workspaceId={workspaceId || workspaces[0]?.id}
-        workspaces={workspaces}
+        open={addOpen && canAddApps}
+        workspaceId={
+          scoped && canWriteInSpace(workspaceId)
+            ? workspaceId
+            : writableWorkspaces[0]?.id || workspaceId
+        }
+        workspaces={writableWorkspaces}
         initialData={presetData}
         onClose={() => {
           setAddOpen(false);
@@ -342,7 +401,7 @@ export default function ConnectedAppsPage() {
       />
 
       {/* Edit App Modal */}
-      {editingApp && (
+      {editingApp && canWriteInSpace(editingApp.workspace_id) && (
         <EditAppModal
           open={Boolean(editingApp)}
           app={editingApp}

@@ -64,6 +64,7 @@ export async function inviteToWorkspace(workspaceId, emails, role = 'viewer') {
   const res = await supabase.rpc('invite_to_workspace', {
     p_workspace_id: workspaceId,
     p_emails: emails,
+    p_role: role,
   });
   return { data: res.data || [], error: normalizeRpcError(res.error) };
 }

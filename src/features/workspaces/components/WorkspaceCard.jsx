@@ -46,6 +46,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
   const pct = active > 0 ? (usage.done / active) * 100 : 0;
 
   const isSuspended = Boolean(workspace.is_suspended);
+  const readOnly = workspace.my_role === 'viewer' || Boolean(workspace.is_readonly);
 
   // OS Process State derived from live space activity
   const isAr = lang === 'ar';
@@ -175,7 +176,8 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
             {workspace.name}
           </h3>
           <Badge className={cn(accent.soft, accent.text)}>{workspace.type}</Badge>
-          {workspace.my_role === 'member' && <Badge tone="brand">{t('invites.shared')}</Badge>}
+          {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
+          {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
           <span
             title={processState.tip}
             aria-label={`${processState.label}: ${processState.tip}`}
@@ -253,6 +255,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
         open={isolationOpen}
         workspace={workspace}
         onClose={() => setIsolationOpen(false)}
+        readOnly={readOnly}
       />
     </Card>
   );

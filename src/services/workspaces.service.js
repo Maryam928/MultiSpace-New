@@ -70,11 +70,30 @@ export const DEFAULT_STARTER_SPACES = [
  */
 export async function getMyWorkspaces(userId) {
   if (!supabase || !userId) return { data: [], error: null };
-  return supabase
-    .from('workspaces')
-    .select(WORKSPACE_COLUMNS)
-    .eq('is_archived', false)
-    .order('created_at', { ascending: true });
+
+  const [spacesRes, membersRes] = await Promise.all([
+    supabase
+      .from('workspaces')
+      .select(WORKSPACE_COLUMNS)
+      .eq('is_archived', false)
+      .order('created_at', { ascending: true }),
+    // RLS lets a member read only their own membership rows. `role` is the
+    // source of truth for viewer / editor, so the UI never guesses it again.
+    supabase.from('workspace_members').select('workspace_id, role').eq('user_id', userId),
+  ]);
+
+  if (spacesRes.error) return { data: [], error: spacesRes.error };
+
+  const roles = new Map(
+    (membersRes.data || []).map((row) => [row.workspace_id, row.role]),
+  );
+  return {
+    data: (spacesRes.data || []).map((space) => ({
+      ...space,
+      role: roles.get(space.id) || null,
+    })),
+    error: null,
+  };
 }
 
 /**
