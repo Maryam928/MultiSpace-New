@@ -9,10 +9,38 @@
  */
 export function normalizeTaskRow(row) {
   if (!row || typeof row !== 'object') return row;
-  if (row.status === 'canceled') {
-    return { ...row, status: 'cancelled' };
+  const normalizedStatus = row.status === 'canceled' ? 'cancelled' : row.status;
+  const focusSeconds = Math.max(0, Math.round(Number(row.focus_seconds) || 0));
+  const est = Math.max(0, Math.round(Number(row.estimated_minutes) || 0));
+  const origEst =
+    row.original_estimated_minutes !== undefined && row.original_estimated_minutes !== null
+      ? Math.max(0, Math.round(Number(row.original_estimated_minutes) || 0))
+      : Math.max(est, est + Math.floor(focusSeconds / 60));
+
+  if (
+    normalizedStatus === row.status &&
+    row.focus_seconds === focusSeconds &&
+    row.original_estimated_minutes === origEst
+  ) {
+    return row;
   }
-  return row;
+  return {
+    ...row,
+    status: normalizedStatus,
+    focus_seconds: focusSeconds,
+    original_estimated_minutes: origEst,
+  };
+}
+
+export function isMissingFocusColumnError(error) {
+  const combined = `${error?.message || ''} ${error?.details || ''} ${error?.hint || ''}`;
+  return (
+    error?.code === 'PGRST202' ||
+    error?.code === '42883' ||
+    error?.code === '42P01' ||
+    (/(focus_seconds|original_estimated_minutes|focus_sessions|record_task_focus_session)/i.test(combined) &&
+      /column|schema cache|does not exist|could not find/i.test(combined))
+  );
 }
 
 export function normalizeTaskRows(rows) {

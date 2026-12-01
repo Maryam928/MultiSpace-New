@@ -10,6 +10,44 @@ export const SCHEDULING_ALGORITHMS = ['FCFS', 'SJF', 'Priority', 'Round Robin'];
 
 export const QUANTUM_PRESETS = [5, 10, 15, 30, 60];
 
+/**
+ * Normalizes a task's status string using the canonical MultiSpace task statuses:
+ * 'todo', 'in_progress', 'done', 'cancelled' (mapping legacy 'canceled' -> 'cancelled').
+ */
+export function normalizeTaskStatus(status) {
+  if (status === 'canceled') return 'cancelled';
+  if (!status || typeof status !== 'string') return 'todo';
+  return status;
+}
+
+/**
+ * Partitions tasks by scheduling eligibility without mutating source records:
+ * - eligible ('todo' only): included in Smart Scheduling algorithms and timeline
+ * - inProgress ('in_progress'): excluded from scheduling, shown separately
+ * - completed ('done') & cancelled ('cancelled'): always excluded
+ */
+export function partitionTasksByEligibility(tasks = []) {
+  const eligible = [];
+  const inProgress = [];
+  const completed = [];
+  const cancelled = [];
+
+  for (const task of tasks) {
+    const status = normalizeTaskStatus(task?.status);
+    if (status === 'in_progress') {
+      inProgress.push(task);
+    } else if (status === 'done') {
+      completed.push(task);
+    } else if (status === 'cancelled') {
+      cancelled.push(task);
+    } else if (status === 'todo') {
+      eligible.push(task);
+    }
+  }
+
+  return { eligible, inProgress, completed, cancelled };
+}
+
 // Tolerance window (60s) so tasks created at "now" never get an accidental +1m delay from clock drift.
 const IMMEDIATE_TOLERANCE_MS = 60000;
 
@@ -106,14 +144,48 @@ function resolveArrivalMinutes(task, referenceNow) {
 }
 
 /**
+ * Builds read-only metadata entries for In Progress tasks displayed outside the schedule.
+ * Preserves source objects untouched and never fabricates remaining execution time.
+ */
+function prepareInProgressTasks(tasks = [], getSpace = null) {
+  return tasks
+    .map((task, idx) => {
+      const id = task.id !== undefined && task.id !== null ? String(task.id) : `in-progress-${idx + 1}`;
+      const title = (task.title || `Task ${idx + 1}`).trim();
+      const rawBurst = task.burstTime ?? task.estimated_minutes ?? task.duration;
+      const burstNum = rawBurst !== undefined && rawBurst !== null ? Number(rawBurst) : NaN;
+      const estimatedMinutes = Number.isFinite(burstNum) && burstNum > 0 ? Math.round(burstNum) : null;
+      const rawPriority = task.priority;
+      const priority =
+        rawPriority !== undefined && rawPriority !== null && !Number.isNaN(Number(rawPriority))
+          ? Math.max(1, Math.round(Number(rawPriority)))
+          : 3;
+      const space = getSpace && task.workspace_id ? getSpace(task.workspace_id) : null;
+
+      return {
+        id,
+        title,
+        priority,
+        estimatedMinutes,
+        deadline: task.deadline || null,
+        space,
+        workspaceId: task.workspace_id || null,
+        rawTask: task,
+      };
+    })
+    .sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title));
+}
+
+/**
  * Prepares an immutable, scope-isolated in-memory snapshot of real tasks for simulation.
- * Never modifies database records or stored timestamps.
+ * Only 'todo' tasks are eligible for scheduling; 'in_progress', 'done', and 'cancelled'
+ * tasks are excluded from CPU scheduling calculations.
+ * Never modifies database records, task statuses, or stored timestamps.
  *
  * @param {Array<Object>} tasks
  * @param {Object} [options]
  * @param {boolean} [options.scoped=false]
  * @param {string|null} [options.workspaceId=null]
- * @param {boolean} [options.includeCompleted=false]
  * @param {Function|null} [options.getSpace=null]
  * @param {number} [options.referenceNow=Date.now()]
  */
@@ -121,7 +193,6 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
   const {
     scoped = false,
     workspaceId = null,
-    includeCompleted = false,
     getSpace = null,
     referenceNow = Date.now(),
   } = options;
@@ -137,24 +208,35 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
       : validTasks;
 
   const totalCount = scopedTasks.length;
-  const excludedCount = scopedTasks.filter(
-    (t) => t.status === 'done' || t.status === 'cancelled',
-  ).length;
+  const { eligible, inProgress, completed, cancelled } = partitionTasksByEligibility(scopedTasks);
 
-  const eligible = includeCompleted
-    ? scopedTasks
-    : scopedTasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+  const inProgressTasks = prepareInProgressTasks(inProgress, getSpace);
+  const inProgressCount = inProgressTasks.length;
+  const completedCount = completed.length;
+  const cancelledCount = cancelled.length;
+  const completedOrCancelledCount = completedCount + cancelledCount;
+  const excludedCount = inProgressCount + completedOrCancelledCount;
 
   if (eligible.length === 0) {
     return {
       snapshot: [],
       taskMetaById: new Map(),
       workspacesInDataset: [],
+      inProgressTasks,
       hasDelayedArrivals: false,
       totalCount,
+      inProgressCount,
+      completedCount,
+      cancelledCount,
+      completedOrCancelledCount,
       excludedCount,
       eligibleCount: 0,
-      emptyReason: totalCount === 0 ? 'no_tasks' : 'no_active_tasks',
+      emptyReason:
+        totalCount === 0
+          ? 'no_tasks'
+          : inProgressCount > 0
+            ? 'all_in_progress'
+            : 'no_active_tasks',
     };
   }
 
@@ -252,8 +334,13 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
     snapshot,
     taskMetaById,
     workspacesInDataset,
+    inProgressTasks,
     hasDelayedArrivals,
     totalCount,
+    inProgressCount,
+    completedCount,
+    cancelledCount,
+    completedOrCancelledCount,
     excludedCount,
     eligibleCount: snapshot.length,
     emptyReason: null,

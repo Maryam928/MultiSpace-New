@@ -68,7 +68,12 @@ export default function TaskModal({
         setDescription(initialTask.description || '');
         setStatus(initialTask.status || 'todo');
         setPriority(Number(initialTask.priority) || 2);
-        setEstimatedMinutes(Number(initialTask.estimated_minutes ?? initialTask.estimatedMinutes) || 30);
+        const initEst = initialTask.estimated_minutes ?? initialTask.estimatedMinutes;
+        setEstimatedMinutes(
+          initEst !== undefined && initEst !== null && Number.isFinite(Number(initEst))
+            ? Math.max(0, Number(initEst))
+            : 30,
+        );
         const initArr = initialTask.arrival_at || initialTask.arrivalAt;
         // Only prefill datetime input if it was scheduled in the future; past timestamps mean immediately available.
         const isFutureArrival = initArr && new Date(initArr).getTime() > Date.now() + 60000;

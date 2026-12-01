@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 import {
@@ -13,7 +13,17 @@ import {
   softDeleteWorkspace,
   restoreWorkspace,
 } from '../services/workspaces.service';
-import { getAllTasksForUser, getLocalTrashTasks } from '../services/tasks.service';
+import {
+  getAllTasksForUser,
+  getLocalTrashTasks,
+  setTaskStatusForFocus,
+  saveTaskFocusCheckpoint,
+  finalizeTaskFocusSession,
+} from '../services/tasks.service';
+import {
+  applyFinalizedFocusToTask,
+  applyFocusCheckpointToTask,
+} from '../features/focus/focusTracking';
 import { getAllFilesForUser, getLocalTrashFiles } from '../services/files.service';
 import { leaveSpace, listMyInvites, respondToInvite, getLocalSpaceRole, setLocalSpaceRole } from '../services/invites.service';
 
@@ -25,6 +35,8 @@ export function WorkspaceProvider({ children }) {
 
   const [workspaces, setWorkspaces] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
   const [files, setFiles] = useState([]);
   const [incomingInvites, setIncomingInvites] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -366,6 +378,115 @@ export function WorkspaceProvider({ children }) {
     [workspaces],
   );
 
+  const broadcastTaskFocusUpdate = useCallback((task) => {
+    if (!task?.id) return;
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(
+          new CustomEvent('ms:task-focus-updated', {
+            detail: { taskId: task.id, task },
+          }),
+        );
+      }
+    } catch {}
+  }, []);
+
+  // Transition a linked To Do task to 'in_progress' when starting/resuming focus.
+  const startTaskFocusSession = useCallback(
+    async (taskId) => {
+      if (!taskId) return { data: null, error: null };
+      const currentTask = tasksRef.current.find((t) => String(t.id) === String(taskId));
+      if (!currentTask || currentTask.status === 'done' || currentTask.status === 'cancelled') {
+        return { data: currentTask || null, error: null };
+      }
+      if (currentTask.status === 'in_progress') {
+        return { data: currentTask, error: null };
+      }
+
+      const optimistic = { ...currentTask, status: 'in_progress' };
+      setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimistic : t)));
+      broadcastTaskFocusUpdate(optimistic);
+
+      const res = await setTaskStatusForFocus(currentTask.id, user?.id, 'in_progress', currentTask);
+      if (res.error) {
+        setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? currentTask : t)));
+        broadcastTaskFocusUpdate(currentTask);
+        return res;
+      }
+
+      const finalTask = res.data ? { ...currentTask, ...res.data } : optimistic;
+      setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? finalTask : t)));
+      broadcastTaskFocusUpdate(finalTask);
+      return { data: finalTask, error: null };
+    },
+    [user?.id, broadcastTaskFocusUpdate],
+  );
+
+  // Save Pause checkpoint to focus_seconds WITHOUT deducting estimated_minutes or leaving in_progress.
+  const saveFocusCheckpoint = useCallback(
+    async (taskId, deltaSeconds) => {
+      const delta = Math.max(0, Math.round(Number(deltaSeconds) || 0));
+      if (!taskId || delta <= 0) return { data: null, error: null, addedSeconds: 0 };
+
+      const currentTask = tasksRef.current.find((t) => String(t.id) === String(taskId));
+      if (!currentTask) return { data: null, error: null, deleted: true, addedSeconds: 0 };
+
+      const optimistic = applyFocusCheckpointToTask(currentTask, delta);
+      setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimistic : t)));
+      broadcastTaskFocusUpdate(optimistic);
+
+      const res = await saveTaskFocusCheckpoint(currentTask.id, user?.id, delta, currentTask);
+      if (res.error) {
+        setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? currentTask : t)));
+        broadcastTaskFocusUpdate(currentTask);
+        return res;
+      }
+      if (res.deleted) {
+        return res;
+      }
+
+      const finalTask = res.data ? { ...currentTask, ...res.data } : optimistic;
+      setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? finalTask : t)));
+      broadcastTaskFocusUpdate(finalTask);
+      return { ...res, data: finalTask };
+    },
+    [user?.id, broadcastTaskFocusUpdate],
+  );
+
+  // Finalize a focus session (Stop/Complete/Skip/Reset/Switch): deduct estimated_minutes, update status, log history.
+  const finalizeFocusSession = useCallback(
+    async (finalizedFocus) => {
+      if (!finalizedFocus?.taskId) return { data: null, error: null, recorded: false };
+
+      const currentTask = tasksRef.current.find((t) => String(t.id) === String(finalizedFocus.taskId));
+      if (!currentTask) {
+        // Task was deleted while session was active — clean up safely without creating orphaned records.
+        return { data: null, error: null, deleted: true, recorded: false };
+      }
+
+      const optimisticResult = applyFinalizedFocusToTask(currentTask, finalizedFocus);
+      const optimisticTask = optimisticResult.task;
+      setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimisticTask : t)));
+      broadcastTaskFocusUpdate(optimisticTask);
+
+      const res = await finalizeTaskFocusSession(finalizedFocus, user?.id, currentTask);
+      if (res.error) {
+        setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? currentTask : t)));
+        broadcastTaskFocusUpdate(currentTask);
+        return res;
+      }
+      if (res.deleted) {
+        return res;
+      }
+
+      const finalTask = res.data ? { ...optimisticTask, ...res.data } : optimisticTask;
+      setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? finalTask : t)));
+      broadcastTaskFocusUpdate(finalTask);
+      return { ...res, data: finalTask };
+    },
+    [user?.id, broadcastTaskFocusUpdate],
+  );
+
   const value = useMemo(
     () => ({
       workspaces,
@@ -383,8 +504,11 @@ export function WorkspaceProvider({ children }) {
       incomingInvites,
       respondToSpaceInvite,
       leaveSharedSpace,
+      startTaskFocusSession,
+      saveFocusCheckpoint,
+      finalizeFocusSession,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, files, incomingInvites, respondToSpaceInvite, leaveSharedSpace],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, files, incomingInvites, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

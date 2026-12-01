@@ -92,6 +92,23 @@ export default function TasksPage() {
     fetchTasks();
   }, [fetchTasks]);
 
+  useEffect(() => {
+    const onFocusUpdated = (e) => {
+      const { taskId, task: updatedPatch, focus_seconds: nextFocusSeconds } = e.detail || {};
+      if (!taskId) return;
+      const patch = updatedPatch || (nextFocusSeconds !== undefined ? { focus_seconds: nextFocusSeconds } : null);
+      if (!patch) return;
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t)),
+      );
+      setSelected((prev) =>
+        prev && prev.id === taskId ? { ...prev, ...patch } : prev,
+      );
+    };
+    window.addEventListener('ms:task-focus-updated', onFocusUpdated);
+    return () => window.removeEventListener('ms:task-focus-updated', onFocusUpdated);
+  }, []);
+
   const handleSaveTask = async (data, initialTask) => {
     if (initialTask) {
       // Edit existing task
@@ -101,6 +118,8 @@ export default function TasksPage() {
         status: data.status,
         priority: data.priority,
         estimatedMinutes: data.estimatedMinutes,
+        originalEstimatedMinutes:
+          (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
         deadline: data.deadline,
         arrivalAt: data.arrivalAt,
       });

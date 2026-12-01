@@ -40,13 +40,13 @@ export default function App() {
         <BrowserRouter basename={import.meta.env.BASE_URL || '/'}>
           <AuthProvider>
             <LanguageProvider>
-              <FocusProvider>
-                <WorkspaceProvider>
+              <WorkspaceProvider>
+                <FocusProvider>
                   <IntegrationsProvider>
                     <AppRoutes />
                   </IntegrationsProvider>
-                </WorkspaceProvider>
-              </FocusProvider>
+                </FocusProvider>
+              </WorkspaceProvider>
             </LanguageProvider>
           </AuthProvider>
         </BrowserRouter>

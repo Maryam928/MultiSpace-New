@@ -22,36 +22,74 @@ import {
 } from 'lucide-react';
 import {
   GithubIcon,
+  GitlabIcon,
+  StackOverflowIcon,
   FigmaIcon,
+  CanvaIcon,
   GoogleDriveIcon,
+  GoogleDocsIcon,
+  GoogleSheetsIcon,
+  GoogleCalendarIcon,
+  GoogleMeetIcon,
+  GmailIcon,
+  DropboxIcon,
   SlackIcon,
+  TeamsIcon,
   NotionIcon,
   VscodeIcon,
   DiscordIcon,
+  WhatsappIcon,
+  TelegramIcon,
+  LinkedInIcon,
+  XTwitterIcon,
+  RedditIcon,
   SpotifyIcon,
   YoutubeIcon,
   LinearIcon,
   TrelloIcon,
+  JiraIcon,
+  AsanaIcon,
   ZoomIcon,
   ChatGptIcon,
+  GeminiIcon,
+  ClaudeIcon,
 } from './BrandAppIcon';
 import { ACCENTS } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
 export const APP_ICONS_MAP = {
-  github: GithubIcon,
-  figma: FigmaIcon,
-  gdrive: GoogleDriveIcon,
-  slack: SlackIcon,
-  notion: NotionIcon,
-  vscode: VscodeIcon,
-  discord: DiscordIcon,
-  spotify: SpotifyIcon,
-  youtube: YoutubeIcon,
-  linear: LinearIcon,
-  trello: TrelloIcon,
-  zoom: ZoomIcon,
   chatgpt: ChatGptIcon,
+  gemini: GeminiIcon,
+  claude: ClaudeIcon,
+  gmail: GmailIcon,
+  gdrive: GoogleDriveIcon,
+  gdocs: GoogleDocsIcon,
+  gsheets: GoogleSheetsIcon,
+  gcal: GoogleCalendarIcon,
+  gmeet: GoogleMeetIcon,
+  github: GithubIcon,
+  gitlab: GitlabIcon,
+  vscode: VscodeIcon,
+  stackoverflow: StackOverflowIcon,
+  figma: FigmaIcon,
+  canva: CanvaIcon,
+  notion: NotionIcon,
+  slack: SlackIcon,
+  teams: TeamsIcon,
+  discord: DiscordIcon,
+  whatsapp: WhatsappIcon,
+  telegram: TelegramIcon,
+  linkedin: LinkedInIcon,
+  'x-twitter': XTwitterIcon,
+  reddit: RedditIcon,
+  dropbox: DropboxIcon,
+  trello: TrelloIcon,
+  jira: JiraIcon,
+  asana: AsanaIcon,
+  linear: LinearIcon,
+  zoom: ZoomIcon,
+  youtube: YoutubeIcon,
+  spotify: SpotifyIcon,
   globe: Globe,
   'git-branch': GitBranch,
   terminal: Terminal,
@@ -72,7 +110,7 @@ export const APP_ICONS_MAP = {
   link: LinkIcon,
 };
 
-export const AVAILABLE_COLORS = ['sky', 'violet', 'mint', 'peach', 'lavender', 'rose'];
+export const AVAILABLE_COLORS = Object.keys(ACCENTS);
 
 /**
  * Visual icon and color picker for application shortcuts.
@@ -116,19 +154,21 @@ export default function IconPicker({
         <div className="flex flex-wrap items-center gap-2">
           {AVAILABLE_COLORS.map((c) => {
             const acc = ACCENTS[c];
+            if (!acc) return null;
             const isSelected = selectedColor === c;
             return (
               <button
                 key={c}
                 type="button"
                 onClick={() => onSelectColor(c)}
+                title={acc.label}
                 aria-label={`Select ${acc.label} color`}
                 className={cn(
-                  'grid size-7 place-items-center rounded-full transition-all',
+                  'grid size-6.5 place-items-center rounded-full transition-all',
                   acc.solid,
                   isSelected
                     ? 'ring-4 ring-brand-500/30 scale-110 shadow-sm'
-                    : 'opacity-80 hover:opacity-100 hover:scale-105',
+                    : 'opacity-85 hover:opacity-100 hover:scale-105',
                 )}
               >
                 {isSelected && <span className="size-2 rounded-full bg-white shadow-sm" />}
@@ -143,7 +183,7 @@ export default function IconPicker({
         <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
           Select Icon
         </label>
-        <div className="grid grid-cols-6 gap-2 sm:grid-cols-9">
+        <div className="grid max-h-52 grid-cols-6 gap-2 overflow-y-auto p-1 sm:grid-cols-9">
           {Object.entries(APP_ICONS_MAP).map(([key, Comp]) => {
             const isSelected = selectedIcon === key;
             return (

@@ -2,7 +2,9 @@ import { Circle, CircleCheck, CircleDot, CircleSlash, Clock, ChevronRight } from
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
+import { useT } from '../../../contexts/LanguageContext';
 import { getAccent } from '../../../lib/constants';
+import { formatFocusDuration } from '../../focus/focusTracking';
 import { formatMinutes } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
 
@@ -16,6 +18,7 @@ export const STATUS_ICONS = {
 /** Table-like list of tasks. Clicking a row opens its details. */
 export default function TaskList({ tasks, onSelect, showSpace = false, getSpace = null }) {
   const { getSpace: ctxGetSpace } = useWorkspaces();
+  const { lang } = useT();
   const resolveSpace = getSpace || ctxGetSpace;
 
   return (
@@ -48,7 +51,13 @@ export default function TaskList({ tasks, onSelect, showSpace = false, getSpace 
                 </div>
               </div>
               <span className="hidden items-center gap-1 text-xs font-medium text-ink-500 sm:inline-flex dark:text-ink-400">
-                <Clock className="size-3.5" /> {formatMinutes(task.estimated_minutes)}
+                <Clock className="size-3.5" />
+                <span>{formatMinutes(task.estimated_minutes)}</span>
+                {(task.focus_seconds || 0) > 0 && (
+                  <span className="text-brand-600 dark:text-brand-300">
+                    ({formatFocusDuration(task.focus_seconds, lang)})
+                  </span>
+                )}
               </span>
               <span className="hidden md:block">
                 <StatusBadge status={task.status} />

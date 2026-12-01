@@ -69,7 +69,6 @@ export default function CpuScheduler({
       prepareSchedulingDataset(spaceTasks, {
         scoped,
         workspaceId: activeWorkspaceId,
-        includeCompleted: false,
         getSpace: resolveSpace,
       }),
     [spaceTasks, scoped, activeWorkspaceId, resolveSpace],
@@ -156,9 +155,30 @@ export default function CpuScheduler({
     ? t('smartScheduler.scope.workspace', { space: displaySpaceName })
     : t('smartScheduler.scope.global');
 
+  const excludedHintText = formatExcludedHint(dataset, t);
+
   // Empty state: never silently substitute demo tasks.
   if (dataset.eligibleCount === 0) {
     const isNoTasks = dataset.emptyReason === 'no_tasks';
+    const hasInProgress = dataset.inProgressCount > 0;
+    const emptyTitle = isNoTasks
+      ? t('smartScheduler.empty.noTasks.title')
+      : hasInProgress
+        ? t('smartScheduler.empty.onlyInProgress.title')
+        : t('smartScheduler.empty.noActive.title');
+    const emptyDescription = isNoTasks
+      ? scoped
+        ? t('smartScheduler.empty.noTasks.descSpace', { space: displaySpaceName })
+        : t('smartScheduler.empty.noTasks.descGlobal')
+      : hasInProgress
+        ? dataset.completedOrCancelledCount > 0
+          ? t('smartScheduler.empty.onlyInProgressWithClosed.desc', {
+              inProgress: dataset.inProgressCount,
+              closed: dataset.completedOrCancelledCount,
+            })
+          : t('smartScheduler.empty.onlyInProgress.desc', { n: dataset.inProgressCount })
+        : t('smartScheduler.empty.noActive.desc', { n: dataset.totalCount });
+
     return (
       <div className="space-y-5">
         <ScopeHeader
@@ -171,18 +191,8 @@ export default function CpuScheduler({
         />
         <EmptyState
           icon={CalendarClock}
-          title={
-            isNoTasks
-              ? t('smartScheduler.empty.noTasks.title')
-              : t('smartScheduler.empty.noActive.title')
-          }
-          description={
-            isNoTasks
-              ? scoped
-                ? t('smartScheduler.empty.noTasks.descSpace', { space: displaySpaceName })
-                : t('smartScheduler.empty.noTasks.descGlobal')
-              : t('smartScheduler.empty.noActive.desc', { n: dataset.totalCount })
-          }
+          title={emptyTitle}
+          description={emptyDescription}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               {onCreateTask && (
@@ -196,6 +206,15 @@ export default function CpuScheduler({
             </div>
           }
         />
+        {hasInProgress && (
+          <CurrentlyInProgressSection
+            items={dataset.inProgressTasks}
+            scoped={scoped}
+            lang={lang}
+            t={t}
+            onSelectTask={onSelectTask}
+          />
+        )}
       </div>
     );
   }
@@ -221,9 +240,9 @@ export default function CpuScheduler({
               {t('smartScheduler.step.algorithm')}
             </h3>
           </div>
-          {dataset.excludedCount > 0 && (
+          {excludedHintText && (
             <span className="text-xs text-ink-400 dark:text-ink-500">
-              {t('smartScheduler.excludedHint', { n: dataset.excludedCount })}
+              {excludedHintText}
             </span>
           )}
         </div>
@@ -508,6 +527,21 @@ export default function CpuScheduler({
               <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">
                 {t(`smartScheduler.algo.${ALGO_META[scheduleResult.algorithm]?.key || 'FCFS'}.desc`)}
               </p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-ink-500 dark:text-ink-400">
+                <Badge tone="neutral">
+                  {t('smartScheduler.summary.scheduled', { n: scheduleResult.tasks.length })}
+                </Badge>
+                {dataset.inProgressCount > 0 && (
+                  <Badge tone="sky">
+                    {t('smartScheduler.summary.inProgressExcluded', { n: dataset.inProgressCount })}
+                  </Badge>
+                )}
+                {dataset.completedOrCancelledCount > 0 && (
+                  <Badge tone="neutral">
+                    {t('smartScheduler.summary.closedExcluded', { n: dataset.completedOrCancelledCount })}
+                  </Badge>
+                )}
+              </div>
             </div>
 
             {/* Clean Streamlined Summary Metrics */}
@@ -725,8 +759,34 @@ export default function CpuScheduler({
           </div>
         </section>
       )}
+      {/* Secondary Section: Tasks Already In Progress (Excluded from Scheduling) */}
+      {dataset.inProgressCount > 0 && (
+        <CurrentlyInProgressSection
+          items={dataset.inProgressTasks}
+          scoped={scoped}
+          lang={lang}
+          t={t}
+          onSelectTask={onSelectTask}
+        />
+      )}
     </div>
   );
+}
+
+function formatExcludedHint(dataset, t) {
+  if (!dataset || dataset.excludedCount === 0) return null;
+  if (dataset.inProgressCount > 0 && dataset.completedOrCancelledCount > 0) {
+    return t('smartScheduler.excludedBreakdown.both', {
+      inProgress: dataset.inProgressCount,
+      closed: dataset.completedOrCancelledCount,
+    });
+  }
+  if (dataset.inProgressCount > 0) {
+    return t('smartScheduler.excludedBreakdown.inProgressOnly', {
+      n: dataset.inProgressCount,
+    });
+  }
+  return t('smartScheduler.excludedHint', { n: dataset.completedOrCancelledCount });
 }
 
 function ScopeHeader({
@@ -772,10 +832,88 @@ function ScopeHeader({
         </div>
       </div>
 
-      <Badge tone="neutral">
-        {t('smartScheduler.tasksReady', { n: dataset.eligibleCount })}
-      </Badge>
+      <div className="flex flex-wrap items-center gap-2">
+        {dataset.inProgressCount > 0 && (
+          <Badge tone="sky" dot>
+            {t('smartScheduler.scope.inProgressBadge', { n: dataset.inProgressCount })}
+          </Badge>
+        )}
+        <Badge tone="neutral">
+          {t('smartScheduler.tasksReady', { n: dataset.eligibleCount })}
+        </Badge>
+      </div>
     </div>
+  );
+}
+
+function CurrentlyInProgressSection({ items, scoped, lang, t, onSelectTask }) {
+  if (!items || items.length === 0) return null;
+
+  return (
+    <section className="rounded-3xl border border-ink-200/80 bg-ink-50/70 p-5 dark:border-ink-800 dark:bg-ink-900/60 space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="size-2.5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
+          <h4 className="text-sm font-semibold text-ink-900 dark:text-white">
+            {t('smartScheduler.inProgress.title')}
+          </h4>
+          <Badge tone="sky">{items.length}</Badge>
+        </div>
+        <span className="text-xs font-medium text-ink-500 dark:text-ink-400">
+          {t('smartScheduler.inProgress.countLabel', { n: items.length })}
+        </span>
+      </div>
+
+      <p className="text-xs leading-relaxed text-ink-500 dark:text-ink-400">
+        {t('smartScheduler.inProgress.desc')}
+      </p>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {items.map((item) => {
+          const accent = item.space ? getAccent(item.space.color) : null;
+          const clickable = Boolean(onSelectTask && item.rawTask);
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={!clickable}
+              onClick={() => clickable && onSelectTask(item.rawTask)}
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-2xl border border-ink-200/80 bg-white/90 px-3.5 py-2.5 text-start transition dark:border-ink-800 dark:bg-ink-900/90',
+                clickable
+                  ? 'cursor-pointer hover:border-sky-300 hover:bg-white dark:hover:border-sky-500/40'
+                  : 'cursor-default',
+              )}
+            >
+              <div className="min-w-0 flex-1">
+                <p
+                  dir="auto"
+                  className="truncate text-xs font-semibold text-ink-800 dark:text-ink-100"
+                >
+                  {item.title}
+                </p>
+                {!scoped && item.space && accent && (
+                  <span className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-ink-500 dark:text-ink-400">
+                    <span className={cn('size-2 rounded-full shrink-0', accent.solid)} />
+                    <span className="truncate max-w-[140px]">{item.space.name}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {item.estimatedMinutes && (
+                  <span className="font-mono text-[11px] text-ink-500 dark:text-ink-400">
+                    {formatDurationLabel(item.estimatedMinutes, lang)}
+                  </span>
+                )}
+                <PriorityBadge priority={item.priority} compact />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

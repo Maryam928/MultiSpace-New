@@ -131,12 +131,16 @@ export default function AddAppModal({
           </label>
           <div className="flex flex-wrap gap-1.5">
             {[
-              { name: 'GitHub', url: 'https://github.com', icon: 'git-branch', color: 'violet' },
-              { name: 'Gmail', url: 'https://mail.google.com', icon: 'mail', color: 'rose' },
-              { name: 'Google Drive', url: 'https://drive.google.com', icon: 'database', color: 'mint' },
-              { name: 'LinkedIn', url: 'https://www.linkedin.com', icon: 'briefcase', color: 'sky' },
-              { name: 'VS Code', url: 'https://vscode.dev', icon: 'terminal', color: 'sky' },
-              { name: 'Notion', url: 'https://www.notion.so', icon: 'sparkles', color: 'lavender' },
+              { name: 'ChatGPT', url: 'https://chatgpt.com', icon: 'chatgpt', color: 'emerald' },
+              { name: 'GitHub', url: 'https://github.com', icon: 'github', color: 'violet' },
+              { name: 'Gmail', url: 'https://mail.google.com', icon: 'gmail', color: 'rose' },
+              { name: 'Google Drive', url: 'https://drive.google.com', icon: 'gdrive', color: 'mint' },
+              { name: 'Google Docs', url: 'https://docs.google.com', icon: 'gdocs', color: 'blue' },
+              { name: 'LinkedIn', url: 'https://www.linkedin.com', icon: 'linkedin', color: 'sky' },
+              { name: 'VS Code', url: 'https://vscode.dev', icon: 'vscode', color: 'cyan' },
+              { name: 'Notion', url: 'https://www.notion.so', icon: 'notion', color: 'lavender' },
+              { name: 'WhatsApp', url: 'https://web.whatsapp.com', icon: 'whatsapp', color: 'teal' },
+              { name: 'Figma', url: 'https://www.figma.com', icon: 'figma', color: 'fuchsia' },
             ].map((preset) => (
               <button
                 key={preset.name}

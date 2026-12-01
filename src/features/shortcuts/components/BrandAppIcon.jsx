@@ -41,6 +41,30 @@ export function GoogleDriveIcon({ className = 'size-6' }) {
   );
 }
 
+export function GoogleDocsIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#4285F4" />
+      <path d="M14 2v6h6l-6-6z" fill="#A1C2FA" />
+      <rect x="7" y="11" width="10" height="1.5" rx="0.75" fill="#FFFFFF" />
+      <rect x="7" y="14" width="10" height="1.5" rx="0.75" fill="#FFFFFF" />
+      <rect x="7" y="17" width="6.5" height="1.5" rx="0.75" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+export function GoogleSheetsIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#0F9D58" />
+      <path d="M14 2v6h6l-6-6z" fill="#87CEAC" />
+      <rect x="7" y="11" width="10" height="7" rx="1" fill="none" stroke="#FFFFFF" strokeWidth="1.4" />
+      <line x1="7" y1="14.5" x2="17" y2="14.5" stroke="#FFFFFF" strokeWidth="1.2" />
+      <line x1="11.5" y1="11" x2="11.5" y2="18" stroke="#FFFFFF" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
 export function SlackIcon({ className = 'size-6' }) {
   return (
     <svg viewBox="0 0 127 127" className={className} aria-hidden="true">
@@ -160,8 +184,207 @@ export function LinkedInIcon({ className = 'size-6' }) {
 
 export function ChatGptIcon({ className = 'size-6' }) {
   return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {[0, 60, 120, 180, 240, 300].map((angle) => (
+        <path
+          key={angle}
+          d="M14.3 13.33V7.85A4.8 4.8 0 0 0 7.26 12.08"
+          transform={angle ? `rotate(${angle} 12 12)` : undefined}
+        />
+      ))}
+    </svg>
+  );
+}
+
+export function GeminiIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="ms-gemini-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#4285F4" />
+          <stop offset="50%" stopColor="#9B72CB" />
+          <stop offset="100%" stopColor="#D96570" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2c.3 5.2 4.8 9.7 10 10-5.2.3-9.7 4.8-10 10-.3-5.2-4.8-9.7-10-10 5.2-.3 9.7-4.8 10-10z"
+        fill="url(#ms-gemini-grad)"
+      />
+    </svg>
+  );
+}
+
+export function ClaudeIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="#D97757" strokeWidth="2.1" strokeLinecap="round" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="2.2" fill="#D97757" stroke="none" />
+      {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg, idx) => (
+        <line
+          key={deg}
+          x1="12"
+          y1={idx % 2 === 0 ? '3' : '5'}
+          x2="12"
+          y2="8.4"
+          transform={`rotate(${deg} 12 12)`}
+        />
+      ))}
+    </svg>
+  );
+}
+
+export function WhatsappIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" fill="#25D366" />
+      <path
+        d="M8.8 7.5c-.3 0-.7.1-1 .5-.3.3-1.2 1.1-1.2 2.8s1.2 3.3 1.4 3.5c.2.2 2.4 3.8 5.9 5.2 2.9 1.1 3.5.9 4.1.8.6-.1 2-.8 2.3-1.6.3-.8.3-1.5.2-1.6-.1-.1-.3-.2-.7-.4s-2.1-1-2.4-1.1c-.3-.1-.5-.2-.8.2-.2.3-.9 1.1-1.1 1.4-.2.2-.4.3-.8.1-.4-.2-1.5-.6-2.9-1.8-1.1-1-1.8-2.2-2-2.5-.2-.3 0-.5.2-.7.2-.2.3-.4.5-.6.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6s-.8-1.9-1.1-2.5c-.3-.6-.6-.5-.9-.5z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
+
+export function TelegramIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" fill="#26A5E4" />
+      <path
+        d="M17.3 7.3L5.9 11.7c-.8.3-.8.8-.1 1l2.9.9 6.7-4.2c.3-.2.6-.1.4.1l-5.4 4.9-.2 3.1c.3 0 .5-.1.7-.3l1.5-1.5 3.1 2.3c.6.3 1 .1 1.1-.5l1.9-9.1c.2-.8-.3-1.2-.9-1z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
+
+export function GoogleMeetIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <rect x="2.5" y="5.5" width="13.5" height="13" rx="2.5" fill="#00832D" />
+      <rect x="2.5" y="5.5" width="7" height="6.5" rx="1.5" fill="#0066DA" />
+      <rect x="2.5" y="12" width="7" height="6.5" rx="1.5" fill="#FFBA00" />
+      <path d="M16 9.5l5.2-3.4a.8.8 0 0 1 1.3.7v10.4a.8.8 0 0 1-1.3.7L16 14.5V9.5z" fill="#00AC47" />
+      <path d="M9.5 8.5h4v7h-4z" fill="#FFFFFF" rx="1" />
+    </svg>
+  );
+}
+
+export function TeamsIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="17.5" cy="7.5" r="2.2" fill="#7B83EB" />
+      <path d="M15.5 10.5h4.2c.7 0 1.3.6 1.3 1.3v3.7a2.5 2.5 0 0 1-5 0v-5z" fill="#5059C9" />
+      <rect x="2.5" y="5.5" width="12.5" height="12.5" rx="2.5" fill="#4B53BC" />
+      <path d="M6.2 9.2h5.2v1.6H9.6v4.8H8v-4.8H6.2V9.2z" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+export function CanvaIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="ms-canva-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#00C4CC" />
+          <stop offset="100%" stopColor="#7D2AE8" />
+        </linearGradient>
+      </defs>
+      <circle cx="12" cy="12" r="10.5" fill="url(#ms-canva-grad)" />
+      <path
+        d="M15.2 9.2a4.1 4.1 0 1 0 0 5.6"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function DropboxIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="#0061FF" className={className} aria-hidden="true">
+      <polygon points="7,3 2,6.2 7,9.4 12,6.2" />
+      <polygon points="17,3 12,6.2 17,9.4 22,6.2" />
+      <polygon points="2,12.6 7,15.8 12,12.6 7,9.4" />
+      <polygon points="17,9.4 12,12.6 17,15.8 22,12.6" />
+      <polygon points="12,14.1 7,17.3 12,20.5 17,17.3" />
+    </svg>
+  );
+}
+
+export function XTwitterIcon({ className = 'size-6' }) {
+  return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M22.28 10.55a6.04 6.04 0 0 0-.52-4.91 6.13 6.13 0 0 0-6.52-2.9 6.06 6.06 0 0 0-4.66-2.07c-2.6 0-4.88 1.63-5.71 4.09a6.07 6.07 0 0 0-4.22 3.06 6.13 6.13 0 0 0 .81 7.12 6.04 6.04 0 0 0 .52 4.91 6.13 6.13 0 0 0 6.52 2.9 6.06 6.06 0 0 0 4.66 2.07c2.6 0 4.88-1.63 5.71-4.09a6.07 6.07 0 0 0 4.22-3.06 6.13 6.13 0 0 0-.81-7.12zm-8.81 10.73c-1.28 0-2.46-.51-3.32-1.34l.11-.06 5.5-3.17c.28-.16.45-.46.45-.78V9.12l2.36 1.36c.03.02.04.05.04.08v6.36c0 2.41-1.95 4.36-4.36 4.36l.22.04zm-8.77-4.14a4.34 4.34 0 0 1-.58-3.53l.11.07 5.5 3.17c.28.16.63.16.91 0l6.76-3.9-2.36-1.36c-.03-.02-.06-.02-.09 0l-5.5 3.17c-2.09 1.2-4.75.49-5.96-1.6l.11-.02zm-1.04-8.88c.4 1.22 1.3 2.19 2.49 2.65l-.01-.13V4.43c0-.32.17-.62.45-.78l6.76-3.9-2.36-1.36c-.03-.02-.06-.01-.08 0L5.42 1.56c-2.09 1.2-2.8 3.86-1.6 5.95l.14.05zm14.11-1.85l-5.5-3.17a1.05 1.05 0 0 0-.91 0L5.6 7.15l2.36 1.36c.03.02.06.01.08 0l5.5-3.17c2.09-1.2 4.75-.49 5.96 1.6.38.65.57 1.38.57 2.12l-.12-.07zm3.17 4.19c.4-1.22.25-2.56-.42-3.64l-.11.06-5.5 3.17c-.28.16-.45.46-.45.78v6.81l2.36-1.36c.03-.02.04-.05.04-.08V9.75c0-1.67-.95-3.14-2.4-3.86l.08.01zm-7.65 3.88l-2.73-1.58 2.73-1.58 2.73 1.58-2.73 1.58z" />
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
+export function RedditIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" fill="#FF4500" />
+      <circle cx="12" cy="13.3" r="5" fill="#FFFFFF" />
+      <circle cx="7.4" cy="11.5" r="1.3" fill="#FFFFFF" />
+      <circle cx="16.6" cy="11.5" r="1.3" fill="#FFFFFF" />
+      <path d="M12 8.5l1.2-3.3 2.5.6" fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="16.2" cy="6" r="1" fill="#FFFFFF" />
+      <circle cx="10.1" cy="12.8" r="0.9" fill="#FF4500" />
+      <circle cx="13.9" cy="12.8" r="0.9" fill="#FF4500" />
+      <path d="M10 15.2c.6.6 3.4.6 4 0" fill="none" stroke="#FF4500" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function StackOverflowIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path d="M17.5 19.5v-5h1.8v6.8H4.7v-6.8h1.8v5h11z" fill="#BCBBBB" />
+      <path d="M8.3 15.1l7.9 1.6.3-1.7-7.9-1.6-.3 1.7zm1-3.8l7.3 3.4.7-1.6-7.3-3.4-.7 1.6zm2.1-3.7l6.2 5.2 1.1-1.4-6.2-5.2-1.1 1.4zM15.4 3l-1.4 1 4.8 6.5 1.4-1L15.4 3z" fill="#F48024" />
+      <rect x="8.1" y="16.7" width="7.9" height="1.7" fill="#F48024" />
+    </svg>
+  );
+}
+
+export function GitlabIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path d="M12 21L8.4 10.2h7.2L12 21z" fill="#E24329" />
+      <path d="M12 21l-3.6-10.8H3.2L12 21z" fill="#FC6D26" />
+      <path d="M3.2 10.2L2.1 13.7a.8.8 0 0 0 .3.9L12 21 3.2 10.2z" fill="#FCA326" />
+      <path d="M3.2 10.2h5.2L6.2 3.4a.4.4 0 0 0-.8 0l-2.2 6.8z" fill="#E24329" />
+      <path d="M12 21l3.6-10.8h5.2L12 21z" fill="#FC6D26" />
+      <path d="M20.8 10.2l1.1 3.5a.8.8 0 0 1-.3.9L12 21l8.8-10.8z" fill="#FCA326" />
+      <path d="M20.8 10.2h-5.2l2.2-6.8a.4.4 0 0 1 .8 0l2.2 6.8z" fill="#E24329" />
+    </svg>
+  );
+}
+
+export function JiraIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path d="M20.4 11.4L12.7 3.7 12 3l-5.8 5.8-2.6 2.6a.9.9 0 0 0 0 1.2l5.2 5.2 3.2 3.2 5.8-5.8.1-.1 2.5-2.5a.9.9 0 0 0 0-1.2zM12 14.7L9.3 12 12 9.3 14.7 12 12 14.7z" fill="#2684FF" />
+      <path d="M12 9.3A4.5 4.5 0 0 1 11.9 3l-5.7 5.7 3.1 3.1L12 9.3z" fill="#0052CC" />
+      <path d="M14.7 12L12 14.7A4.5 4.5 0 0 1 12 21l5.8-5.8-3.1-3.2z" fill="#0052CC" />
+    </svg>
+  );
+}
+
+export function AsanaIcon({ className = 'size-6' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="#F06A6A" className={className} aria-hidden="true">
+      <circle cx="12" cy="7.2" r="3.6" />
+      <circle cx="6.8" cy="15.8" r="3.6" />
+      <circle cx="17.2" cy="15.8" r="3.6" />
     </svg>
   );
 }
@@ -174,21 +397,37 @@ export function detectAppBrand(url = '', name = '', iconKey = '') {
   const target = `${url} ${name} ${iconKey}`.toLowerCase();
 
   if (target.includes('gmail') || target.includes('mail.google')) return 'gmail';
+  if (target.includes('meet.google') || iconKey === 'gmeet') return 'google-meet';
   if (target.includes('calendar.google') || target.includes('gcal')) return 'google-calendar';
+  if (target.includes('teams.microsoft') || iconKey === 'teams') return 'teams';
   if (target.includes('linkedin')) return 'linkedin';
   if (target.includes('github') || iconKey === 'git-branch') return 'github';
+  if (target.includes('gitlab')) return 'gitlab';
+  if (target.includes('stackoverflow') || target.includes('stack overflow')) return 'stackoverflow';
   if (target.includes('figma')) return 'figma';
-  if (target.includes('drive.google') || target.includes('docs.google') || target.includes('sheets.google') || target.includes('gdrive')) return 'google-drive';
+  if (target.includes('canva')) return 'canva';
+  if (target.includes('docs.google') || target.includes('google docs') || iconKey === 'gdocs') return 'google-docs';
+  if (target.includes('sheets.google') || target.includes('google sheets') || iconKey === 'gsheets') return 'google-sheets';
+  if (target.includes('drive.google') || target.includes('gdrive') || target.includes('google drive')) return 'google-drive';
+  if (target.includes('dropbox')) return 'dropbox';
   if (target.includes('slack')) return 'slack';
   if (target.includes('notion')) return 'notion';
   if (target.includes('vscode') || target.includes('code.visualstudio')) return 'vscode';
   if (target.includes('discord')) return 'discord';
+  if (target.includes('whatsapp') || target.includes('wa.me')) return 'whatsapp';
+  if (target.includes('telegram') || target.includes('t.me')) return 'telegram';
+  if (target.includes('reddit')) return 'reddit';
+  if (target.includes('twitter.com') || target.includes('x.com') || iconKey === 'x-twitter') return 'x-twitter';
   if (target.includes('spotify')) return 'spotify';
   if (target.includes('youtube') || target.includes('youtu.be')) return 'youtube';
   if (target.includes('linear.app') || target.includes('linear')) return 'linear';
   if (target.includes('trello')) return 'trello';
+  if (target.includes('jira') || target.includes('atlassian')) return 'jira';
+  if (target.includes('asana')) return 'asana';
   if (target.includes('zoom.us') || target.includes('zoom')) return 'zoom';
   if (target.includes('openai') || target.includes('chatgpt')) return 'chatgpt';
+  if (target.includes('gemini.google') || iconKey === 'gemini') return 'gemini';
+  if (target.includes('claude.ai') || target.includes('anthropic') || iconKey === 'claude') return 'claude';
 
   return null;
 }
@@ -208,16 +447,32 @@ export default function BrandAppIcon({
   switch (brand) {
     case 'gmail':
       return <GmailIcon className={className} />;
+    case 'google-meet':
+      return <GoogleMeetIcon className={className} />;
     case 'google-calendar':
       return <GoogleCalendarIcon className={className} />;
+    case 'teams':
+      return <TeamsIcon className={className} />;
     case 'linkedin':
       return <LinkedInIcon className={className} />;
     case 'github':
       return <GithubIcon className={cn('text-ink-900 dark:text-white', className)} />;
+    case 'gitlab':
+      return <GitlabIcon className={className} />;
+    case 'stackoverflow':
+      return <StackOverflowIcon className={className} />;
     case 'figma':
       return <FigmaIcon className={className} />;
+    case 'canva':
+      return <CanvaIcon className={className} />;
+    case 'google-docs':
+      return <GoogleDocsIcon className={className} />;
+    case 'google-sheets':
+      return <GoogleSheetsIcon className={className} />;
     case 'google-drive':
       return <GoogleDriveIcon className={className} />;
+    case 'dropbox':
+      return <DropboxIcon className={className} />;
     case 'slack':
       return <SlackIcon className={className} />;
     case 'notion':
@@ -226,6 +481,14 @@ export default function BrandAppIcon({
       return <VscodeIcon className={className} />;
     case 'discord':
       return <DiscordIcon className={cn('text-[#5865F2]', className)} />;
+    case 'whatsapp':
+      return <WhatsappIcon className={className} />;
+    case 'telegram':
+      return <TelegramIcon className={className} />;
+    case 'reddit':
+      return <RedditIcon className={className} />;
+    case 'x-twitter':
+      return <XTwitterIcon className={cn('text-ink-900 dark:text-white', className)} />;
     case 'spotify':
       return <SpotifyIcon className={cn('text-[#1DB954]', className)} />;
     case 'youtube':
@@ -234,10 +497,18 @@ export default function BrandAppIcon({
       return <LinearIcon className={cn('text-[#5E6AD2]', className)} />;
     case 'trello':
       return <TrelloIcon className={className} />;
+    case 'jira':
+      return <JiraIcon className={className} />;
+    case 'asana':
+      return <AsanaIcon className={className} />;
     case 'zoom':
       return <ZoomIcon className={className} />;
     case 'chatgpt':
       return <ChatGptIcon className={cn('text-[#10A37F]', className)} />;
+    case 'gemini':
+      return <GeminiIcon className={className} />;
+    case 'claude':
+      return <ClaudeIcon className={className} />;
     default:
       return <FallbackIcon className={className} />;
   }

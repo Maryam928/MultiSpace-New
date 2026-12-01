@@ -96,21 +96,24 @@ describe('Smart Scheduling Time Semantics, Scopes & Visual Data', () => {
     });
 
     assert.equal(dataset.totalCount, 6);
-    assert.equal(dataset.excludedCount, 2);
-    assert.equal(dataset.eligibleCount, 4);
+    assert.equal(dataset.excludedCount, 3);
+    assert.equal(dataset.inProgressCount, 1);
+    assert.equal(dataset.completedOrCancelledCount, 2);
+    assert.equal(dataset.eligibleCount, 3);
     assert.equal(dataset.workspacesInDataset.length, 3);
     assert.equal(dataset.hasDelayedArrivals, false);
 
-    // Every already-available task must have arrivalTime = 0 (never 1020 minutes!).
+    // Every already-available To Do task must have arrivalTime = 0 (never 1020 minutes!).
     for (const item of dataset.snapshot) {
       assert.equal(item.arrivalTime, 0, `${item.id} must be available at t=0`);
     }
 
-    // All 4 algorithms must run continuously from 0 to 90m with zero invented idle time.
+    // All 4 algorithms must run continuously on the 3 eligible To Do tasks (45 + 10 + 20 = 75m).
     for (const algo of ['FCFS', 'SJF', 'Priority', 'Round Robin']) {
       const res = runSingleSchedule(dataset, algo, 15);
       assert.equal(res.metrics.idleTime, 0, `${algo} must have 0 idle time when all tasks are ready`);
-      assert.equal(res.metrics.totalDuration, 90);
+      assert.equal(res.metrics.totalDuration, 75);
+      assert.equal(res.metrics.totalTasks, 3);
       assert.equal(res.metrics.cpuUtilization, 100);
       assert.equal(res.ganttChart[0].start, 0);
     }
@@ -162,11 +165,13 @@ describe('Smart Scheduling Time Semantics, Scopes & Visual Data', () => {
       referenceNow: NOW,
     });
 
-    assert.equal(dataset.eligibleCount, 2);
+    assert.equal(dataset.eligibleCount, 1);
     assert.deepEqual(
       dataset.snapshot.map((t) => t.id),
-      ['task-1', 'task-3'],
+      ['task-1'],
     );
+    assert.equal(dataset.inProgressCount, 1);
+    assert.equal(dataset.inProgressTasks[0].id, 'task-3');
     assert.equal(dataset.workspacesInDataset.length, 1);
     assert.equal(dataset.workspacesInDataset[0].id, 'ws-coding');
   });
@@ -178,25 +183,25 @@ describe('Smart Scheduling Time Semantics, Scopes & Visual Data', () => {
       referenceNow: NOW,
     });
 
-    // FCFS: arrival order (task-1 -> task-2 -> task-3 -> task-4)
+    // FCFS: arrival order across To Do tasks (task-1 -> task-2 -> task-4)
     const fcfs = runSingleSchedule(dataset, 'FCFS');
     assert.deepEqual(
       fcfs.ganttChart.map((g) => g.taskId),
-      ['task-1', 'task-2', 'task-3', 'task-4'],
+      ['task-1', 'task-2', 'task-4'],
     );
 
-    // SJF: shortest duration first (task-2: 10m -> task-3: 15m -> task-4: 20m -> task-1: 45m)
+    // SJF: shortest duration first (task-2: 10m -> task-4: 20m -> task-1: 45m)
     const sjf = runSingleSchedule(dataset, 'SJF');
     assert.deepEqual(
       sjf.ganttChart.map((g) => g.taskId),
-      ['task-2', 'task-3', 'task-4', 'task-1'],
+      ['task-2', 'task-4', 'task-1'],
     );
 
-    // Priority: lowest priority number first (task-3: P1 -> task-2: P2 -> task-1: P3 -> task-4: P4)
+    // Priority: lowest priority number first (task-2: P2 -> task-1: P3 -> task-4: P4)
     const prio = runSingleSchedule(dataset, 'Priority');
     assert.deepEqual(
       prio.ganttChart.map((g) => g.taskId),
-      ['task-3', 'task-2', 'task-1', 'task-4'],
+      ['task-2', 'task-1', 'task-4'],
     );
 
     // Round Robin (quantum = 15): slices task-1 (45m) and task-4 (20m) across turns
@@ -206,11 +211,10 @@ describe('Smart Scheduling Time Semantics, Scopes & Visual Data', () => {
       [
         'task-1:0-15',
         'task-2:15-25',
-        'task-3:25-40',
-        'task-4:40-55',
-        'task-1:55-70',
-        'task-4:70-75',
-        'task-1:75-90',
+        'task-4:25-40',
+        'task-1:40-55',
+        'task-4:55-60',
+        'task-1:60-75',
       ],
     );
 
@@ -321,5 +325,136 @@ describe('Smart Scheduling Time Semantics, Scopes & Visual Data', () => {
 
     assert.equal(suggestDefaultQuantum([{ estimated_minutes: 45 }, { estimated_minutes: 60 }]), 15);
     assert.equal(suggestDefaultQuantum([{ estimated_minutes: 6 }, { estimated_minutes: 5 }]), 3);
+  });
+});
+
+describe('Smart Scheduling Task Status Eligibility Scenarios (A-E)', () => {
+  it('Scenario A: schedules 3 To Do tasks, lists 2 In Progress separately, excludes Done & Cancelled from metrics', () => {
+    const tasks = [
+      { id: 't1', workspace_id: 'ws-study', title: 'To Do A', status: 'todo', priority: 2, estimated_minutes: 20 },
+      { id: 't2', workspace_id: 'ws-coding', title: 'To Do B', status: 'todo', priority: 1, estimated_minutes: 10 },
+      { id: 't3', workspace_id: 'ws-work', title: 'To Do C', status: 'todo', priority: 3, estimated_minutes: 30 },
+      { id: 'ip1', workspace_id: 'ws-coding', title: 'In Progress 1', status: 'in_progress', priority: 1, estimated_minutes: 50 },
+      { id: 'ip2', workspace_id: 'ws-study', title: 'In Progress 2', status: 'in_progress', priority: 2, estimated_minutes: 40 },
+      { id: 'd1', workspace_id: 'ws-work', title: 'Done Task', status: 'done', priority: 1, estimated_minutes: 100 },
+      { id: 'c1', workspace_id: 'ws-work', title: 'Cancelled Task', status: 'cancelled', priority: 1, estimated_minutes: 80 },
+    ];
+    const beforeStatuses = tasks.map((t) => ({ id: t.id, status: t.status }));
+
+    const dataset = prepareSchedulingDataset(tasks, { scoped: false, getSpace, referenceNow: NOW });
+
+    assert.equal(dataset.eligibleCount, 3);
+    assert.equal(dataset.inProgressCount, 2);
+    assert.equal(dataset.completedCount, 1);
+    assert.equal(dataset.cancelledCount, 1);
+    assert.equal(dataset.completedOrCancelledCount, 2);
+    assert.equal(dataset.excludedCount, 4);
+    assert.deepEqual(dataset.snapshot.map((t) => t.id), ['t1', 't2', 't3']);
+    assert.deepEqual(dataset.inProgressTasks.map((t) => t.id), ['ip1', 'ip2']);
+
+    // FCFS metrics use ONLY the 3 To Do tasks (20m, 10m, 30m):
+    // Wait times: t1=0, t2=20, t3=30 -> avg = 50/3 = 16.67; Turnaround: 20, 30, 60 -> avg = 110/3 = 36.67; Total = 60m.
+    const fcfs = runSingleSchedule(dataset, 'FCFS');
+    assert.equal(fcfs.tasks.length, 3);
+    assert.equal(fcfs.metrics.totalTasks, 3);
+    assert.equal(fcfs.metrics.totalDuration, 60);
+    assert.equal(fcfs.metrics.averageWaitingTime, 16.67);
+    assert.equal(fcfs.metrics.averageTurnaroundTime, 36.67);
+    assert.equal(fcfs.metrics.cpuUtilization, 100);
+    assert.equal(fcfs.ganttChart.some((g) => g.taskId === 'ip1' || g.taskId === 'd1' || g.taskId === 'c1'), false);
+
+    // Original task statuses remain untouched.
+    assert.deepEqual(tasks.map((t) => ({ id: t.id, status: t.status })), beforeStatuses);
+  });
+
+  it('Scenario B: produces empty schedule when all tasks are In Progress while keeping them visible', () => {
+    const tasks = [
+      { id: 'ip-1', workspace_id: 'ws-coding', title: 'Active coding', status: 'in_progress', priority: 1, estimated_minutes: 45 },
+      { id: 'ip-2', workspace_id: 'ws-study', title: 'Active reading', status: 'in_progress', priority: 2, estimated_minutes: 25 },
+    ];
+
+    const dataset = prepareSchedulingDataset(tasks, { scoped: false, getSpace, referenceNow: NOW });
+
+    assert.equal(dataset.eligibleCount, 0);
+    assert.equal(dataset.inProgressCount, 2);
+    assert.equal(dataset.emptyReason, 'all_in_progress');
+    assert.deepEqual(dataset.inProgressTasks.map((t) => t.id), ['ip-1', 'ip-2']);
+
+    const res = runSingleSchedule(dataset, 'FCFS');
+    assert.equal(res.ganttChart.length, 0);
+    assert.equal(res.metrics.totalTasks, 0);
+    assert.equal(tasks.every((t) => t.status === 'in_progress'), true);
+  });
+
+  it('Scenario C: produces empty schedule when all tasks are Completed or Cancelled (including legacy canceled)', () => {
+    const tasks = [
+      { id: 'done-1', workspace_id: 'ws-study', title: 'Done 1', status: 'done', priority: 1, estimated_minutes: 30 },
+      { id: 'can-1', workspace_id: 'ws-work', title: 'Cancelled 1', status: 'cancelled', priority: 2, estimated_minutes: 20 },
+      { id: 'can-2', workspace_id: 'ws-work', title: 'Canceled legacy', status: 'canceled', priority: 3, estimated_minutes: 15 },
+    ];
+
+    const dataset = prepareSchedulingDataset(tasks, { scoped: false, getSpace, referenceNow: NOW });
+
+    assert.equal(dataset.eligibleCount, 0);
+    assert.equal(dataset.inProgressCount, 0);
+    assert.equal(dataset.completedCount, 1);
+    assert.equal(dataset.cancelledCount, 2);
+    assert.equal(dataset.completedOrCancelledCount, 3);
+    assert.equal(dataset.emptyReason, 'no_active_tasks');
+
+    const res = runSingleSchedule(dataset, 'SJF');
+    assert.equal(res.ganttChart.length, 0);
+  });
+
+  it('Scenario D: includes an In Progress task on the next run once manually changed to To Do', () => {
+    const initialTasks = [
+      { id: 't1', workspace_id: 'ws-coding', title: 'API route', status: 'todo', priority: 2, estimated_minutes: 20 },
+      { id: 't2', workspace_id: 'ws-coding', title: 'UI polish', status: 'in_progress', priority: 1, estimated_minutes: 15 },
+    ];
+
+    const firstDataset = prepareSchedulingDataset(initialTasks, { scoped: true, workspaceId: 'ws-coding', getSpace, referenceNow: NOW });
+    assert.equal(firstDataset.eligibleCount, 1);
+    assert.equal(firstDataset.inProgressCount, 1);
+    assert.equal(runSingleSchedule(firstDataset, 'Priority').metrics.totalDuration, 20);
+
+    // Simulate manual status change in Task Manager: 'in_progress' -> 'todo'
+    const updatedTasks = initialTasks.map((t) => (t.id === 't2' ? { ...t, status: 'todo' } : t));
+
+    const secondDataset = prepareSchedulingDataset(updatedTasks, { scoped: true, workspaceId: 'ws-coding', getSpace, referenceNow: NOW });
+    assert.equal(secondDataset.eligibleCount, 2);
+    assert.equal(secondDataset.inProgressCount, 0);
+
+    const nextPriority = runSingleSchedule(secondDataset, 'Priority');
+    assert.equal(nextPriority.metrics.totalDuration, 35);
+    assert.deepEqual(nextPriority.ganttChart.map((g) => g.taskId), ['t2', 't1']);
+  });
+
+  it('Scenario E: all four algorithms (FCFS, SJF, Priority, Round Robin) receive only eligible To Do tasks', () => {
+    const tasks = [
+      { id: 'a', workspace_id: 'ws-work', title: 'Alpha', status: 'todo', priority: 3, estimated_minutes: 30 },
+      { id: 'b', workspace_id: 'ws-work', title: 'Beta', status: 'todo', priority: 1, estimated_minutes: 10 },
+      { id: 'c', workspace_id: 'ws-work', title: 'Gamma', status: 'todo', priority: 2, estimated_minutes: 20 },
+      { id: 'ip', workspace_id: 'ws-work', title: 'Active In Progress', status: 'in_progress', priority: 1, estimated_minutes: 5 },
+      { id: 'dn', workspace_id: 'ws-work', title: 'Finished', status: 'done', priority: 1, estimated_minutes: 5 },
+      { id: 'cn', workspace_id: 'ws-work', title: 'Dropped', status: 'cancelled', priority: 1, estimated_minutes: 5 },
+    ];
+
+    const dataset = prepareSchedulingDataset(tasks, { scoped: true, workspaceId: 'ws-work', getSpace, referenceNow: NOW });
+    const eligibleIds = new Set(['a', 'b', 'c']);
+
+    for (const algo of ['FCFS', 'SJF', 'Priority', 'Round Robin']) {
+      const res = runSingleSchedule(dataset, algo, 10);
+      assert.equal(res.tasks.length, 3, `${algo} must schedule only 3 eligible tasks`);
+      assert.equal(res.metrics.totalDuration, 60, `${algo} must exclude all non-To-Do durations`);
+      for (const seg of res.ganttChart) {
+        assert.ok(eligibleIds.has(seg.taskId), `${algo} leaked non-eligible task ${seg.taskId}`);
+      }
+    }
+
+    const comp = runAlgorithmComparison(dataset, 10);
+    for (const res of comp.results) {
+      assert.equal(res.metrics.totalTasks, 3);
+      assert.equal(res.metrics.totalDuration, 60);
+    }
   });
 });

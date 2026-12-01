@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Play,
   Pause,
+  Square,
   RotateCcw,
   SkipForward,
   Target,
@@ -15,12 +16,15 @@ import {
 import PageHeader from '../components/ui/PageHeader';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
-import Badge, { PriorityBadge } from '../components/ui/Badge';
+import Badge, { PriorityBadge, StatusBadge } from '../components/ui/Badge';
+import ProgressBar from '../components/ui/ProgressBar';
 import { Input } from '../components/ui/FormControls';
 import { useFocus, FOCUS_PRESETS } from '../contexts/FocusContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useT } from '../contexts/LanguageContext';
+import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/focusTracking';
+import { getAccent } from '../lib/constants';
 import { formatMinutes } from '../utils/format';
 import { cn } from '../utils/cn';
 
@@ -57,11 +61,14 @@ export default function FocusPage() {
     durationSec,
     secondsLeft,
     running,
+    liveTaskFocusSeconds,
+    unfinalizedSessionSeconds,
     activeTask,
     sessionGoal,
     stats,
     selectPreset,
     toggleRunning,
+    stopTimer,
     resetTimer,
     skipPhase,
     setActiveTask,
@@ -77,7 +84,17 @@ export default function FocusPage() {
       .sort((a, b) => (a.priority || 3) - (b.priority || 3));
   }, [tasks, scoped, workspaceId]);
 
+  const spaceById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const spaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
+
+  const activeTaskMetrics = useMemo(
+    () =>
+      activeTask
+        ? computeTaskFocusMetrics(activeTask, liveTaskFocusSeconds, unfinalizedSessionSeconds)
+        : null,
+    [activeTask, liveTaskFocusSeconds, unfinalizedSessionSeconds],
+  );
+  const activeTaskSpace = activeTask?.workspace_id ? spaceById.get(activeTask.workspace_id) : null;
 
   const progress = durationSec > 0 ? Math.max(0, Math.min(1, (durationSec - secondsLeft) / durationSec)) : 0;
   const radius = 108;
@@ -219,8 +236,15 @@ export default function FocusPage() {
               >
                 {running
                   ? (isAr ? 'إيقاف مؤقت' : 'Pause')
-                  : (isAr ? 'ابدأ التركيز' : 'Start')}
+                  : secondsLeft < durationSec
+                    ? (isAr ? 'استئناف' : 'Resume')
+                    : (isAr ? 'ابدأ التركيز' : 'Start')}
               </Button>
+              {phase === 'focus' && (running || secondsLeft < durationSec) && (
+                <Button size="lg" variant="secondary" icon={Square} onClick={stopTimer}>
+                  {isAr ? 'إنهاء وحفظ' : 'Stop'}
+                </Button>
+              )}
               <Button size="lg" variant="secondary" icon={RotateCcw} onClick={resetTimer}>
                 {isAr ? 'إعادة' : 'Reset'}
               </Button>
@@ -231,6 +255,101 @@ export default function FocusPage() {
               </Button>
             </div>
           </div>
+
+          {/* Linked Task Focus Progress */}
+          {activeTask && activeTaskMetrics && (
+            <div className="mb-4 rounded-2xl border border-brand-200/70 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-500/10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-300">
+                      {isAr ? 'المهمة المرتبطة' : 'Linked Task'}
+                    </span>
+                    <StatusBadge status={activeTask.status || 'todo'} />
+                    {activeTaskSpace && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-ink-600 dark:bg-ink-900 dark:text-ink-300">
+                        <span className={cn('size-2 rounded-full', getAccent(activeTaskSpace.color).solid)} />
+                        <span>{activeTaskSpace.name}</span>
+                      </span>
+                    )}
+                    {activeTaskMetrics.exceeded && (
+                      <Badge tone="peach">
+                        {isAr
+                          ? `تجاوز التقدير بـ +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'ar')}`
+                          : `Over estimate by +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'en')}`}
+                      </Badge>
+                    )}
+                  </div>
+                  <p dir="auto" className="mt-0.5 truncate text-sm font-semibold text-ink-900 dark:text-white">
+                    {activeTask.title}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTask(null)}
+                  className="text-xs font-semibold text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100"
+                >
+                  {isAr ? 'إلغاء الربط' : 'Unlink'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="rounded-xl bg-white/90 px-3 py-2 dark:bg-ink-900/90">
+                  <p className="text-[11px] text-ink-400">{isAr ? 'التقدير الأصلي' : 'Original Estimate'}</p>
+                  <p className="mt-0.5 font-mono font-bold text-ink-900 dark:text-white">
+                    {activeTaskMetrics.hasEstimate
+                      ? formatFocusDuration(activeTaskMetrics.originalEstimatedSeconds, lang)
+                      : '—'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/90 px-3 py-2 dark:bg-ink-900/90">
+                  <p className="text-[11px] text-ink-400">{isAr ? 'الوقت المستغرق' : 'Time Spent'}</p>
+                  <p className="mt-0.5 font-mono font-bold text-brand-600 dark:text-brand-300">
+                    {formatFocusDuration(activeTaskMetrics.totalSpentSeconds, lang)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/90 px-3 py-2 dark:bg-ink-900/90">
+                  <p className="text-[11px] text-ink-400">{isAr ? 'الوقت المتبقي' : 'Remaining Time'}</p>
+                  <p
+                    className={cn(
+                      'mt-0.5 font-mono font-bold',
+                      activeTaskMetrics.exceeded
+                        ? 'text-peach-600 dark:text-peach-300'
+                        : 'text-ink-900 dark:text-white',
+                    )}
+                  >
+                    {activeTaskMetrics.hasEstimate
+                      ? formatFocusDuration(activeTaskMetrics.remainingSeconds, lang)
+                      : '—'}
+                  </p>
+                </div>
+              </div>
+
+              {activeTaskMetrics.hasEstimate && (
+                <div className="space-y-1">
+                  <ProgressBar
+                    value={activeTaskMetrics.progressPct}
+                    color={activeTaskMetrics.exceeded ? 'peach' : 'brand'}
+                    size="sm"
+                    label={isAr ? 'تقدم وقت التركيز' : 'Focus time progress'}
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-ink-500 dark:text-ink-400">
+                    <span>
+                      {isAr
+                        ? `${activeTaskMetrics.progressPct}% من التقدير الأصلي`
+                        : `${activeTaskMetrics.progressPct}% of original estimate`}
+                    </span>
+                    {activeTaskMetrics.exceeded && (
+                      <span className="font-medium text-peach-700 dark:text-peach-300">
+                        {isAr ? 'تم تجاوز التقدير' : 'Estimate exceeded'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Session Goal Input */}
           <div className="rounded-2xl border border-ink-100 bg-ink-50/70 p-4 dark:border-ink-800 dark:bg-ink-950/40">
@@ -294,8 +413,13 @@ export default function FocusPage() {
               </p>
             ) : (
               <ul className="max-h-72 space-y-2 overflow-y-auto pe-1">
-                {openTasks.slice(0, 10).map((tk) => {
+                {openTasks.map((tk) => {
                   const selected = activeTask?.id === tk.id;
+                  const tkMetrics = computeTaskFocusMetrics(
+                    tk,
+                    selected ? liveTaskFocusSeconds : 0,
+                    selected ? unfinalizedSessionSeconds : 0,
+                  );
                   return (
                     <li key={tk.id}>
                       <button
@@ -310,11 +434,26 @@ export default function FocusPage() {
                       >
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-semibold text-ink-900 dark:text-white">{tk.title}</p>
-                          <p className="mt-0.5 flex items-center gap-2 text-[11px] text-ink-400">
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-400">
                             <span>{spaceMap.get(tk.workspace_id) || 'Space'}</span>
-                            {tk.estimated_minutes > 0 && (
+                            {tk.status === 'in_progress' && (
+                              <span className="font-medium text-sky-600 dark:text-sky-300">
+                                · {isAr ? 'قيد التنفيذ' : 'In progress'}
+                              </span>
+                            )}
+                            {tkMetrics.hasEstimate && (
                               <span className="inline-flex items-center gap-0.5">
-                                <Clock className="size-3" /> {formatMinutes(tk.estimated_minutes)}
+                                <Clock className="size-3" /> {formatFocusDuration(tkMetrics.remainingSeconds, lang)}
+                              </span>
+                            )}
+                            {tkMetrics.totalSpentSeconds > 0 && (
+                              <span className={cn(
+                                'font-medium',
+                                tkMetrics.exceeded
+                                  ? 'text-peach-600 dark:text-peach-300'
+                                  : 'text-brand-600 dark:text-brand-300',
+                              )}>
+                                · {formatFocusDuration(tkMetrics.totalSpentSeconds, lang)} {isAr ? 'منفذ' : 'spent'}
                               </span>
                             )}
                           </p>
