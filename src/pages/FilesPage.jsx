@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Upload, LayoutGrid, List, FolderOpen, FolderPlus, RefreshCw, HardDrive, Files as FilesIcon, Trash2 } from 'lucide-react';
+import { Upload, LayoutGrid, List, FolderOpen, FolderPlus, RefreshCw, Trash2 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -25,7 +25,6 @@ import FileUploadModal from '../features/files/components/FileUploadModal';
 import FilePreviewModal from '../features/files/components/FilePreviewModal';
 import DeleteFileModal from '../features/files/components/DeleteFileModal';
 import TrashBinModal from '../features/files/components/TrashBinModal';
-import DiskScheduler from '../features/scheduler/components/DiskScheduler';
 import { fileKind } from '../features/files/components/FileTypeIcon';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useAuth } from '../contexts/AuthContext';
@@ -63,7 +62,6 @@ export default function FilesPage() {
   const { toast } = useToast();
   const { t, lang } = useT();
 
-  const [activeTab, setActiveTab] = useState('files'); // 'files' | 'io-scheduler'
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -376,13 +374,6 @@ export default function FilesPage() {
   const actions = (
     <>
       <Button
-        variant={activeTab === 'io-scheduler' ? 'primary' : 'secondary'}
-        icon={HardDrive}
-        onClick={() => setActiveTab(activeTab === 'io-scheduler' ? 'files' : 'io-scheduler')}
-      >
-        {activeTab === 'io-scheduler' ? 'Files View' : 'I/O Simulator'}
-      </Button>
-      <Button
         variant="secondary"
         icon={Trash2}
         onClick={() => setTrashOpen(true)}
@@ -420,22 +411,6 @@ export default function FilesPage() {
         />
       )}
 
-      {/* Main Mode Switcher Pill */}
-      <div className="flex items-center justify-between border-b border-ink-100 pb-3 dark:border-ink-800">
-        <SegmentedControl
-          label="Mode"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={[
-            { value: 'files', label: 'File Management', icon: FilesIcon },
-            { value: 'io-scheduler', label: 'I/O Disk Simulation', icon: HardDrive },
-          ]}
-        />
-        <span className="text-xs text-ink-400 hidden sm:inline">
-          {files.length} stored files · {formatBytes(totalBytes)}
-        </span>
-      </div>
-
       {error && (
         <div className="mb-5">
           <Alert
@@ -452,12 +427,7 @@ export default function FilesPage() {
         </div>
       )}
 
-      {/* Active Tab View */}
-      {activeTab === 'io-scheduler' ? (
-        <DiskScheduler />
-      ) : (
-        <>
-          {/* Dropzone & Storage Quota Card */}
+      {/* Dropzone & Storage Quota Card */}
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="lg:col-span-2">
               {!isReadOnly ? (
@@ -636,8 +606,6 @@ export default function FilesPage() {
               folderHeader={t('folders.moveTo')}
             />
           )}
-        </>
-      )}
 
       {/* File Details Modal */}
       {selected && (
