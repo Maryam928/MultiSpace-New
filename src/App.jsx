@@ -5,6 +5,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { FocusProvider } from './contexts/FocusContext';
 import { WorkspaceProvider } from './contexts/WorkspaceContext';
+import { ChatNotificationsProvider } from './contexts/ChatNotificationsContext';
 import { IntegrationsProvider } from './contexts/IntegrationsContext';
 import { isSupabaseConfigured, supabaseConfigProblem } from './lib/supabase';
 import ConfigErrorPage from './pages/ConfigErrorPage';
@@ -40,13 +41,15 @@ export default function App() {
         <BrowserRouter basename={import.meta.env.BASE_URL || '/'}>
           <AuthProvider>
             <LanguageProvider>
-              <WorkspaceProvider>
-                <FocusProvider>
-                  <IntegrationsProvider>
-                    <AppRoutes />
-                  </IntegrationsProvider>
-                </FocusProvider>
-              </WorkspaceProvider>
+              <ChatNotificationsProvider>
+                <WorkspaceProvider>
+                  <FocusProvider>
+                    <IntegrationsProvider>
+                      <AppRoutes />
+                    </IntegrationsProvider>
+                  </FocusProvider>
+                </WorkspaceProvider>
+              </ChatNotificationsProvider>
             </LanguageProvider>
           </AuthProvider>
         </BrowserRouter>

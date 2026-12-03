@@ -4,6 +4,7 @@ import { Logo } from './Logo';
 import { Plus, HardDrive } from 'lucide-react';
 import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
+import { useChatNotifications } from '../../contexts/ChatNotificationsContext';
 import { getAccent, STORAGE_QUOTA_BYTES } from '../../lib/constants';
 import { formatBytes } from '../../utils/format';
 import { useT } from '../../contexts/LanguageContext';
@@ -34,6 +35,7 @@ function navClass({ isActive }) {
  */
 export default function Sidebar({ onNavigate, collapsed = false }) {
   const { workspaces, getUsageFor, createSpace } = useWorkspaces();
+  const { unreadCount } = useChatNotifications();
   const { t } = useT();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -59,12 +61,30 @@ export default function Sidebar({ onNavigate, collapsed = false }) {
       <Logo compact={collapsed} tight />
 
       <nav aria-label={t('nav.dashboard')} className="space-y-1">
-        {MAIN_NAV.map(({ to, key, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={navClass} onClick={onNavigate} {...tip(t(key) || label)}>
-            <Icon className="size-[18px] shrink-0" />
-            <span className={fade}>{t(key) || label}</span>
-          </NavLink>
-        ))}
+        {MAIN_NAV.map(({ to, key, label, icon: Icon, end }) => {
+          const isChat = key === 'nav.chat';
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={navClass}
+              onClick={onNavigate}
+              {...tip(t(key) || label)}
+              aria-label={isChat && unreadCount > 0 ? t('nav.chat.unreadCount', { count: unreadCount }) : undefined}
+            >
+              <span className="relative grid size-[18px] shrink-0 place-items-center">
+                <Icon className="size-[18px]" />
+                {isChat && unreadCount > 0 && (
+                  <span className="absolute -end-2 -top-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] leading-none font-bold text-white shadow-sm" aria-hidden="true">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </span>
+              <span className={fade}>{t(key) || label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
 
       <div>

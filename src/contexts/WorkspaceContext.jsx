@@ -39,6 +39,7 @@ export function WorkspaceProvider({ children }) {
   tasksRef.current = tasks;
   const [files, setFiles] = useState([]);
   const [incomingInvites, setIncomingInvites] = useState([]);
+  const [invitesError, setInvitesError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -49,6 +50,7 @@ export function WorkspaceProvider({ children }) {
       setTasks([]);
       setFiles([]);
       setIncomingInvites([]);
+      setInvitesError(false);
       setLoading(false);
       return;
     }
@@ -91,7 +93,12 @@ export function WorkspaceProvider({ children }) {
         );
       }
 
-      setIncomingInvites(invitesRes.data || []);
+      if (invitesRes.error) {
+        setInvitesError(true);
+      } else {
+        setIncomingInvites(invitesRes.data || []);
+        setInvitesError(false);
+      }
 
       if (tasksRes.data) {
         const trashTaskIds = new Set(getLocalTrashTasks().map((t) => t.id));
@@ -502,13 +509,14 @@ export function WorkspaceProvider({ children }) {
       tasks,
       files,
       incomingInvites,
+      invitesError,
       respondToSpaceInvite,
       leaveSharedSpace,
       startTaskFocusSession,
       saveFocusCheckpoint,
       finalizeFocusSession,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, files, incomingInvites, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

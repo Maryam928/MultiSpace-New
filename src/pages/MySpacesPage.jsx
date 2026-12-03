@@ -27,6 +27,7 @@ export default function MySpacesPage() {
     deleteSpace,
     seedStarterSpaces,
     incomingInvites,
+    invitesError,
     respondToSpaceInvite,
   } = useWorkspaces();
   const { t } = useT();
@@ -108,6 +109,22 @@ export default function MySpacesPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {invitesError && (
+        <div className="mb-6">
+          <Alert
+            tone="error"
+            title={t('invites.loadError.title')}
+            action={(
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => refreshWorkspaces()}>
+                {t('common.refresh')}
+              </Button>
+            )}
+          >
+            {t('invites.loadError.description')}
+          </Alert>
+        </div>
       )}
 
       {error && (

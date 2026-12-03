@@ -13,11 +13,13 @@ import ResourcesPage from '../pages/ResourcesPage';
 import FocusPage from '../pages/FocusPage';
 import { SpaceSchedulerPage, SpaceNotesPage, SpaceDeadlinesPage } from '../pages/SpaceExtrasPages';
 import SettingsPage from '../pages/SettingsPage';
+import ContactsPage from '../pages/ContactsPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import Spinner from '../components/ui/Spinner';
 
 // MIA is loaded only when a space's MIA tab is opened.
 const SpaceMiaPage = lazy(() => import('../pages/SpaceMiaPage'));
+const ChatPage = lazy(() => import('../pages/ChatPage'));
 import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
@@ -52,6 +54,15 @@ export default function AppRoutes() {
       <Route path="/app" element={<AppShell />}>
         <Route index element={<DashboardPage />} />
         <Route path="spaces" element={<MySpacesPage />} />
+        <Route path="contacts" element={<ContactsPage />} />
+        <Route
+          path="chat/:conversationId?"
+          element={(
+            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spinner className="size-7 text-brand-500" /></div>}>
+              <ChatPage />
+            </Suspense>
+          )}
+        />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="focus" element={<FocusPage />} />
         <Route path="files" element={<FilesPage />} />

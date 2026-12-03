@@ -1,4 +1,4 @@
-import { LayoutDashboard, Layers, ListTodo, FolderOpen, Braces, Plug, Gauge, Settings, Timer } from 'lucide-react';
+import { ContactRound, LayoutDashboard, Layers, ListTodo, FolderOpen, Braces, Plug, Gauge, Settings, Timer, MessageCircle } from 'lucide-react';
 
 /**
  * Nav items now carry an i18n `key` instead of a hardcoded `label`.
@@ -8,6 +8,8 @@ import { LayoutDashboard, Layers, ListTodo, FolderOpen, Braces, Plug, Gauge, Set
 export const MAIN_NAV = [
   { to: '/app',            key: 'nav.dashboard', label: 'Dashboard',      icon: LayoutDashboard, end: true },
   { to: '/app/spaces',     key: 'nav.spaces',    label: 'My Spaces',      icon: Layers },
+  { to: '/app/contacts',   key: 'nav.contacts',  label: 'Contacts',       icon: ContactRound },
+  { to: '/app/chat',       key: 'nav.chat',      label: 'Chat',           icon: MessageCircle },
   { to: '/app/tasks',      key: 'nav.tasks',     label: 'Task Manager',   icon: ListTodo },
   { to: '/app/focus',      key: 'nav.focus',     label: 'Focus Timer',    icon: Timer },
   { to: '/app/files',      key: 'nav.files',     label: 'Files',          icon: FolderOpen },
