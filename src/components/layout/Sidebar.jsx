@@ -35,7 +35,7 @@ function navClass({ isActive }) {
  */
 export default function Sidebar({ onNavigate, collapsed = false }) {
   const { workspaces, getUsageFor, createSpace } = useWorkspaces();
-  const { unreadCount } = useChatNotifications();
+  const { unreadCount, contactNotificationCount } = useChatNotifications();
   const { t } = useT();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -63,6 +63,8 @@ export default function Sidebar({ onNavigate, collapsed = false }) {
       <nav aria-label={t('nav.dashboard')} className="space-y-1">
         {MAIN_NAV.map(({ to, key, label, icon: Icon, end }) => {
           const isChat = key === 'nav.chat';
+          const isContacts = key === 'nav.contacts';
+          const notificationCount = isChat ? unreadCount : isContacts ? contactNotificationCount : 0;
           return (
             <NavLink
               key={to}
@@ -71,13 +73,15 @@ export default function Sidebar({ onNavigate, collapsed = false }) {
               className={navClass}
               onClick={onNavigate}
               {...tip(t(key) || label)}
-              aria-label={isChat && unreadCount > 0 ? t('nav.chat.unreadCount', { count: unreadCount }) : undefined}
+              aria-label={notificationCount > 0
+                ? t(isChat ? 'nav.chat.unreadCount' : 'nav.contacts.unreadCount', { count: notificationCount })
+                : undefined}
             >
               <span className="relative grid size-[18px] shrink-0 place-items-center">
                 <Icon className="size-[18px]" />
-                {isChat && unreadCount > 0 && (
+                {notificationCount > 0 && (
                   <span className="absolute -end-2 -top-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] leading-none font-bold text-white shadow-sm" aria-hidden="true">
-                    {unreadCount > 99 ? '99+' : unreadCount}
+                    {notificationCount > 99 ? '99+' : notificationCount}
                   </span>
                 )}
               </span>

@@ -11,6 +11,7 @@ import Modal from '../components/ui/Modal';
 import PageHeader from '../components/ui/PageHeader';
 import Spinner from '../components/ui/Spinner';
 import { useAuth } from '../contexts/AuthContext';
+import { useChatNotifications } from '../contexts/ChatNotificationsContext';
 import { useT } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -53,6 +54,7 @@ function LoadingRows({ label }) {
 export default function ContactsPage() {
   const { user } = useAuth();
   const { lang, t } = useT();
+  const { contactRequestRevision } = useChatNotifications();
   const { toast } = useToast();
   const navigate = useNavigate();
   const userId = user?.id;
@@ -93,7 +95,7 @@ export default function ContactsPage() {
       setRequestsLoading(false);
     });
     return () => { active = false; };
-  }, [userId, requestReload]);
+  }, [userId, requestReload, contactRequestRevision]);
 
   const relatedUserIds = useMemo(
     () => [...new Set(requests.map((row) => otherUserId(row, userId)).filter(Boolean))],

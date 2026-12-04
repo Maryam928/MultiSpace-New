@@ -3,12 +3,32 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { useT } from './LanguageContext';
 import { getRelatedProfiles, getUnreadMessageCounts, subscribeToIncomingMessages } from '../services/chat.service';
+import { listContactRequests, subscribeToContactRequests } from '../services/contacts.service';
 import { cn } from '../utils/cn';
 
 const ChatNotificationsContext = createContext(null);
 
 function currentConversationFromPath(pathname) {
   return pathname.match(/^\/app\/chat\/([^/]+)\/?$/)?.[1] ?? null;
+}
+
+function readContactsSeenAt(userId) {
+  const key = `ms-contacts-seen-at-${userId}`;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) return saved;
+    const initial = new Date().toISOString();
+    localStorage.setItem(key, initial);
+    return initial;
+  } catch {
+    return new Date().toISOString();
+  }
+}
+
+function writeContactsSeenAt(userId) {
+  const value = new Date().toISOString();
+  try { localStorage.setItem(`ms-contacts-seen-at-${userId}`, value); } catch {}
+  return value;
 }
 
 export function ChatNotificationsProvider({ children }) {
@@ -18,8 +38,12 @@ export function ChatNotificationsProvider({ children }) {
   const navigate = useNavigate();
   const userId = user?.id ?? null;
   const [unreadByConversation, setUnreadByConversation] = useState({});
+  const [contactNotificationCount, setContactNotificationCount] = useState(0);
+  const [contactRequestRevision, setContactRequestRevision] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const requestRef = useRef(null);
+  const contactRequestRef = useRef(null);
+  const contactsSeenRef = useRef({ userId: null, at: null });
   const userIdRef = useRef(userId);
   const routeRef = useRef(location.pathname);
   const translationRef = useRef(t);
@@ -64,6 +88,52 @@ export function ChatNotificationsProvider({ children }) {
     return request.promise;
   }, [userId]);
 
+  const refreshContactNotificationCount = useCallback(() => {
+    if (!userId) {
+      setContactNotificationCount(0);
+      return Promise.resolve();
+    }
+
+    if (contactsSeenRef.current.userId !== userId) {
+      contactsSeenRef.current = { userId, at: readContactsSeenAt(userId) };
+    }
+    const activeRequest = contactRequestRef.current;
+    if (activeRequest?.userId === userId) {
+      activeRequest.queued = true;
+      return activeRequest.promise;
+    }
+
+    const request = { userId, active: true, queued: false, promise: null };
+    request.promise = (async () => {
+      do {
+        request.queued = false;
+        let result;
+        try {
+          result = await listContactRequests(userId);
+        } catch {
+          result = { data: null, error: true };
+        }
+        if (!request.active || userIdRef.current !== userId) break;
+        if (!result.error) {
+          const rows = result.data ?? [];
+          const seenAt = Date.parse(contactsSeenRef.current.at || readContactsSeenAt(userId));
+          const pendingIncoming = rows.filter((row) => row.status === 'pending' && row.to_user === userId).length;
+          const newlyAcceptedOutgoing = rows.filter((row) => (
+            row.status === 'accepted'
+            && row.from_user === userId
+            && row.responded_at
+            && Date.parse(row.responded_at) > seenAt
+          )).length;
+          setContactNotificationCount(pendingIncoming + newlyAcceptedOutgoing);
+        }
+      } while (request.queued && request.active && userIdRef.current === userId);
+    })().finally(() => {
+      if (contactRequestRef.current === request) contactRequestRef.current = null;
+    });
+    contactRequestRef.current = request;
+    return request.promise;
+  }, [userId]);
+
   const dismissNotification = useCallback((messageId) => {
     const timer = notificationTimersRef.current.get(messageId);
     if (timer) window.clearTimeout(timer);
@@ -75,7 +145,11 @@ export function ChatNotificationsProvider({ children }) {
     const previousRequest = requestRef.current;
     if (previousRequest) previousRequest.active = false;
     requestRef.current = null;
+    const previousContactRequest = contactRequestRef.current;
+    if (previousContactRequest) previousContactRequest.active = false;
+    contactRequestRef.current = null;
     setUnreadByConversation({});
+    setContactNotificationCount(0);
     setNotifications([]);
     seenMessageIdsRef.current.clear();
     seenMessageOrderRef.current = [];
@@ -87,7 +161,9 @@ export function ChatNotificationsProvider({ children }) {
 
     let active = true;
     let subscribedOnce = false;
+    let contactSubscribedOnce = false;
     void refreshUnreadCount();
+    void refreshContactNotificationCount();
 
     const showIncomingMessage = async (message) => {
       if (!active || userIdRef.current !== userId || !message || message.sender_id === userId) return;
@@ -139,9 +215,24 @@ export function ChatNotificationsProvider({ children }) {
       if (subscribedOnce) void refreshUnreadCount();
       subscribedOnce = true;
     });
+    const unsubscribeContacts = subscribeToContactRequests(userId, () => {
+      if (!active || userIdRef.current !== userId) return;
+      if (routeRef.current.replace(/\/$/, '') === '/app/contacts') {
+        contactsSeenRef.current = { userId, at: writeContactsSeenAt(userId) };
+      }
+      setContactRequestRevision((revision) => revision + 1);
+      void refreshContactNotificationCount();
+    }, (status) => {
+      if (!active || userIdRef.current !== userId || status !== 'SUBSCRIBED') return;
+      if (contactSubscribedOnce) void refreshContactNotificationCount();
+      contactSubscribedOnce = true;
+    });
 
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void refreshUnreadCount();
+      if (document.visibilityState === 'visible') {
+        void refreshUnreadCount();
+        void refreshContactNotificationCount();
+      }
     };
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
@@ -149,19 +240,31 @@ export function ChatNotificationsProvider({ children }) {
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeContacts();
       window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       notificationTimersRef.current.forEach((timer) => window.clearTimeout(timer));
       notificationTimersRef.current.clear();
     };
-  }, [userId, refreshUnreadCount, dismissNotification]);
+  }, [userId, refreshUnreadCount, refreshContactNotificationCount, dismissNotification]);
+
+  useEffect(() => {
+    if (!userId || location.pathname.replace(/\/$/, '') !== '/app/contacts') return;
+    contactsSeenRef.current = { userId, at: writeContactsSeenAt(userId) };
+    void refreshContactNotificationCount();
+  }, [userId, location.pathname, refreshContactNotificationCount]);
 
   const unreadCount = useMemo(
     () => Object.values(unreadByConversation).reduce((total, count) => total + count, 0),
     [unreadByConversation],
   );
 
-  const value = useMemo(() => ({ unreadCount, refreshUnreadCount }), [unreadCount, refreshUnreadCount]);
+  const value = useMemo(() => ({
+    unreadCount,
+    refreshUnreadCount,
+    contactNotificationCount,
+    contactRequestRevision,
+  }), [unreadCount, refreshUnreadCount, contactNotificationCount, contactRequestRevision]);
 
   return (
     <ChatNotificationsContext.Provider value={value}>

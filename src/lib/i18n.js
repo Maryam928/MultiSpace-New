@@ -14,6 +14,7 @@
 export const TRANSLATIONS = {
   en: {
     'nav.contacts': 'Contacts',
+    'nav.contacts.unreadCount': 'Contacts, {count} notifications',
     'nav.chat': 'Chat',
     'nav.chat.unreadCount': 'Chat, {count} unread messages',
     'chat.title': 'Private chat',
@@ -617,6 +618,7 @@ export const TRANSLATIONS = {
 
   ar: {
     'nav.contacts': 'جهات الاتصال',
+    'nav.contacts.unreadCount': 'جهات الاتصال، {count} إشعارات',
     'nav.chat': 'المحادثات',
     'nav.chat.unreadCount': 'المحادثات، {count} رسائل غير مقروءة',
     'chat.title': 'محادثة خاصة',

@@ -27,6 +27,23 @@ export async function listContactRequests(userId) {
     .order('created_at', { ascending: false });
 }
 
+export function subscribeToContactRequests(userId, onChange, onStatus) {
+  if (!supabase || !userId) return () => {};
+  const channel = supabase
+    .channel(`private-contact-requests-${userId}`)
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'contact_requests',
+    }, (payload) => {
+      const row = payload.new?.from_user ? payload.new : payload.old;
+      if (row?.from_user === userId || row?.to_user === userId) onChange?.(payload);
+    })
+    .subscribe((status) => onStatus?.(status));
+
+  return () => { void supabase.removeChannel(channel); };
+}
+
 export async function getContactProfiles(userIds) {
   if (!supabase) return unavailable();
   const uniqueIds = [...new Set((userIds ?? []).filter(Boolean))];
