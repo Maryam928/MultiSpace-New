@@ -87,7 +87,7 @@ export default function MiaForYou({ onAsk, disabled, inline = false }) {
   const ideasErrorText = {
     memory_unavailable: tr('Memory analysis is not available on this server yet.', 'تحليل الذاكرة مش متاح على السيرفر لسه.'),
     not_deployed: tr('MIA is not updated on this server yet.', 'MIA لسه ماتحدّثتش على السيرفر.'),
-    rate_limited: tr('Too many requests — try again in a minute.', 'طلبات كتير — جرّبي بعد دقيقة.'),
+    rate_limited: tr('Too many requests — try again in a minute.', 'طلبات كتير — المحاولة تاني بعد دقيقة.'),
   };
 
   if (state.loading) return null;
@@ -164,7 +164,7 @@ export default function MiaForYou({ onAsk, disabled, inline = false }) {
             </div>
             <p className="text-[11px] text-ink-400">{tr(
               'MIA reads your own completed and open tasks and suggests what could come next. Ideas are suggestions, not facts.',
-              'MIA بتقرا مهامك المكتملة والمفتوحة وبتقترح ممكن تعملي إيه بعد كده. دي أفكار مش حقائق.',
+              'MIA بتقرا مهامك المكتملة والمفتوحة وبتقترح الخطوة الجاية. دي أفكار مش حقائق.',
             )}</p>
             {ideasError && <p className="text-xs text-rose-600">{ideasErrorText[ideasError] || tr('Could not get ideas right now.', 'ماقدرتش أجيب أفكار دلوقتي.')}</p>}
             {ideas?.insufficient && (

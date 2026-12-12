@@ -107,6 +107,7 @@ export function SpaceSchedulerPage() {
       <TaskDetailsModal
         task={selectedTask}
         onClose={() => setSelectedTask(null)}
+        onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelectedTask(u); refreshWorkspaces(true); }}
         onMarkDone={!isReadOnly ? () => handleToggleDone(selectedTask) : undefined}
       />
     </>
@@ -526,6 +527,7 @@ export function SpaceDeadlinesPage() {
       <TaskDetailsModal
         task={selected}
         onClose={() => setSelected(null)}
+        onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
         onMarkDone={() => handleToggleDone(selected)}
       />
     </div>

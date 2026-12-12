@@ -35,6 +35,7 @@ import {
   zonedTimeToUtc,
 } from '../../../lib/planning';
 import { createTask, friendlyTaskError, updateTask } from '../../../services/tasks.service';
+import { isTaskAssignee } from '../../../lib/taskAssignees';
 import { cn } from '../../../utils/cn';
 import { formatDurationLabel } from '../schedulerHelpers';
 import { usePlanningData } from '../usePlanningData';
@@ -134,7 +135,9 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   const tasksById = useMemo(() => new Map(tasks.map((task) => [String(task.id), task])), [tasks]);
   const results = useMemo(() => new Map(plan.tasks.map((r) => [String(r.taskId), r])), [plan.tasks]);
   const titleOf = (id) => tasksById.get(String(id))?.title || '';
-  const hasOthers = useMemo(() => !!data.userId && tasks.some((task) => task.user_id && task.user_id !== data.userId), [tasks, data.userId]);
+  // Tasks the user is not assigned to (shared tasks of teammates, or older rows created by others).
+  const hasOthers = useMemo(() => !!data.userId && tasks.some((task) => !isTaskAssignee(task, data.userId)), [tasks, data.userId]);
+  const teammateTasks = includeOthers ? plan.teammateTasks || [] : [];
   const canWriteSpace = (id) => {
     const space = getSpace?.(id);
     return Boolean(space) && space.my_role !== 'viewer' && space.my_role !== 'member' && !space.is_readonly;
@@ -149,9 +152,10 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   const prepTaskIds = useMemo(() => new Set(data.prepLinks.map((l) => String(l.task_id))), [data.prepLinks]);
   const prepSummaries = useMemo(() => {
     const map = new Map();
-    for (const e of data.events) map.set(String(e.id), summarizePreparation(e, tasks, prepByEvent.get(String(e.id)) || [], plan, now));
+    // Readiness uses each person's own remaining work on shared tasks.
+    for (const e of data.events) map.set(String(e.id), summarizePreparation(e, data.personalTasks, prepByEvent.get(String(e.id)) || [], plan, now));
     return map;
-  }, [data.events, tasks, prepByEvent, plan, now]);
+  }, [data.events, data.personalTasks, prepByEvent, plan, now]);
   const eventOfTask = (taskId) => {
     const link = data.prepLinks.find((l) => String(l.task_id) === String(taskId));
     return link ? data.events.find((e) => String(e.id) === String(link.event_id)) || null : null;
@@ -319,6 +323,8 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
         originalEstimatedMinutes: (initialTask.focus_seconds || 0) === 0 ? form.estimatedMinutes : undefined,
         deadline: form.deadline,
         arrivalAt: form.arrivalAt,
+        assigneeIds: form.assigneeIds,
+        myAssignment: form.myAssignment,
       });
       if (error) {
         const friendly = friendlyTaskError(error);
@@ -341,6 +347,8 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
       estimatedMinutes: form.estimatedMinutes,
       deadline: form.deadline,
       arrivalAt: form.arrivalAt,
+      assigneeIds: form.assigneeIds,
+      myAssignment: form.myAssignment,
     });
     if (error) {
       const friendly = friendlyTaskError(error);
@@ -687,6 +695,25 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
               </p>
             )}
           </section>
+
+          {teammateTasks.length > 0 && (
+            <section aria-labelledby="schedule-teammates-h">
+              <h3 id="schedule-teammates-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('tasks.assignees.teammates.title')}</h3>
+              <p className="mb-2 text-xs text-ink-500 dark:text-ink-400">{t('tasks.assignees.teammates.hint')}</p>
+              <ul className="space-y-1.5">
+                {teammateTasks.map((r) => (
+                  <li key={r.taskId} className="rounded-lg px-2 py-1.5 hover:bg-ink-50 dark:hover:bg-ink-800/60">
+                    <button type="button" onClick={() => openTask(r.taskId)} className="block w-full text-start">
+                      <span className="block truncate text-sm font-medium text-ink-700 dark:text-ink-200">{r.title}</span>
+                      <span className="block text-xs text-ink-500 dark:text-ink-400">
+                        {t(`tasks.status.${r.taskStatus}`)} · {t('tasks.assignees.teammates.people', { n: r.assignees })}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         <div className="space-y-2">

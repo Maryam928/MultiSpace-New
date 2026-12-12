@@ -126,8 +126,8 @@ export function buildMemoryInsights(summary, { lang = 'en', now = new Date() } =
       if (Math.abs(change) >= T.trendMinChange) {
         observations.push({
           text: change > 0
-            ? tr(`You complete more tasks than before (+${pct(change)}).`, `بقيتي تخلّصي مهام أكتر من الأول (+${pct(change)}).`)
-            : tr(`You complete fewer tasks than before (${pct(change)}).`, `بقيتي تخلّصي مهام أقل من الأول (${pct(change)}).`),
+            ? tr(`You complete more tasks than before (+${pct(change)}).`, `عدد المهام المكتملة زاد عن الأول (+${pct(change)}).`)
+            : tr(`You complete fewer tasks than before (${pct(change)}).`, `عدد المهام المكتملة قلّ عن الأول (${pct(change)}).`),
           evidence,
         });
       } else {
@@ -177,8 +177,8 @@ export function buildMemoryInsights(summary, { lang = 'en', now = new Date() } =
       if (Math.abs(change) >= T.cycleMinChange) {
         observations.push({
           text: change < 0
-            ? tr(`P${c.priority} tasks get done faster now.`, `مهام الأولوية P${c.priority} بقت بتخلص أسرع.`)
-            : tr(`P${c.priority} tasks take longer now.`, `مهام الأولوية P${c.priority} بقت بتاخد وقت أطول.`),
+            ? tr(`P${c.priority} tasks get done faster now.`, `مهام الأولوية ${c.priority} بقت بتخلص أسرع.`)
+            : tr(`P${c.priority} tasks take longer now.`, `مهام الأولوية ${c.priority} بقت بتاخد وقت أطول.`),
           evidence: tr(
             `Median time from creation to completion: ${c.early_median_h} h (${c.early_n} tasks) → ${c.late_median_h} h (${c.late_n} tasks).`,
             `متوسط (الوسيط) الوقت من الإنشاء للإكمال: ${c.early_median_h} ساعة (${c.early_n} مهمة) ← ${c.late_median_h} ساعة (${c.late_n} مهمة).`,
@@ -195,7 +195,7 @@ export function buildMemoryInsights(summary, { lang = 'en', now = new Date() } =
     const idleDays = s.last_at ? Math.floor((nowMs - new Date(s.last_at).getTime()) / 86400000) : 0;
     if (num(s.created) >= T.stalledMinCreated && done === 0 && idleDays >= T.stalledDays) {
       recommendations.push({
-        text: tr(`Decide what to do with “${s.label}”: finish one task there, or archive it.`, `قرري هتعملي إيه في "${s.label}": خلّصي مهمة واحدة فيها، أو أرشفيها.`),
+        text: tr(`Decide what to do with “${s.label}”: finish one task there, or archive it.`, `"${s.label}" محتاجة قرار: إكمال مهمة واحدة فيها، أو أرشفتها.`),
         evidence: tr(`${s.created} task(s) created there, none completed, no activity for ${idleDays} days.`,
           `اتعمل فيها ${s.created} مهمة، ومفيش ولا واحدة خلصت، ومفيش نشاط من ${idleDays} يوم.`),
       });
@@ -214,36 +214,36 @@ export function buildMemoryInsights(summary, { lang = 'en', now = new Date() } =
   const late = num(delays.completed_late);
   if (withDeadline >= T.lateMinWithDeadline && late / withDeadline >= T.lateMinRatio) {
     recommendations.push({
-      text: tr('Split tasks that have deadlines into smaller steps and start them earlier.', 'قسّمي المهام اللي ليها deadline لخطوات أصغر، وابدئي فيها بدري.'),
-      evidence: tr(`${late} of ${withDeadline} tasks with a deadline were completed after it.`, `${late} من ${withDeadline} مهمة ليها deadline خلصت بعد معادها.`),
+      text: tr('Split tasks that have deadlines into smaller steps and start them earlier.', 'تقسيم المهام اللي ليها ميعاد تسليم لخطوات أصغر، والبدء فيها بدري.'),
+      evidence: tr(`${late} of ${withDeadline} tasks with a deadline were completed after it.`, `${late} من ${withDeadline} مهمة ليها ميعاد تسليم خلصت بعد معادها.`),
     });
   }
   const inc = num(delays.estimate_increases);
   if (inc >= T.estimateMinIncreases && num(delays.avg_increase_pct) >= T.estimateMinAvgPct && inc > num(delays.estimate_decreases)) {
     recommendations.push({
-      text: tr(`Add about ${delays.avg_increase_pct}% to your first estimates.`, `زوّدي حوالي ${delays.avg_increase_pct}% على تقديراتك الأولى.`),
+      text: tr(`Add about ${delays.avg_increase_pct}% to your first estimates.`, `زيادة حوالي ${delays.avg_increase_pct}% على تقديراتك الأولى.`),
       evidence: tr(`You raised an estimate ${inc} time(s) by ${delays.avg_increase_pct}% on average, and lowered one ${num(delays.estimate_decreases)} time(s).`,
-        `رفعتي التقدير ${inc} مرة بمتوسط ${delays.avg_increase_pct}%، ونزّلتيه ${num(delays.estimate_decreases)} مرة.`),
+        `التقدير اترفع ${inc} مرة بمتوسط ${delays.avg_increase_pct}%، واتنزّل ${num(delays.estimate_decreases)} مرة.`),
     });
   }
   if (num(unfinished.count) >= T.unfinishedMin) {
     const names = (unfinished.items || []).slice(0, 3).map((u) => `“${u.title || tr('untitled', 'من غير اسم')}”`).join('، ');
     recommendations.push({
-      text: tr(`Review your oldest open tasks and finish, reschedule or cancel them: ${names}.`, `راجعي أقدم مهامك المفتوحة، وخلّصيها أو غيّري معادها أو الغيها: ${names}.`),
-      evidence: tr(`${unfinished.count} task(s) you created are still open after more than 14 days.`, `${unfinished.count} مهمة إنتي عاملاها لسه مفتوحة بعد أكتر من 14 يوم.`),
+      text: tr(`Review your oldest open tasks and finish, reschedule or cancel them: ${names}.`, `مراجعة أقدم مهامك المفتوحة: إكمالها أو تغيير معادها أو إلغاؤها: ${names}.`),
+      evidence: tr(`${unfinished.count} task(s) you created are still open after more than 14 days.`, `${unfinished.count} مهمة من إنشائك لسه مفتوحة بعد أكتر من 14 يوم.`),
     });
   }
   const sessions = num(focus.sessions);
   if (sessions >= T.focusMinSessions && num(focus.interrupted) / sessions >= T.interruptMinRatio) {
     recommendations.push({
-      text: tr('Try shorter focus sessions, or remove the usual interruption before starting.', 'جرّبي جلسات تركيز أقصر، أو شيلي سبب المقاطعة المعتاد قبل ما تبدئي.'),
+      text: tr('Try shorter focus sessions, or remove the usual interruption before starting.', 'جلسات تركيز أقصر، أو التخلص من سبب المقاطعة المعتاد قبل البداية.'),
       evidence: tr(`${focus.interrupted} of ${sessions} focus sessions were stopped, skipped or switched before the end.`,
         `${focus.interrupted} من ${sessions} جلسة تركيز اتوقفت أو اتخطت أو اتغيرت قبل ما تخلص.`),
     });
   }
   if (num(delays.reopened) >= T.reopenedMin) {
     recommendations.push({
-      text: tr('Write a short “done means…” checklist before marking tasks complete.', 'اكتبي checklist صغيرة لمعنى "خلصت" قبل ما تعلّمي المهمة مكتملة.'),
+      text: tr('Write a short “done means…” checklist before marking tasks complete.', 'قايمة صغيرة لمعنى "خلصت" قبل تعليم المهمة كمكتملة.'),
       evidence: tr(`${delays.reopened} completed task(s) were reopened.`, `${delays.reopened} مهمة مكتملة اتفتحت تاني.`),
     });
   }
@@ -358,14 +358,14 @@ export function buildWorkStyleInsights(patterns, { lang = 'en' } = {}) {
     if (total && top.v / total >= T.timeMinShare) {
       suggestions.push({
         kind: 'time',
-        text: tr(`Plan your hardest tasks for the ${top.en}.`, `خطّطي أصعب مهامك في ${top.ar}.`),
+        text: tr(`Plan your hardest tasks for the ${top.en}.`, `أصعب مهامك الأفضل تكون في ${top.ar}.`),
         evidence: tr(`${top.v} of your ${total} completions in the last ${months} month(s) happened then.`,
-          `${top.v} من ${total} مهمة خلّصتيها في آخر ${months} شهر كانت في الوقت ده.`),
+          `${top.v} من ${total} مهمة مكتملة في آخر ${months} شهر كانت في الوقت ده.`),
       });
     }
   } else {
     limits.push(tr(`Best time of day: needs ${T.timeMinCompletions}+ tasks you completed yourself (now ${done}).`,
-      `أحسن وقت في اليوم: محتاجين ${T.timeMinCompletions}+ مهمة إنتي اللي خلّصتيها (دلوقتي ${done}).`));
+      `أحسن وقت في اليوم: محتاجين ${T.timeMinCompletions}+ مهمة مكتملة بنفسك (دلوقتي ${done}).`));
   }
 
   // Best time to focus
@@ -375,7 +375,7 @@ export function buildWorkStyleInsights(patterns, { lang = 'en' } = {}) {
     if (total && top.v / total >= T.timeMinShare) {
       suggestions.push({
         kind: 'focus_time',
-        text: tr(`Book focus sessions in the ${top.en}.`, `احجزي جلسات التركيز في ${top.ar}.`),
+        text: tr(`Book focus sessions in the ${top.en}.`, `جلسات التركيز الأفضل تكون في ${top.ar}.`),
         evidence: tr(`${top.v} of your ${total} focus minutes were then.`, `${top.v} من ${total} دقيقة تركيز كانت في الوقت ده.`),
       });
     }
@@ -389,7 +389,7 @@ export function buildWorkStyleInsights(patterns, { lang = 'en' } = {}) {
       const name = (ar ? DAYS.ar : DAYS.en)[num(top.dow) - 1];
       suggestions.push({
         kind: 'day',
-        text: tr(`Keep ${name} for the work that matters most.`, `خلّي يوم ${name} للشغل الأهم.`),
+        text: tr(`Keep ${name} for the work that matters most.`, `يوم ${name} الأفضل يكون للشغل الأهم.`),
         evidence: tr(`${top.completions} of ${done} completions were on ${name}s.`, `${top.completions} من ${done} مهمة خلصت يوم ${name}.`),
       });
     }
@@ -404,10 +404,10 @@ export function buildWorkStyleInsights(patterns, { lang = 'en' } = {}) {
     if (best.rate - worst.rate >= T.sessionMinGap) {
       suggestions.push({
         kind: 'session',
-        text: tr(`Use ${SESSION_LABEL[best.bucket]}-minute focus sessions.`, `استخدمي جلسات تركيز ${SESSION_LABEL[best.bucket]} دقيقة.`),
+        text: tr(`Use ${SESSION_LABEL[best.bucket]}-minute focus sessions.`, `جلسات تركيز ${SESSION_LABEL[best.bucket]} دقيقة هي الأنسب.`),
         evidence: tr(
           `You finish ${pct(best.rate)} of ${SESSION_LABEL[best.bucket]}-minute sessions vs ${pct(worst.rate)} of ${SESSION_LABEL[worst.bucket]}-minute ones.`,
-          `بتكمّلي ${pct(best.rate)} من جلسات الـ ${SESSION_LABEL[best.bucket]} دقيقة، مقابل ${pct(worst.rate)} من جلسات الـ ${SESSION_LABEL[worst.bucket]} دقيقة.`,
+          `نسبة الإكمال ${pct(best.rate)} في جلسات الـ ${SESSION_LABEL[best.bucket]} دقيقة، مقابل ${pct(worst.rate)} من جلسات الـ ${SESSION_LABEL[worst.bucket]} دقيقة.`,
         ),
       });
     }
@@ -424,7 +424,7 @@ export function buildWorkStyleInsights(patterns, { lang = 'en' } = {}) {
       && num(small.median_hours) > 0 && num(large.median_hours) / num(small.median_hours) >= T.sizeMinRatio) {
     suggestions.push({
       kind: 'size',
-      text: tr('Split big tasks into pieces of about 30 minutes.', 'قسّمي المهام الكبيرة لحتت حوالي 30 دقيقة.'),
+      text: tr('Split big tasks into pieces of about 30 minutes.', 'تقسيم المهام الكبيرة لحتت حوالي 30 دقيقة.'),
       evidence: tr(
         `Tasks estimated ≤30 min take ${small.median_hours} h from creation to done (median, ${small.tasks} tasks); bigger ones take ${large.median_hours} h (${large.tasks} tasks).`,
         `المهام اللي تقديرها 30 دقيقة أو أقل بتخلص في ${small.median_hours} ساعة من إنشائها (الوسيط، ${small.tasks} مهمة)، والأكبر بتاخد ${large.median_hours} ساعة (${large.tasks} مهمة).`,

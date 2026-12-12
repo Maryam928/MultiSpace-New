@@ -33,7 +33,10 @@ import {
   softDeleteTask,
   restoreTask,
   friendlyTaskError,
+  taskErrorMessage,
+  updateMyTaskAssignment,
 } from '../services/tasks.service';
+import { hasAssignees, personalTaskView } from '../lib/taskAssignees';
 
 const DEFAULT_FILTERS = { query: '', status: 'all', priority: 'all', sort: 'priority', space: 'all' };
 
@@ -139,11 +142,13 @@ export default function TasksPage() {
           (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
         deadline: data.deadline,
         arrivalAt: data.arrivalAt,
+        assigneeIds: data.assigneeIds,
+        myAssignment: data.myAssignment,
       });
 
       if (apiErr) {
         const friendly = friendlyTaskError(apiErr);
-        toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+        toast({ title: 'Could not update task', description: taskErrorMessage(apiErr, t), type: 'error' });
         return { error: friendly, reported: true };
       }
 
@@ -170,11 +175,13 @@ export default function TasksPage() {
       estimatedMinutes: data.estimatedMinutes,
       deadline: data.deadline,
       arrivalAt: data.arrivalAt,
+      assigneeIds: data.assigneeIds,
+      myAssignment: data.myAssignment,
     });
 
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: 'Could not create task', description: friendly.message, type: 'error' });
+      toast({ title: 'Could not create task', description: taskErrorMessage(apiErr, t), type: 'error' });
       return { error: friendly, reported: true };
     }
 
@@ -185,20 +192,29 @@ export default function TasksPage() {
   };
 
   const handleToggleStatus = async (task) => {
-    const nextStatus = task.status === 'done' ? 'todo' : 'done';
-    const { data: updated, error: apiErr } = await updateTask(task.id, user.id, {
-      status: nextStatus,
-    });
+    // A task shared by several people: the checkbox completes or reopens MY part only.
+    const shared = hasAssignees(task) && task.assignees.length > 1;
+    const personal = shared ? personalTaskView(task, user.id) : null;
+    if (shared && !personal) {
+      toast({ title: t('tasks.assignees.saveError'), description: t('tasks.assignees.error.task_not_assignee'), type: 'error' });
+      return;
+    }
+    const current = shared ? personal.status : task.status;
+    const nextStatus = current === 'done' ? 'todo' : 'done';
+    const { data: updated, error: apiErr } = shared
+      ? await updateMyTaskAssignment(task.id, { status: nextStatus })
+      : await updateTask(task.id, user.id, { status: nextStatus });
 
     if (apiErr) {
-      const friendly = friendlyTaskError(apiErr);
-      toast({ title: 'Failed to update task', description: friendly.message, type: 'error' });
+      toast({ title: 'Failed to update task', description: taskErrorMessage(apiErr, t), type: 'error' });
     } else {
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
+      setTasks((prev) => prev.map((x) => (x.id === task.id ? updated : x)));
       refreshWorkspaces(true);
       if (selected?.id === task.id) setSelected(null);
       toast({
-        title: updated.status === 'done' ? 'Task completed' : 'Task reopened',
+        title: shared
+          ? (nextStatus === 'done' ? t('tasks.assignees.myPartDone') : t('tasks.assignees.myPartReopened'))
+          : updated.status === 'done' ? 'Task completed' : 'Task reopened',
         type: 'success',
       });
     }
@@ -451,6 +467,7 @@ export default function TasksPage() {
             <TaskDetailsModal
               task={selected}
               onClose={() => setSelected(null)}
+              onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
               onMarkDone={!isReadOnly ? () => handleToggleStatus(selected) : undefined}
               onDelete={!isReadOnly ? () => {
                 const t = selected;

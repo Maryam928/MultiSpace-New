@@ -9,7 +9,11 @@ import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { getAccent, PHASES } from '../../../lib/constants';
 import { computeTaskFocusMetrics, formatFocusDuration } from '../../focus/focusTracking';
-import { getFocusSessionsForTask } from '../../../services/tasks.service';
+import { getFocusSessionsForTask, taskErrorMessage, updateMyTaskAssignment } from '../../../services/tasks.service';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useToast } from '../../../contexts/ToastContext';
+import { getMyAssignment, hasAssignees } from '../../../lib/taskAssignees';
+import AssigneeProgress from './AssigneeProgress';
 import { formatMinutes, formatShortDate } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
 
@@ -22,9 +26,29 @@ function Row({ label, children }) {
   );
 }
 
-export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, onEdit }) {
+export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, onEdit, onTaskUpdated }) {
   const { getSpace } = useWorkspaces();
-  const { lang } = useT();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const { lang, t } = useT();
+  const [busyMine, setBusyMine] = useState(false);
+  // A task shared by several people: the main button acts on MY part only.
+  const shared = hasAssignees(task) && task.assignees.length > 1;
+  const mine = shared ? getMyAssignment(task, user?.id) : null;
+
+  const toggleMyPart = async () => {
+    if (!mine) return;
+    setBusyMine(true);
+    const next = mine.status === 'done' ? 'todo' : 'done';
+    const { data, error } = await updateMyTaskAssignment(task.id, { status: next });
+    setBusyMine(false);
+    if (error) {
+      toast({ title: t('tasks.assignees.saveError'), description: taskErrorMessage(error, t), type: 'error' });
+      return;
+    }
+    toast({ title: next === 'done' ? t('tasks.assignees.myPartDone') : t('tasks.assignees.myPartReopened'), type: 'success' });
+    if (data) onTaskUpdated?.(data);
+  };
   const isAr = lang === 'ar';
   const space = task?.workspace_id ? getSpace(task.workspace_id) : null;
   const focusMetrics = task ? computeTaskFocusMetrics(task) : null;
@@ -79,7 +103,13 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
             </Button>
           )}
 
-          {onMarkDone ? (
+          {shared ? (
+            mine && task.status !== 'cancelled' ? (
+              <Button icon={CircleCheck} loading={busyMine} onClick={toggleMyPart} variant={mine.status === 'done' ? 'secondary' : 'primary'}>
+                {mine.status === 'done' ? t('tasks.assignees.reopenMine') : t('tasks.assignees.markMine')}
+              </Button>
+            ) : null
+          ) : onMarkDone ? (
             <Button
               icon={CircleCheck}
               onClick={onMarkDone}
@@ -144,6 +174,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
           <Row label="Due">
             <DueLabel date={task.deadline || task.due_at} done={task.status === 'done'} />
           </Row>
+          <AssigneeProgress task={task} currentUserId={user?.id} />
           {sessions.length > 0 && (
             <div className="pt-3">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400">

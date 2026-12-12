@@ -126,19 +126,40 @@ export default function NotificationsMenu() {
     }));
 
     // Real notifications from connected accounts (Gmail, GitHub, Drive). Read state lives in the DB.
-    const fromApps = appNotifications.slice(0, 20).map((n) => ({
-      id: `app-${n.id}`,
-      appNotificationId: n.id,
-      type: 'app',
-      title: n.title,
-      body: n.body,
-      app_name: INTEGRATIONS[n.app_id]?.label || n.app_id,
-      app_url: INTEGRATIONS[n.app_id]?.siteUrl || '',
-      externalUrl: n.destination_url,
-      isRead: n.is_read,
-      workspace_id: null,
-      created_at: n.created_at,
-    }));
+    const fromApps = appNotifications.slice(0, 20).map((n) => {
+      // MultiSpace's own task notifications (assigned / everyone finished): translated here.
+      if (n.app_id === 'multispace') {
+        const meta = n.source_metadata || {};
+        const key = meta.kind === 'task_completed' ? 'tasks.assignees.notif.completed' : 'tasks.assignees.notif.assigned';
+        return {
+          id: `app-${n.id}`,
+          appNotificationId: n.id,
+          type: 'app',
+          title: t(key, { title: meta.task_title || n.title }),
+          body: null,
+          app_name: 'MultiSpace',
+          app_url: '',
+          externalUrl: null,
+          isRead: n.is_read,
+          workspace_id: meta.workspace_id || null,
+          to: meta.workspace_id ? `/app/w/${meta.workspace_id}/tasks` : '/app/tasks',
+          created_at: n.created_at,
+        };
+      }
+      return {
+        id: `app-${n.id}`,
+        appNotificationId: n.id,
+        type: 'app',
+        title: n.title,
+        body: n.body,
+        app_name: INTEGRATIONS[n.app_id]?.label || n.app_id,
+        app_url: INTEGRATIONS[n.app_id]?.siteUrl || '',
+        externalUrl: n.destination_url,
+        isRead: n.is_read,
+        workspace_id: null,
+        created_at: n.created_at,
+      };
+    });
 
     const combined = [...invites, ...fromApps, ...list, ...scheduleAlerts];
     combined.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
@@ -161,6 +182,8 @@ export default function NotificationsMenu() {
       close();
       if (item.externalUrl && /^https:\/\//.test(item.externalUrl)) {
         window.open(item.externalUrl, '_blank', 'noopener,noreferrer');
+      } else if (item.to) {
+        navigate(item.to);
       }
       return;
     }

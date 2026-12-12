@@ -22,6 +22,7 @@ import {
   applyFocusCheckpointToTask,
 } from '../features/focus/focusTracking';
 import { getAllFilesForUser } from '../services/files.service';
+import { hasAssignees, personalTaskView, withAssignment } from '../lib/taskAssignees';
 import {
   ensureHiddenLoaded,
   getHiddenIds,
@@ -413,14 +414,18 @@ export function WorkspaceProvider({ children }) {
     async (taskId) => {
       if (!taskId) return { data: null, error: null };
       const currentTask = tasksRef.current.find((t) => String(t.id) === String(taskId));
-      if (!currentTask || currentTask.status === 'done' || currentTask.status === 'cancelled') {
+      // On a shared task only MY part counts; a task I'm not assigned to never changes.
+      const mine = currentTask ? personalTaskView(currentTask, user?.id) : null;
+      if (!currentTask || !mine || mine.status === 'done' || mine.status === 'cancelled' || currentTask.status === 'cancelled') {
         return { data: currentTask || null, error: null };
       }
-      if (currentTask.status === 'in_progress') {
+      if (mine.status === 'in_progress') {
         return { data: currentTask, error: null };
       }
 
-      const optimistic = { ...currentTask, status: 'in_progress' };
+      const optimistic = hasAssignees(currentTask)
+        ? withAssignment(currentTask, user?.id, { status: 'in_progress' })
+        : { ...currentTask, status: 'in_progress' };
       setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimistic : t)));
       broadcastTaskFocusUpdate(optimistic);
 
@@ -448,7 +453,8 @@ export function WorkspaceProvider({ children }) {
       const currentTask = tasksRef.current.find((t) => String(t.id) === String(taskId));
       if (!currentTask) return { data: null, error: null, deleted: true, addedSeconds: 0 };
 
-      const optimistic = applyFocusCheckpointToTask(currentTask, delta);
+      const shared = hasAssignees(currentTask) && currentTask.assignees.length > 1;
+      const optimistic = shared ? currentTask : applyFocusCheckpointToTask(currentTask, delta);
       setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimistic : t)));
       broadcastTaskFocusUpdate(optimistic);
 
@@ -481,8 +487,9 @@ export function WorkspaceProvider({ children }) {
         return { data: null, error: null, deleted: true, recorded: false };
       }
 
-      const optimisticResult = applyFinalizedFocusToTask(currentTask, finalizedFocus);
-      const optimisticTask = optimisticResult.task;
+      // Shared tasks wait for the database: only it knows everyone's progress.
+      const shared = hasAssignees(currentTask) && currentTask.assignees.length > 1;
+      const optimisticTask = shared ? currentTask : applyFinalizedFocusToTask(currentTask, finalizedFocus).task;
       setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimisticTask : t)));
       broadcastTaskFocusUpdate(optimisticTask);
 

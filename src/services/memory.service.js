@@ -10,19 +10,34 @@ export const MEMORY_CONSENT_VERSION = 'mia-personal-memory-v1';
 /** Approved consent text (exact wording, v1). */
 export const MEMORY_CONSENT_TEXT_AR = {
   title: 'ذاكرة MIA الشخصية',
-  intro: 'ذاكرة MIA بتساعدك تحتفظي بتاريخ نشاطك وتراجعي تطورك بمرور الوقت عبر مساحاتك المختلفة.',
+  intro: 'ذاكرة MIA بتساعد في الاحتفاظ بتاريخ نشاطك ومراجعة تطورك بمرور الوقت عبر مساحاتك المختلفة.',
   recorded: 'عند التفعيل، ممكن تسجل أحداث زي إنشاء المهام وإكمالها، جلسات التركيز، وتطور المشاريع. مش بتخزن محتويات ملفاتك أو الكود نفسه.',
   points: [
-    'ذاكرتك خاصة بيكي، ومش بتظهر لباقي أعضاء المساحات المشتركة.',
-    'تقدري توقفي التسجيل مؤقتًا أو تمسحي أجزاء من تاريخك في أي وقت.',
-    'لو فقدتي صلاحية الوصول لمساحة مشتركة، تفاصيل أنشطة الأعضاء الآخرين بتتشال من ذاكرتك.',
+    'ذاكرتك خاصة بيك، ومش بتظهر لباقي أعضاء المساحات المشتركة.',
+    'ممكن إيقاف التسجيل مؤقتًا أو مسح أجزاء من تاريخك في أي وقت.',
+    'لو صلاحية الوصول لمساحة مشتركة راحت، تفاصيل أنشطة الأعضاء الآخرين بتتشال من ذاكرتك.',
     'التاريخ السابق لتفعيل الذاكرة مش هيكون متاحًا بالكامل؛ ممكن استيراد بعض البيانات القديمة مع توضيح أي نقص فيها.',
   ],
-  agreement: 'بالتفعيل، إنتِ موافقة على تسجيل الأحداث الموضحة واستخدامها لتقديم إجابات وتحليلات شخصية داخل MIA.',
+  agreement: 'التفعيل معناه الموافقة على تسجيل الأحداث الموضحة واستخدامها لتقديم إجابات وتحليلات شخصية داخل MIA.',
   button: 'تفعيل ذاكرة MIA',
 };
 
-const notConfigured = () => ({ data: null, error: new Error('Supabase client is not configured') });
+/** Same consent (v1), for the English interface. */
+export const MEMORY_CONSENT_TEXT_EN = {
+  title: 'MIA Personal Memory',
+  intro: 'MIA memory keeps a history of your activity so you can review how your work develops over time across your spaces.',
+  recorded: 'When it is on, it may record events such as creating and completing tasks, focus sessions and project progress. It never stores the contents of your files or your code.',
+  points: [
+    'Your memory is private to you and is not shown to other members of shared spaces.',
+    'You can pause recording or delete parts of your history at any time.',
+    'If you lose access to a shared space, details of other members’ activity are removed from your memory.',
+    'History from before you turn memory on is not fully available; some older data can be imported, with any gaps shown.',
+  ],
+  agreement: 'By turning it on, you agree to the recording of the events above and their use for personal answers and analysis inside MIA.',
+  button: 'Turn on MIA memory',
+};
+
+const notConfigured =() => ({ data: null, error: new Error('Supabase client is not configured') });
 
 /** Current settings row, or null when the user never consented. */
 export async function getMemorySettings(userId) {

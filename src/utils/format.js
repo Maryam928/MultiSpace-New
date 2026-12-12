@@ -15,15 +15,26 @@ export function formatMinutes(minutes) {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
-/** Short date in the user's locale, e.g. "Nov 24". */
-export function formatShortDate(date) {
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(date));
+/**
+ * Locale of the app's chosen language (LanguageContext sets <html lang>), so dates
+ * follow the site language instead of the browser's. Arabic keeps Latin digits
+ * like the rest of the UI.
+ */
+function uiLocale() {
+  const lang = typeof document !== 'undefined' ? document.documentElement.lang : '';
+  if (lang === 'ar') return 'ar-u-nu-latn';
+  return lang || undefined;
 }
 
-/** Relative time, e.g. "in 2 days", "3 hours ago". */
+/** Short date in the app's language, e.g. "Nov 24". */
+export function formatShortDate(date) {
+  return new Intl.DateTimeFormat(uiLocale(), { month: 'short', day: 'numeric' }).format(new Date(date));
+}
+
+/** Relative time in the app's language, e.g. "in 2 days", "3 hours ago". */
 export function formatRelative(date, now = new Date()) {
   const diffMs = new Date(date).getTime() - now.getTime();
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat(uiLocale(), { numeric: 'auto' });
   const minutes = Math.round(diffMs / 60000);
   if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute');
   const hours = Math.round(minutes / 60);

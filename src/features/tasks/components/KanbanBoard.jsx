@@ -3,6 +3,7 @@ import { TASK_STATUSES, PRIORITIES, getAccent } from '../../../lib/constants';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { formatMinutes } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
+import { AssigneeCountBadge } from './AssigneeProgress';
 
 const COLUMN_META = {
   todo: { dot: 'bg-ink-500', hint: 'Ready to pick up' },
@@ -73,7 +74,10 @@ export default function KanbanBoard({ tasks, onSelect, onAdd, showSpace = false,
                           <CalendarDays className="size-3.5" />
                           {dueText(task.deadline || task.due_at)}
                         </span>
-                        <span className={cn('rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors duration-300', PRIORITY_CHIP[task.priority] || PRIORITY_CHIP[3])}>{priority}</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <AssigneeCountBadge task={task} />
+                          <span className={cn('rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors duration-300', PRIORITY_CHIP[task.priority] || PRIORITY_CHIP[3])}>{priority}</span>
+                        </span>
                       </div>
                     </button>
                   );

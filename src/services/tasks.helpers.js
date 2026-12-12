@@ -2,6 +2,19 @@
  * Pure helper utilities for task row normalization and Postgres constraint error mapping.
  * Kept separate from the Supabase client so Node unit tests can import it directly.
  */
+import { normalizeAssignees } from '../lib/taskAssignees.js';
+
+export {
+  assigneeProgress,
+  deriveCollectiveStatus,
+  deriveTaskSummary,
+  getMyAssignment,
+  hasAssignees,
+  isTaskAssignee,
+  normalizeAssignees,
+  personalTaskView,
+  withAssignment,
+} from '../lib/taskAssignees.js';
 
 /**
  * Normalizes a task record returned by Supabase to canonical app status values.
@@ -9,6 +22,11 @@
  */
 export function normalizeTaskRow(row) {
   if (!row || typeof row !== 'object') return row;
+  // Embedded `task_assignees(...)` from PostgREST becomes `assignees`.
+  if (Object.prototype.hasOwnProperty.call(row, 'task_assignees')) {
+    const { task_assignees: embedded, ...rest } = row;
+    return normalizeTaskRow({ ...rest, assignees: normalizeAssignees(embedded) });
+  }
   const normalizedStatus = row.status === 'canceled' ? 'cancelled' : row.status;
   const focusSeconds = Math.max(0, Math.round(Number(row.focus_seconds) || 0));
   const est = Math.max(0, Math.round(Number(row.estimated_minutes) || 0));
@@ -40,6 +58,18 @@ export function isMissingFocusColumnError(error) {
     error?.code === '42P01' ||
     (/(focus_seconds|original_estimated_minutes|focus_sessions|record_task_focus_session)/i.test(combined) &&
       /column|schema cache|does not exist|could not find/i.test(combined))
+  );
+}
+
+/** The assignee table/relationship is not in the database yet (migration not applied). */
+export function isMissingAssigneesError(error) {
+  const combined = `${error?.message || ''} ${error?.details || ''} ${error?.hint || ''}`;
+  return (
+    error?.code === 'PGRST200' ||
+    error?.code === 'PGRST202' ||
+    error?.code === '42P01' ||
+    (/(task_assignees|set_task_assignees|update_my_task_assignment)/i.test(combined) &&
+      /relationship|schema cache|does not exist|could not find/i.test(combined))
   );
 }
 
@@ -76,6 +106,21 @@ export function friendlyTaskError(error) {
   const rawMessage = String(error?.message || 'Failed to save task.');
   const details = String(error?.details || '');
   const combined = `${rawMessage} ${details}`;
+  const hint = String(error?.hint || '');
+
+  // Multi-assignee rules (20261219120000_task_assignees.sql). `code` lets the UI translate.
+  if (hint === 'task_not_assignee') {
+    return Object.assign(new Error('Only the people assigned to this task can update their own progress.'), { code: 'task_not_assignee' });
+  }
+  if (hint === 'task_assignee_not_eligible') {
+    return Object.assign(new Error('Only the Space owner and editors can be assigned to a task.'), { code: 'task_assignee_not_eligible' });
+  }
+  if (hint === 'task_assignees_empty') {
+    return Object.assign(new Error('A task needs at least one assignee.'), { code: 'task_assignees_empty' });
+  }
+  if (hint === 'task_assignees_forbidden') {
+    return Object.assign(new Error('Only the Space owner and editors can manage assignees.'), { code: 'task_assignees_forbidden' });
+  }
 
   if (/tasks_title_check|title_check/i.test(combined)) {
     return new Error('Task title must be between 1 and 200 characters.');
@@ -95,4 +140,18 @@ export function friendlyTaskError(error) {
     return new Error(rawMessage);
   }
   return error instanceof Error ? error : new Error(rawMessage);
+}
+
+/**
+ * Message for the UI in the current language: multi-assignee errors are translated
+ * (keys `tasks.assignees.error.<code>`), anything else keeps its friendly message.
+ */
+export function taskErrorMessage(error, t) {
+  const friendly = friendlyTaskError(error);
+  if (friendly?.code && typeof t === 'function') {
+    const key = `tasks.assignees.error.${friendly.code}`;
+    const text = t(key);
+    if (text && text !== key) return text;
+  }
+  return friendly?.message || '';
 }

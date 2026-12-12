@@ -11,16 +11,67 @@ import {
 } from '../features/focus/focusTracking';
 import {
   friendlyTaskError,
+  getMyAssignment,
+  hasAssignees,
+  isMissingAssigneesError,
   isMissingFocusColumnError,
   normalizeTaskRow,
   normalizeTaskRows,
   shouldRetryCanceledStatus,
+  taskErrorMessage,
 } from './tasks.helpers';
 
-export { friendlyTaskError, isMissingFocusColumnError, normalizeTaskRow, normalizeTaskRows, shouldRetryCanceledStatus };
+export { friendlyTaskError, isMissingFocusColumnError, normalizeTaskRow, normalizeTaskRows, shouldRetryCanceledStatus, taskErrorMessage };
 
 const TASK_COLUMNS_LEGACY = 'id, user_id, workspace_id, title, description, status, priority, estimated_minutes, deadline, arrival_at, completed_at, created_at, updated_at';
 const TASK_COLUMNS = 'id, user_id, workspace_id, title, description, status, priority, estimated_minutes, original_estimated_minutes, focus_seconds, deadline, arrival_at, completed_at, created_at, updated_at';
+// Each person's own execution data (20261219120000_task_assignees.sql).
+const ASSIGNEE_EMBED = 'task_assignees(user_id, status, estimated_minutes, original_estimated_minutes, focus_seconds, completed_at, created_at)';
+const TASK_COLUMNS_WITH_ASSIGNEES = `${TASK_COLUMNS}, ${ASSIGNEE_EMBED}`;
+
+// Set once we know the database has no assignee table yet, so we stop asking for it.
+let assigneesUnavailable = false;
+
+/** Runs a select with assignees, falling back to the plain columns before the migration. */
+async function selectTasks(build) {
+  if (!assigneesUnavailable) {
+    const res = await build(TASK_COLUMNS_WITH_ASSIGNEES);
+    if (!res.error || !isMissingAssigneesError(res.error)) return res;
+    assigneesUnavailable = true;
+  }
+  return build(TASK_COLUMNS);
+}
+
+/** Reloads one task with its assignees (after writes that return a bare row). */
+export async function getTaskById(taskId) {
+  if (!supabase || !taskId) return { data: null, error: null };
+  const res = await selectTasks((cols) => supabase.from('tasks').select(cols).eq('id', taskId).single());
+  return res.data ? { ...res, data: normalizeTaskRow(res.data) } : res;
+}
+
+/**
+ * Replaces the people assigned to a task (Owner/Editor only; enforced by the database).
+ * Adding someone to a finished task reopens it; removing the last unfinished person completes it.
+ */
+export async function setTaskAssignees(taskId, userIds) {
+  if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
+  const ids = [...new Set((userIds || []).filter(Boolean).map(String))];
+  const res = await supabase.rpc('set_task_assignees', { p_task_id: taskId, p_user_ids: ids });
+  if (res.error) return { data: null, error: res.error };
+  return getTaskById(taskId);
+}
+
+/** Updates the caller's OWN part of a task: status ('todo'|'in_progress'|'done') and/or estimate. */
+export async function updateMyTaskAssignment(taskId, { status, estimatedMinutes } = {}) {
+  if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
+  const res = await supabase.rpc('update_my_task_assignment', {
+    p_task_id: taskId,
+    p_status: status ?? null,
+    p_estimated_minutes: estimatedMinutes === undefined || estimatedMinutes === null ? null : Math.max(0, Math.round(Number(estimatedMinutes) || 0)),
+  });
+  if (res.error) return { data: null, error: res.error };
+  return getTaskById(taskId);
+}
 
 const LOCAL_FOCUS_KEY = 'ms-task-focus-seconds';
 const LOCAL_ORIG_EST_KEY = 'ms-task-orig-estimates';
@@ -116,11 +167,11 @@ function hydrateLegacyFocusRows(rows) {
 
 export async function getTasksForWorkspace(workspaceId) {
   if (!supabase || !workspaceId) return { data: [], error: null };
-  let res = await supabase
+  let res = await selectTasks((cols) => supabase
     .from('tasks')
-    .select(TASK_COLUMNS)
+    .select(cols)
     .eq('workspace_id', workspaceId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }));
 
   if (res.error && isMissingFocusColumnError(res.error)) {
     res = await supabase
@@ -136,10 +187,10 @@ export async function getTasksForWorkspace(workspaceId) {
 
 export async function getAllTasksForUser(userId) {
   if (!supabase || !userId) return { data: [], error: null };
-  let res = await supabase
+  let res = await selectTasks((cols) => supabase
     .from('tasks')
-    .select(TASK_COLUMNS)
-    .order('created_at', { ascending: false });
+    .select(cols)
+    .order('created_at', { ascending: false }));
 
   if (res.error && isMissingFocusColumnError(res.error)) {
     res = await supabase
@@ -152,7 +203,7 @@ export async function getAllTasksForUser(userId) {
   return res.data ? { ...res, data: normalizeTaskRows(res.data) } : res;
 }
 
-export async function createTask({ userId, workspaceId, title, description, status, priority, estimatedMinutes, deadline, arrivalAt }) {
+export async function createTask({ userId, workspaceId, title, description, status, priority, estimatedMinutes, deadline, arrivalAt, assigneeIds }) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
 
   const est = estimatedMinutes !== undefined ? Math.max(0, Number(estimatedMinutes) || 0) : 30;
@@ -195,6 +246,18 @@ export async function createTask({ userId, workspaceId, title, description, stat
     setLocalOriginalEstimate(res.data.id, est);
   }
 
+  // The creator is assigned by default; anything else replaces that list.
+  const ids = [...new Set((assigneeIds || []).filter(Boolean).map(String))];
+  if (res.data?.id && !assigneesUnavailable && ids.length && !(ids.length === 1 && ids[0] === String(userId))) {
+    const assigned = await setTaskAssignees(res.data.id, ids);
+    if (assigned.error) return { data: normalizeTaskRow(res.data), error: assigned.error, partial: true };
+    return assigned;
+  }
+  if (res.data?.id && !assigneesUnavailable) {
+    const fresh = await getTaskById(res.data.id);
+    if (fresh.data) return fresh;
+  }
+
   return res.data ? { ...res, data: normalizeTaskRow(res.data) } : res;
 }
 
@@ -204,6 +267,13 @@ export async function updateTask(taskId, userId, patch) {
   const updates = {
     updated_at: new Date().toISOString(),
   };
+
+  // `myAssignment` present = a shared task edited from the task form: status/estimate are
+  // personal and go to MY assignment below; the task row only gets shared fields.
+  const sharedEdit = patch.myAssignment !== undefined && !assigneesUnavailable;
+  if (sharedEdit) {
+    patch = { ...patch, estimatedMinutes: undefined, estimated_minutes: undefined, originalEstimatedMinutes: undefined };
+  }
 
   if (patch.title !== undefined) updates.title = patch.title.trim();
   if (patch.description !== undefined) updates.description = patch.description ? patch.description.trim() : null;
@@ -263,6 +333,21 @@ export async function updateTask(taskId, userId, patch) {
     return { ...res, data: hydrateLegacyFocusRows([res.data])[0] };
   }
 
+  if (res.data && sharedEdit && patch.myAssignment) {
+    const mine = await updateMyTaskAssignment(taskId, {
+      status: patch.myAssignment.status,
+      estimatedMinutes: patch.myAssignment.estimatedMinutes,
+    });
+    if (mine.error) return { data: null, error: mine.error };
+  }
+  if (res.data && Array.isArray(patch.assigneeIds) && !assigneesUnavailable) {
+    return setTaskAssignees(taskId, patch.assigneeIds);
+  }
+  if (res.data && !assigneesUnavailable) {
+    const fresh = await getTaskById(taskId);
+    if (fresh.data) return fresh;
+  }
+
   return res.data ? { ...res, data: normalizeTaskRow(res.data) } : res;
 }
 
@@ -274,6 +359,13 @@ export async function setTaskStatusForFocus(taskId, userId, targetStatus = 'in_p
   if (!taskId) return { data: null, error: null };
   if (fallbackTask && (fallbackTask.status === 'done' || fallbackTask.status === 'cancelled')) {
     return { data: fallbackTask, error: null };
+  }
+  // Shared task: only my own part changes, and only if it is still open.
+  if (hasAssignees(fallbackTask)) {
+    const mine = getMyAssignment(fallbackTask, userId);
+    if (!mine || mine.status === 'done' || mine.status === targetStatus) return { data: fallbackTask, error: null };
+    if (!supabase) return { data: fallbackTask, error: null };
+    return updateMyTaskAssignment(taskId, { status: targetStatus });
   }
   if (!supabase) {
     return { data: fallbackTask ? { ...fallbackTask, status: targetStatus } : { id: taskId, status: targetStatus }, error: null };
@@ -290,6 +382,11 @@ export async function saveTaskFocusCheckpoint(taskId, userId, deltaSeconds, fall
   const delta = Math.max(0, Math.round(Number(deltaSeconds) || 0));
   if (!taskId || delta <= 0) {
     return { data: null, error: null, addedSeconds: 0 };
+  }
+
+  // Not my task: the timer still runs, but nobody's progress changes.
+  if (hasAssignees(fallbackTask) && !getMyAssignment(fallbackTask, userId)) {
+    return { data: fallbackTask, error: null, addedSeconds: 0 };
   }
 
   const fallbackUpdated = applyFocusCheckpointToTask(fallbackTask || { id: taskId, focus_seconds: 0 }, delta);
@@ -340,8 +437,13 @@ export async function saveTaskFocusCheckpoint(taskId, userId, deltaSeconds, fall
     return { data: null, error: updateRes.error, addedSeconds: 0 };
   }
 
+  let checkpointTask = normalizeTaskRow(updateRes.data);
+  if (!assigneesUnavailable) {
+    const fresh = await getTaskById(taskId);
+    if (fresh.data) checkpointTask = fresh.data;
+  }
   return {
-    data: normalizeTaskRow(updateRes.data),
+    data: checkpointTask,
     error: null,
     addedSeconds: delta,
   };
@@ -413,8 +515,14 @@ export async function finalizeTaskFocusSession(finalizedFocus, userId, fallbackT
     if (rpcRes.data.reason === 'task_not_found') {
       return { data: null, error: null, deleted: true, recorded: false };
     }
+    // The RPC returns the bare task row; reload it with every assignee's progress.
+    let finalized = rpcRes.data.task ? normalizeTaskRow(rpcRes.data.task) : null;
+    if (finalized && !assigneesUnavailable) {
+      const fresh = await getTaskById(finalizedFocus.taskId);
+      if (fresh.data) finalized = fresh.data;
+    }
     return {
-      data: rpcRes.data.task ? normalizeTaskRow(rpcRes.data.task) : null,
+      data: finalized,
       error: null,
       recorded: Boolean(rpcRes.data.recorded),
       duplicate: Boolean(rpcRes.data.duplicate),

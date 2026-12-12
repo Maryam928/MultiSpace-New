@@ -41,6 +41,7 @@ import {
   PLAN_STYLES,
   saveAvailability,
 } from '../../lib/planning';
+import { personalTaskView } from '../../lib/taskAssignees';
 
 const MAX_HORIZON_DAYS = 60;
 
@@ -339,7 +340,9 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
     () => (baseline ? buildPlan(tasks, { ...planOptions, keepBlocks: baselineKeepBlocks(baseline, now) }) : freshPlan),
     [baseline, tasks, planOptions, now, freshPlan],
   );
-  const changes = useMemo(() => diffBaseline(baseline, plan, tasks, now), [baseline, plan, tasks, now]);
+  // The accepted plan compares MY status and estimate, not the shared summary.
+  const personalTasks = useMemo(() => tasks.map((t) => personalTaskView(t, userId) || t), [tasks, userId]);
+  const changes = useMemo(() => diffBaseline(baseline, plan, personalTasks, now), [baseline, plan, personalTasks, now]);
 
   const storeBaseline = useCallback(
     (value) => {
@@ -355,15 +358,16 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
     [baselineKey],
   );
   /** Accept what is shown now (keeps steady blocks). */
-  const acceptPlan = useCallback(() => storeBaseline(createBaseline(plan, tasks, Date.now())), [storeBaseline, plan, tasks]);
+  const acceptPlan = useCallback(() => storeBaseline(createBaseline(plan, personalTasks, Date.now())), [storeBaseline, plan, personalTasks]);
   /** Throw away the accepted plan and accept a freshly computed one. */
   const replanFromScratch = useCallback(
-    () => storeBaseline(createBaseline(freshPlan, tasks, Date.now())),
-    [storeBaseline, freshPlan, tasks],
+    () => storeBaseline(createBaseline(freshPlan, personalTasks, Date.now())),
+    [storeBaseline, freshPlan, personalTasks],
   );
 
   return {
     now,
+    personalTasks,
     plan,
     baseline,
     changes,

@@ -9,7 +9,8 @@ import { useToast } from '../../contexts/ToastContext';
 import { useT } from '../../contexts/LanguageContext';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import {
-  MEMORY_CONSENT_TEXT_AR as C,
+  MEMORY_CONSENT_TEXT_AR,
+  MEMORY_CONSENT_TEXT_EN,
   enableMemory,
   forgetMemory,
   getMemorySettings,
@@ -36,6 +37,7 @@ export default function MemorySettingsCard() {
   const { workspaces } = useWorkspaces();
   const isAr = lang === 'ar';
   const tr = (en, ar) => (isAr ? ar : en);
+  const C = isAr ? MEMORY_CONSENT_TEXT_AR : MEMORY_CONSENT_TEXT_EN;
 
   const [settings, setSettings] = useState(null);
   const [stats, setStats] = useState({ captured: 0, imported: 0 });
@@ -103,13 +105,13 @@ export default function MemorySettingsCard() {
   };
 
   if (loading) {
-    return <Card><CardHeader title={tr('MIA Personal Memory', C.title)} icon={Brain} /><p className="text-xs text-ink-400">{tr('Loading…', 'بيحمّل…')}</p></Card>;
+    return <Card><CardHeader title={C.title} icon={Brain} /><p className="text-xs text-ink-400">{tr('Loading…', 'بيحمّل…')}</p></Card>;
   }
 
   if (loadError) {
     return (
       <Card>
-        <CardHeader title={tr('MIA Personal Memory', C.title)} icon={Brain} />
+        <CardHeader title={C.title} icon={Brain} />
         <p className="text-xs text-rose-600">
           {tr('MIA memory is not available yet on this server.', 'ذاكرة MIA مش متاحة لسه على السيرفر ده.')} ({loadError.message})
         </p>
@@ -117,12 +119,12 @@ export default function MemorySettingsCard() {
     );
   }
 
-  // ── Not consented: show the approved consent text exactly ──────────────────
+  // ── Not consented: show the approved consent text (in the site language) ──────────────────
   if (!settings) {
     return (
       <Card>
-        <CardHeader title={tr('MIA Personal Memory', C.title)} icon={Brain} />
-        <div dir="rtl" lang="ar" className="space-y-3 text-sm leading-relaxed text-ink-700 dark:text-ink-200">
+        <CardHeader title={C.title} icon={Brain} />
+        <div className="space-y-3 text-sm leading-relaxed text-ink-700 dark:text-ink-200">
           <p>{C.intro}</p>
           <p>{C.recorded}</p>
           <ul className="list-disc space-y-1 ps-5">
@@ -142,7 +144,7 @@ export default function MemorySettingsCard() {
   return (
     <Card>
       <CardHeader
-        title={tr('MIA Personal Memory', C.title)}
+        title={C.title}
         icon={Brain}
         subtitle={active
           ? tr('Recording is on', 'التسجيل شغّال')
@@ -184,7 +186,7 @@ export default function MemorySettingsCard() {
         <MemoryInsightsPanel />
 
         <div className="space-y-2 rounded-xl border border-ink-200 p-3 dark:border-ink-700">
-          <p className="font-semibold text-ink-900 dark:text-white">{tr('Forget part of your history', 'امسحي جزء من تاريخك')}</p>
+          <p className="font-semibold text-ink-900 dark:text-white">{tr('Forget part of your history', 'مسح جزء من تاريخك')}</p>
           <div className="flex flex-wrap gap-2">
             <Select
               aria-label={tr('Period', 'الفترة')}
@@ -201,22 +203,22 @@ export default function MemorySettingsCard() {
               className="w-auto"
             />
             <Button variant="danger" icon={Eraser} onClick={() => setConfirmForget(true)}>
-              {tr('Forget', 'امسحي')}
+              {tr('Forget', 'مسح')}
             </Button>
           </div>
-          <p className="text-xs text-ink-400">{tr('Only your memory is affected. Tasks and files are not deleted.', 'ده بيمسح من ذاكرتك إنتي بس. المهام والملفات مش هتتحذف.')}</p>
+          <p className="text-xs text-ink-400">{tr('Only your memory is affected. Tasks and files are not deleted.', 'ده بيمسح من ذاكرتك بس. المهام والملفات مش هتتحذف.')}</p>
         </div>
       </div>
 
       <Modal
         open={confirmForget}
         onClose={() => busy !== 'forget' && setConfirmForget(false)}
-        title={tr('Forget this history?', 'تمسحي التاريخ ده؟')}
+        title={tr('Forget this history?', 'مسح التاريخ ده؟')}
         size="sm"
         footer={(
           <>
             <Button variant="ghost" onClick={() => setConfirmForget(false)} disabled={busy === 'forget'}>{tr('Cancel', 'إلغاء')}</Button>
-            <Button variant="danger" icon={Eraser} loading={busy === 'forget'} onClick={handleForget}>{tr('Forget permanently', 'امسحي نهائياً')}</Button>
+            <Button variant="danger" icon={Eraser} loading={busy === 'forget'} onClick={handleForget}>{tr('Forget permanently', 'مسح نهائي')}</Button>
           </>
         )}
       >

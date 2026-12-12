@@ -16,9 +16,15 @@
  * - Tasks may be split across free slots [preemption at slot boundaries], never into
  *   pieces shorter than minBlockMinutes unless that is all that remains.
  * - Deadlines are never changed; the engine only reports risk or infeasibility.
+ * - Multi-assignee tasks: each person gets an independent plan. A shared task is planned
+ *   only for its assignees, with THEIR status and remaining estimate. Other members'
+ *   tasks are returned as read-only `teammateTasks` (never planned) when includeOthers is on.
+ *   Dependencies always use the shared status: a prerequisite stays open until every
+ *   assignee has finished it.
  */
 import { buildFreeSlots, normalizeAvailability } from './availability.js';
 import { DAY_MS, MINUTE_MS, toMs, zonedParts } from './time.js';
+import { hasAssignees, personalTaskView } from '../taskAssignees.js';
 
 /**
  * Scheduling styles (user-facing names live in i18n, never algorithm names):
@@ -106,13 +112,36 @@ export function buildPlan(tasks = [], options = {}) {
   const warnings = [];
   const results = [];
 
-  // 1) Scope: one space or all, and by default only the current user's tasks.
-  const scoped = (Array.isArray(tasks) ? tasks : []).filter((t) => {
-    if (!t || t.id === undefined || t.id === null) return false;
-    if (workspaceId && String(t.workspace_id) !== String(workspaceId)) return false;
-    if (!includeOthers && userId && t.user_id && String(t.user_id) !== String(userId)) return false;
-    return true;
-  });
+  // 1) Scope: one space or all, and only the current user's work.
+  //    Shared tasks become the user's personal view (their status and estimate).
+  const scoped = [];
+  const teammateTasks = [];
+  for (const t of Array.isArray(tasks) ? tasks : []) {
+    if (!t || t.id === undefined || t.id === null) continue;
+    if (workspaceId && String(t.workspace_id) !== String(workspaceId)) continue;
+    if (hasAssignees(t)) {
+      const mine = userId ? personalTaskView(t, userId) : t;
+      if (mine) {
+        scoped.push(mine);
+      } else if (includeOthers) {
+        const st = normalizeStatus(t.status);
+        if (st !== 'done' && st !== 'cancelled') {
+          teammateTasks.push({
+            taskId: String(t.id),
+            title: t.title || '',
+            workspaceId: t.workspace_id ?? null,
+            taskStatus: st,
+            deadline: t.deadline || null,
+            assignees: t.assignees.length,
+          });
+        }
+      }
+      continue;
+    }
+    // Rows without assignee data (database not migrated yet): previous behaviour.
+    if (!includeOthers && userId && t.user_id && String(t.user_id) !== String(userId)) continue;
+    scoped.push(t);
+  }
 
   // 2) Classify.
   const candidates = [];
@@ -451,6 +480,7 @@ export function buildPlan(tasks = [], options = {}) {
     style,
     blocks,
     tasks: results,
+    teammateTasks,
     warnings,
     totals: {
       freeMinutes: originalSlots.reduce((sum, s) => sum + s.minutes, 0),

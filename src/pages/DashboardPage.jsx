@@ -102,6 +102,8 @@ export default function DashboardPage() {
           (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
         deadline: data.deadline,
         arrivalAt: data.arrivalAt,
+        assigneeIds: data.assigneeIds,
+        myAssignment: data.myAssignment,
       });
       if (apiErr) {
         const friendly = friendlyTaskError(apiErr);
@@ -128,6 +130,8 @@ export default function DashboardPage() {
       estimatedMinutes: data.estimatedMinutes,
       deadline: data.deadline,
       arrivalAt: data.arrivalAt,
+      assigneeIds: data.assigneeIds,
+      myAssignment: data.myAssignment,
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
@@ -414,6 +418,7 @@ export default function DashboardPage() {
       <TaskDetailsModal
         task={selected}
         onClose={() => setSelected(null)}
+        onTaskUpdated={(u) => { setSelected(u); refreshWorkspaces(true); }}
         onMarkDone={realTasks.length > 0 ? () => handleToggleDone(selected) : undefined}
         onEdit={realTasks.length > 0 ? (tItem) => setEditingTask(tItem) : undefined}
         onDelete={realTasks.length > 0 ? () => setDeletingTask(selected) : undefined}

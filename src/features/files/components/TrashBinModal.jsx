@@ -170,8 +170,8 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
     memory_unavailable: tr('Not deleted: removing from MIA memory is not available on this server yet', 'ماتحذفتش: المسح من ذاكرة MIA مش متاح على السيرفر لسه'),
     not_permitted: tr('Not allowed: only the uploader / an editor / the space owner can delete it', 'مش مسموح: الحذف للي رفعها أو للمحرر أو لصاحب المساحة بس'),
     not_found: tr('Already gone', 'مش موجودة أصلاً'),
-    no_access: tr('You are no longer a member of this space, so you can’t delete it for others', 'إنتي مابقيتيش عضوة في المساحة دي، فمينفعش تحذفيها عند الباقيين'),
-    error: tr('Failed — try again', 'فشل — جرّبي تاني'),
+    no_access: tr('You are no longer a member of this space, so you can’t delete it for others', 'العضوية في المساحة دي انتهت، فمينفعش تتحذف عند الباقيين'),
+    error: tr('Failed — try again', 'فشل — إعادة المحاولة'),
   }[status]);
   const legacyReason = (r) => ({
     not_found: tr('no longer exists', 'مابقتش موجودة'),
@@ -203,7 +203,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
       title={tr('Trash', 'سلة المهملات')}
       description={tr(
         'Items here are hidden for you only. Other members of shared spaces still see them.',
-        'الحاجات هنا مخفية عندك إنتي بس. باقي أعضاء المساحات المشتركة لسه شايفينها.',
+        'الحاجات هنا مخفية عندك بس. باقي أعضاء المساحات المشتركة لسه شايفينها.',
       )}
       size="lg"
     >
@@ -244,7 +244,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
                 {tr('Also delete from MIA memory', 'احذف من ذاكرة MIA أيضًا')}
                 <span className="block text-ink-400">{tr(
                   'Only your own memory. If unchecked, your history of these items is kept.',
-                  'ذاكرتك إنتي بس. لو مش متعلّم، تاريخك مع العناصر دي بيفضل محفوظ.',
+                  'ذاكرتك بس. لو مش متعلّم، تاريخك مع العناصر دي بيفضل محفوظ.',
                 )}</span>
               </span>
             </label>
@@ -285,7 +285,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
                   {tr(`${report.failed.length} item(s) from this device's old Trash couldn't be moved`, `${report.failed.length} عنصر من سلة الجهاز القديمة ماتنقلوش`)}
                 </p>
                 <Button size="sm" variant="secondary" icon={RefreshCw} onClick={async () => { await migrateLocalTrashOnce(user?.id); await afterChange(); }}>
-                  {tr('Try again', 'جرّبي تاني')}
+                  {tr('Try again', 'إعادة المحاولة')}
                 </Button>
               </div>
               <ul className="space-y-1">
@@ -294,7 +294,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
                     <span className="min-w-0 flex-1 truncate">{f.name || f.id} · {legacyReason(f.reason)}</span>
                     {f.id && (
                       <button type="button" className="shrink-0 underline" onClick={() => { discardLegacyTrashItem(f.type, f.id); setReport(getTrashMigrationReport()); }}>
-                        {tr('Remove from list', 'شيليها من القايمة')}
+                        {tr('Remove from list', 'إزالة من القايمة')}
                       </button>
                     )}
                   </li>
@@ -401,7 +401,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <Button size="sm" variant="ghost" icon={RotateCcw} loading={busyId === item.key} onClick={() => handleRestore(item)}>
-                        {item.row.access_lost ? tr('Remove from Trash', 'شيليها من السلة') : tr('Restore', 'استعادة')}
+                        {item.row.access_lost ? tr('Remove from Trash', 'إزالة من السلة') : tr('Restore', 'استعادة')}
                       </Button>
                       <Button
                         size="sm"

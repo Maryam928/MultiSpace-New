@@ -154,6 +154,8 @@ export default function SpaceOverviewPage() {
       originalEstimatedMinutes: (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
       deadline: data.deadline,
       arrivalAt: data.arrivalAt,
+      assigneeIds: data.assigneeIds,
+      myAssignment: data.myAssignment,
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
@@ -454,6 +456,7 @@ export default function SpaceOverviewPage() {
         <TaskDetailsModal
           task={selectedTask}
           onClose={() => setSelectedTask(null)}
+          onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelectedTask(u); refreshWorkspaces(true); }}
           onMarkDone={!isReadOnly ? () => handleToggleDone(selectedTask) : undefined}
           onEdit={!isReadOnly ? (task) => { setSelectedTask(null); setEditingTask(task); } : undefined}
           onDelete={!isReadOnly ? () => { const task = selectedTask; setSelectedTask(null); setDeletingTask(task); } : undefined}

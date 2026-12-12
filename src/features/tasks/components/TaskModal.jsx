@@ -4,6 +4,11 @@ import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
 import { TASK_STATUSES } from '../../../lib/constants';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useT } from '../../../contexts/LanguageContext';
+import { useWorkspaces } from '../../../contexts/WorkspaceContext';
+import { getMyAssignment, hasAssignees } from '../../../lib/taskAssignees';
+import AssigneeSelector from './AssigneeSelector';
 
 const TITLE_MAX = 200;
 const MINUTES_MIN = 1;
@@ -40,6 +45,17 @@ export default function TaskModal({
   onSave,
 }) {
   const isEdit = Boolean(initialTask);
+  const { user } = useAuth();
+  const { t } = useT();
+  const { getSpace } = useWorkspaces();
+  const userId = user?.id ? String(user.id) : null;
+
+  // Shared task (has assignee data): status and estimate are personal, edited for MY part only.
+  // A task that only I work on behaves exactly as before (no "my part" wording).
+  const onlyMine = hasAssignees(initialTask) && initialTask.assignees.length === 1 && String(initialTask.assignees[0].user_id) === userId;
+  const sharedMode = isEdit && hasAssignees(initialTask) && !onlyMine;
+  const mine = sharedMode ? getMyAssignment(initialTask, userId) : null;
+  const isCancelledTask = initialTask?.status === 'cancelled' || initialTask?.status === 'canceled';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -49,6 +65,7 @@ export default function TaskModal({
   const [arrivalAt, setArrivalAt] = useState('');
   const [deadline, setDeadline] = useState('');
   const [selectedWorkspace, setSelectedWorkspace] = useState('');
+  const [assigneeIds, setAssigneeIds] = useState([]);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,9 +83,14 @@ export default function TaskModal({
       if (initialTask) {
         setTitle(initialTask.title || '');
         setDescription(initialTask.description || '');
-        setStatus(initialTask.status || 'todo');
+        setStatus(sharedMode && mine && !isCancelledTask ? mine.status : initialTask.status || 'todo');
+        setAssigneeIds(
+          hasAssignees(initialTask)
+            ? initialTask.assignees.map((a) => String(a.user_id))
+            : [String(initialTask.user_id || userId || '')].filter(Boolean),
+        );
         setPriority(Number(initialTask.priority) || 2);
-        const initEst = initialTask.estimated_minutes ?? initialTask.estimatedMinutes;
+        const initEst = mine ? mine.estimated_minutes : initialTask.estimated_minutes ?? initialTask.estimatedMinutes;
         setEstimatedMinutes(
           initEst !== undefined && initEst !== null && Number.isFinite(Number(initEst))
             ? Math.max(0, Number(initEst))
@@ -89,6 +111,7 @@ export default function TaskModal({
         setArrivalAt('');
         setDeadline('');
         setSelectedWorkspace(workspaceId || defaultWorkspaceId || workspaces[0]?.id || '');
+        setAssigneeIds(userId ? [userId] : []);
       }
       setError(null);
       setSubmitting(false);
@@ -103,6 +126,25 @@ export default function TaskModal({
       setSelectedWorkspace(defaultWorkspaceId || workspaces[0].id);
     }
   }, [open, selectedWorkspace, workspaceId, defaultWorkspaceId, workspaces]);
+
+  // The space whose members can be assigned, and whether I may change assignees.
+  const targetSpaceId = isEdit ? initialTask?.workspace_id : selectedWorkspace || workspaceId;
+  const targetSpace = targetSpaceId ? getSpace?.(targetSpaceId) : null;
+  const canManageAssignees = Boolean(targetSpace) && !targetSpace.is_readonly && targetSpace.my_role !== 'viewer';
+  // In a shared task only assignees have a personal estimate to edit.
+  const estimateLocked = sharedMode && !mine;
+
+  // A new space means new members: start again from "me".
+  const changeWorkspace = (id) => {
+    setSelectedWorkspace(id);
+    setAssigneeIds(userId ? [userId] : []);
+  };
+
+  const statusOptions = !sharedMode
+    ? TASK_STATUSES
+    : mine
+      ? TASK_STATUSES
+      : TASK_STATUSES.filter((s) => s.value === initialTask.status || s.value === 'cancelled' || (isCancelledTask && s.value === 'todo'));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -120,7 +162,7 @@ export default function TaskModal({
       return;
     }
     const minutes = Number(estimatedMinutes);
-    if (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX) {
+    if (!estimateLocked && (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX)) {
       setError(`Estimated time must be a whole number between ${MINUTES_MIN} and ${MINUTES_MAX} minutes.`);
       return;
     }
@@ -158,13 +200,30 @@ export default function TaskModal({
         ? initialTask.arrival_at
         : null;
 
+    if (canManageAssignees && assigneeIds.length === 0) {
+      setError(t('tasks.assignees.minOne'));
+      setSubmitting(false);
+      return;
+    }
+
+    // Shared task: the task row only changes when it is cancelled / un-cancelled;
+    // my own status and estimate go to my assignment.
+    const wantsCancel = status === 'cancelled';
+    const sharedStatus = wantsCancel ? 'cancelled' : isCancelledTask ? status : initialTask?.status;
+    const initialIds = hasAssignees(initialTask) ? initialTask.assignees.map((a) => String(a.user_id)).sort().join(',') : null;
+    const assigneesChanged = isEdit ? initialIds !== [...assigneeIds].sort().join(',') : true;
+
     const payload = {
       workspaceId: selectedWorkspace || workspaceId,
       title: trimmedTitle,
       description: description.trim() || null,
-      status,
+      status: sharedMode ? sharedStatus : status,
       priority: Number(priority),
-      estimatedMinutes: minutes,
+      estimatedMinutes: estimateLocked ? Number(initialTask?.estimated_minutes) || 0 : minutes,
+      ...(sharedMode
+        ? { myAssignment: mine ? { status: wantsCancel ? undefined : status, estimatedMinutes: minutes } : null }
+        : {}),
+      ...(canManageAssignees && assigneesChanged && assigneeIds.length ? { assigneeIds } : {}),
       arrivalAt: arrivalAt
         ? new Date(arrivalAt).toISOString()
         : (preservedPastArrival || new Date().toISOString()),
@@ -241,19 +300,35 @@ export default function TaskModal({
             <Select
               id={spaceId}
               value={selectedWorkspace}
-              onChange={(e) => setSelectedWorkspace(e.target.value)}
+              onChange={(e) => changeWorkspace(e.target.value)}
               options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
             />
           </Field>
         )}
 
+        {targetSpaceId && (
+          <AssigneeSelector
+            workspaceId={targetSpaceId}
+            value={assigneeIds}
+            onChange={setAssigneeIds}
+            currentUserId={userId}
+            disabled={!canManageAssignees}
+          />
+        )}
+
+        {sharedMode && (
+          <p className="rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-600 dark:bg-ink-850 dark:text-ink-300">
+            {mine ? t('tasks.assignees.myHint') : t('tasks.assignees.notAssignedHint')}
+          </p>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Status" htmlFor={statusId}>
+          <Field label={sharedMode ? (mine ? t('tasks.assignees.myStatus') : t('tasks.assignees.statusShared')) : 'Status'} htmlFor={statusId}>
             <Select
               id={statusId}
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              options={TASK_STATUSES}
+              options={statusOptions}
             />
           </Field>
 
@@ -273,9 +348,9 @@ export default function TaskModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field
-            label="Estimated Duration (min)"
+            label={sharedMode && mine ? t('tasks.assignees.myEstimate') : 'Estimated Duration (min)'}
             htmlFor={estId}
-            hint="Expected time needed to complete this task"
+            hint={estimateLocked ? t('tasks.assignees.notAssignedHint') : 'Expected time needed to complete this task'}
           >
             <Input
               id={estId}
@@ -284,7 +359,8 @@ export default function TaskModal({
               max={MINUTES_MAX}
               value={estimatedMinutes}
               onChange={(e) => setEstimatedMinutes(e.target.value)}
-              required
+              disabled={estimateLocked}
+              required={!estimateLocked}
             />
           </Field>
 
