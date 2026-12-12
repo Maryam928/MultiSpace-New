@@ -100,7 +100,7 @@ export default function ResourcesPage() {
 
   if (spacesLoading && !workspaces.length) {
     return (
-      <div className="flex min-h-64 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+      <div className="flex min-h-64 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
         <Spinner className="size-8 text-brand-500" />
         <span className="ms-3 text-sm text-ink-500">Loading resources data…</span>
       </div>

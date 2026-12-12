@@ -9,5 +9,5 @@ import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 export default function SpaceMiaPage() {
   const { workspace } = useSpaceScope();
   if (!workspace) return null; // SpaceLayout already shows loading / not-found states
-  return <MiaChat key={workspace.id} workspace={workspace} />;
+  return <MiaChat key={workspace.id} workspace={workspace} belowHeader />;
 }

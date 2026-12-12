@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ExternalLink,
   AlertTriangle,
-  Loader2,
   RefreshCw,
   Globe,
   ShieldAlert,
 } from 'lucide-react';
+import Spinner from '../../../components/ui/Spinner';
 import { checkEmbedCompatibility } from '../../../services/appCompatibility.service';
 import BrandAppIcon from './BrandAppIcon';
 import { useT } from '../../../contexts/LanguageContext';
@@ -171,7 +171,7 @@ export default function AppIframeView({
               className="size-14 opacity-90"
             />
             <span className="absolute -bottom-1 -end-1 flex size-5 items-center justify-center rounded-full bg-white shadow dark:bg-ink-800">
-              <Loader2 className="size-3.5 animate-spin text-brand-500" />
+              <Spinner className="size-3.5 text-brand-500" />
             </span>
           </div>
           <p className="text-sm font-semibold text-ink-700 dark:text-ink-200">

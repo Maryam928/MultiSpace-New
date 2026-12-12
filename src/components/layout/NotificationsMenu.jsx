@@ -11,6 +11,7 @@ import { useT } from '../../contexts/LanguageContext';
 import { STORAGE_QUOTA_BYTES } from '../../lib/constants';
 import { formatRelative } from '../../utils/format';
 import { cn } from '../../utils/cn';
+import { useScheduleAlerts } from '../../features/scheduler/useScheduleAlerts';
 
 const READ_KEY = 'ms-read-notifications';
 const NOTIF_PREFS_KEY = 'ms-notifications';
@@ -52,6 +53,10 @@ export default function NotificationsMenu() {
   const navigate = useNavigate();
 
   const [readSet, setReadSet] = useState(readIds);
+  const [deadlinePrefOn] = useState(() => readPrefs().deadlines);
+  // Schedule alerts (Important Event preparation, impossible deadlines, conflicts,
+  // work that no longer fits) follow the same "deadline reminders" preference.
+  const scheduleAlerts = useScheduleAlerts(tasks, t, lang, deadlinePrefOn);
 
   const spaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
 
@@ -135,10 +140,10 @@ export default function NotificationsMenu() {
       created_at: n.created_at,
     }));
 
-    const combined = [...invites, ...fromApps, ...list];
+    const combined = [...invites, ...fromApps, ...list, ...scheduleAlerts];
     combined.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     return combined.slice(0, 15);
-  }, [tasks, files, incomingInvites, appNotifications, t, isAr]);
+  }, [tasks, files, incomingInvites, appNotifications, t, isAr, scheduleAlerts]);
 
   const isItemRead = (n) => (n.type === 'app' ? n.isRead : readSet.has(n.id));
   const unread = items.filter((n) => !isItemRead(n)).length;

@@ -8,7 +8,7 @@ import { cn } from '../../utils/cn';
  *   {({ close }) => <div>…</div>}
  * </Dropdown>
  */
-export default function Dropdown({ trigger, children, align = 'end', width = 'w-72', className }) {
+export default function Dropdown({ trigger, children, align = 'end', side = 'bottom', block = false, width = 'w-72', className }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -32,12 +32,13 @@ export default function Dropdown({ trigger, children, align = 'end', width = 'w-
   const toggle = () => setOpen((v) => !v);
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={cn('relative', block && 'w-full')}>
       {trigger({ open, toggle })}
       {open && (
         <div
           className={cn(
-            'absolute top-full z-50 mt-2 animate-pop-in overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-850',
+            'absolute z-50 ms-dropdown overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-850',
+            side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
             align === 'end' ? 'end-0' : 'start-0',
             width,
             className,

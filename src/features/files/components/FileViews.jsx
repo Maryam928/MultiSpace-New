@@ -31,7 +31,7 @@ function SpaceTag({ space }) {
 
 export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, getSpace, getFolderLabel }) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="ms-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {files.map((f) => {
         const space = getSpace ? getSpace(f.workspace_id) : null;
         const displayName = f.title || f.name || f.file_name;
@@ -42,7 +42,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
             as="div"
             interactive
             onClick={() => onSelect(f)}
-            className="group flex flex-col justify-between text-start cursor-pointer hover:border-brand-300 dark:hover:border-brand-500/40"
+            className="group ms-lift flex flex-col justify-between text-start cursor-pointer hover:border-brand-300 dark:hover:border-brand-500/40"
             padded={false}
           >
             <div className="p-4">
@@ -118,10 +118,10 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
 
 export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, showSpace, getSpace, getFolderLabel, folderHeader = 'Folder' }) {
   return (
-    <div className="overflow-hidden rounded-3xl border border-ink-200/70 bg-white shadow-soft dark:border-ink-800 dark:bg-ink-900">
+    <div className="overflow-hidden rounded-xl border border-ink-200 bg-white px-2 dark:border-ink-800 dark:bg-ink-900">
       <div className="overflow-x-auto">
         <table className="w-full text-start text-sm">
-          <thead className="border-b border-ink-100 bg-ink-50/75 text-xs font-semibold text-ink-500 dark:border-ink-800 dark:bg-ink-850 dark:text-ink-400">
+          <thead className="border-b border-ink-200 text-[11px] font-semibold tracking-[0.06em] text-ink-700 dark:border-ink-800 dark:text-ink-400">
             <tr>
               <th scope="col" className="px-4 py-3.5 text-start font-semibold">Document / File</th>
               {showSpace && <th scope="col" className="px-3 py-3.5 text-start font-semibold">Space</th>}
@@ -143,14 +143,14 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
                 <tr
                   key={f.id}
                   onClick={() => onSelect(f)}
-                  className="group cursor-pointer transition hover:bg-brand-50/30 dark:hover:bg-brand-500/5"
+                  className="ms-item-in group cursor-pointer transition hover:bg-ink-50 dark:hover:bg-ink-850"
                 >
                   <td className="px-4 py-3 align-middle">
                     <div className="flex items-center gap-3">
                       <FileTypeIcon mime={f.mime_type} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <p className="font-semibold text-ink-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300 truncate max-w-xs">
+                          <p className="text-[13.5px] font-semibold text-ink-900 group-hover:text-brand-700 dark:text-white dark:group-hover:text-brand-300 truncate max-w-xs">
                             {displayName}
                           </p>
                           {f.linked_task_id && (

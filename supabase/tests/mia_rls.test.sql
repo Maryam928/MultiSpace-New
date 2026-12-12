@@ -1,141 +1,164 @@
 -- =============================================================================
--- MIA RLS isolation test. Requires 20261129120000_mia_assistant.sql to be applied
--- (or prepended in the same transaction).
--- Everything runs in ONE transaction and always ends with an exception, so nothing is
--- ever saved. Success message: "ALL MIA RLS TESTS PASSED".
+-- MIA RLS isolation test. Requires 20261129120000_mia_assistant.sql.
+-- All fixtures are rolled back at the end of the test.
 -- =============================================================================
-do $$
-declare
-  a  uuid := gen_random_uuid();   -- space owner
-  b  uuid := gen_random_uuid();   -- stranger
-  m  uuid := gen_random_uuid();   -- member of A's space
-  wa uuid := gen_random_uuid();   -- A's space
-  wb uuid := gen_random_uuid();   -- B's space
-  ca uuid := gen_random_uuid();   -- A's conversation in wa
-  cm uuid := gen_random_uuid();   -- M's conversation in wa
-  n  int;
-  failures text := '';
-  cb uuid := gen_random_uuid();   -- B's conversation for constraint tests
-begin
-  -- ── Fixtures (as the migration owner) ─────────────────────────────────────
-  insert into auth.users (id, instance_id, aud, role, email)
-  values (a, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'mia-a-' || a || '@test.invalid'),
-         (b, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'mia-b-' || b || '@test.invalid'),
-         (m, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'mia-m-' || m || '@test.invalid');
 
-  insert into public.workspaces (id, user_id, name, type) values (wa, a, 'A space', 'study'), (wb, b, 'B space', 'work');
-  insert into public.workspace_members (workspace_id, user_id) values (wa, m);
+begin;
+select plan(21);
 
-  insert into public.mia_conversations (id, user_id, workspace_id, title) values (ca, a, wa, 'A chat'), (cm, m, wa, 'M chat');
-  insert into public.mia_messages (conversation_id, user_id, role, content)
-  values (ca, a, 'user', 'hello from A'), (ca, a, 'assistant', 'hi A'), (cm, m, 'user', 'hello from M');
+create temporary table mia_test_ids (
+  a uuid, b uuid, m uuid, wa uuid, wb uuid, ca uuid, cm uuid, cb uuid
+) on commit drop;
+grant select on mia_test_ids to authenticated;
+insert into pg_temp.mia_test_ids
+values (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+        gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid());
 
-  -- ── As A (owner) ──────────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
+-- Fixtures (as the migration owner).
+insert into auth.users (id, instance_id, aud, role, email)
+select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', email
+from (
+  select a as id, 'mia-a-' || a || '@test.invalid' as email from pg_temp.mia_test_ids
+  union all
+  select b, 'mia-b-' || b || '@test.invalid' from pg_temp.mia_test_ids
+  union all
+  select m, 'mia-m-' || m || '@test.invalid' from pg_temp.mia_test_ids
+) users;
+insert into public.workspaces (id, user_id, name, type)
+select wa, a, 'A space', 'study' from pg_temp.mia_test_ids
+union all
+select wb, b, 'B space', 'work' from pg_temp.mia_test_ids;
+insert into public.workspace_members (workspace_id, user_id)
+select wa, m from pg_temp.mia_test_ids;
+insert into public.mia_conversations (id, user_id, workspace_id, title)
+select ca, a, wa, 'A chat' from pg_temp.mia_test_ids
+union all
+select cm, m, wa, 'M chat' from pg_temp.mia_test_ids;
+insert into public.mia_messages (conversation_id, user_id, role, content)
+select ca, a, 'user', 'hello from A' from pg_temp.mia_test_ids
+union all
+select ca, a, 'assistant', 'hi A' from pg_temp.mia_test_ids
+union all
+select cm, m, 'user', 'hello from M' from pg_temp.mia_test_ids;
 
-  select count(*) into n from public.mia_conversations;
-  if n <> 1 then failures := failures || format('[A sees %s conversations, expected 1] ', n); end if;
-  select count(*) into n from public.mia_messages;
-  if n <> 2 then failures := failures || format('[A sees %s messages, expected 2] ', n); end if;
+-- As A (owner).
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', a, 'role', 'authenticated')::text from pg_temp.mia_test_ids), true);
+set local role authenticated;
+select is((select count(*)::int from public.mia_conversations), 1, 'A sees only own conversation');
+select is((select count(*)::int from public.mia_messages), 2, 'A sees only own messages');
+select throws_ok(
+  $$insert into public.mia_messages (conversation_id, user_id, role, content)
+    select ca, a, 'assistant', 'forged' from pg_temp.mia_test_ids$$,
+  '42501', null, 'A cannot insert messages from the browser'
+);
+select throws_ok(
+  $$insert into public.mia_conversations (user_id, workspace_id)
+    select a, wa from pg_temp.mia_test_ids$$,
+  '42501', null, 'A cannot insert conversations from the browser'
+);
+update public.mia_conversations set title = 'Renamed' where id = (select ca from pg_temp.mia_test_ids);
+select is(
+  (select count(*)::int from public.mia_conversations
+   where id = (select ca from pg_temp.mia_test_ids) and title = 'Renamed'),
+  1, 'A can rename own conversation'
+);
+select throws_ok(
+  $$update public.mia_conversations set workspace_id = (select wb from pg_temp.mia_test_ids)
+    where id = (select ca from pg_temp.mia_test_ids)$$,
+  '42501', null, 'A cannot move own conversation to another Space'
+);
+update public.mia_conversations set title = 'Hacked' where id = (select cm from pg_temp.mia_test_ids);
+reset role;
+select is(
+  (select count(*)::int from public.mia_conversations
+   where id = (select cm from pg_temp.mia_test_ids) and title = 'M chat'),
+  1, 'A cannot rename M conversation in the same Space'
+);
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', a, 'role', 'authenticated')::text from pg_temp.mia_test_ids), true);
+set local role authenticated;
+delete from public.mia_conversations where id = (select cm from pg_temp.mia_test_ids);
+reset role;
+select is(
+  (select count(*)::int from public.mia_conversations where id = (select cm from pg_temp.mia_test_ids)),
+  1, 'A cannot delete M conversation in the same Space'
+);
 
-  -- A cannot insert (server-only writes)
-  begin
-    insert into public.mia_messages (conversation_id, user_id, role, content) values (ca, a, 'assistant', 'forged');
-    failures := failures || '[A inserted a message] ';
-  exception when insufficient_privilege then null;
-  end;
-  begin
-    insert into public.mia_conversations (user_id, workspace_id) values (a, wa);
-    failures := failures || '[A inserted a conversation] ';
-  exception when insufficient_privilege then null;
-  end;
-  -- A can rename own conversation, but not move it to another space
-  update public.mia_conversations set title = 'Renamed' where id = ca;
-  get diagnostics n = row_count;
-  if n <> 1 then failures := failures || '[A could not rename own conversation] '; end if;
-  begin
-    update public.mia_conversations set workspace_id = wb where id = ca;
-    failures := failures || '[A changed workspace_id] ';
-  exception when insufficient_privilege then null;
-  end;
-  -- A cannot touch M's conversation in the same space
-  update public.mia_conversations set title = 'Hacked' where id = cm;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[A renamed M''s conversation] '; end if;
-  delete from public.mia_conversations where id = cm;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[A deleted M''s conversation] '; end if;
-  execute 'reset role';
+-- As B (stranger).
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', b, 'role', 'authenticated')::text from pg_temp.mia_test_ids), true);
+set local role authenticated;
+select is((select count(*)::int from public.mia_conversations), 0, 'B cannot see conversations');
+select is((select count(*)::int from public.mia_messages), 0, 'B cannot see messages');
+update public.mia_conversations set title = 'x' where id = (select ca from pg_temp.mia_test_ids);
+reset role;
+select is(
+  (select count(*)::int from public.mia_conversations
+   where id = (select ca from pg_temp.mia_test_ids) and title = 'Renamed'),
+  1, 'B cannot rename A conversation'
+);
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', b, 'role', 'authenticated')::text from pg_temp.mia_test_ids), true);
+set local role authenticated;
+delete from public.mia_conversations where id = (select ca from pg_temp.mia_test_ids);
+reset role;
+select is(
+  (select count(*)::int from public.mia_conversations where id = (select ca from pg_temp.mia_test_ids)),
+  1, 'B cannot delete A conversation'
+);
 
-  -- ── As B (stranger) ───────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  select count(*) into n from public.mia_conversations;
-  if n <> 0 then failures := failures || format('[B sees %s conversations] ', n); end if;
-  select count(*) into n from public.mia_messages;
-  if n <> 0 then failures := failures || format('[B sees %s messages] ', n); end if;
-  update public.mia_conversations set title = 'x' where id = ca;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[B renamed A''s conversation] '; end if;
-  delete from public.mia_conversations where id = ca;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[B deleted A''s conversation] '; end if;
-  execute 'reset role';
+-- As M (member of A Space).
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', m, 'role', 'authenticated')::text from pg_temp.mia_test_ids), true);
+set local role authenticated;
+select is((select count(*)::int from public.mia_conversations), 1, 'M sees only own conversation');
+select is((select count(*)::int from public.mia_messages), 1, 'M sees only own message');
+reset role;
 
-  -- ── As M (member of A's space) ────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('sub', m, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  select count(*) into n from public.mia_conversations;
-  if n <> 1 then failures := failures || format('[M sees %s conversations, expected 1 (own)] ', n); end if;
-  select count(*) into n from public.mia_messages;
-  if n <> 1 then failures := failures || format('[M sees %s messages, expected 1] ', n); end if;
-  execute 'reset role';
+-- M removed from the Space loses access to own conversation in it.
+delete from public.workspace_members
+where workspace_id = (select wa from pg_temp.mia_test_ids)
+  and user_id = (select m from pg_temp.mia_test_ids);
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', m, 'role', 'authenticated')::text from pg_temp.mia_test_ids), true);
+set local role authenticated;
+select is((select count(*)::int from public.mia_conversations), 0, 'removed M cannot see own conversation in Space');
+select is((select count(*)::int from public.mia_messages), 0, 'removed M cannot see messages in Space');
+reset role;
 
-  -- M removed from the space → loses access to own conversation in it
-  delete from public.workspace_members where workspace_id = wa and user_id = m;
-  perform set_config('request.jwt.claims', json_build_object('sub', m, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  select count(*) into n from public.mia_conversations;
-  if n <> 0 then failures := failures || format('[removed M still sees %s conversations] ', n); end if;
-  select count(*) into n from public.mia_messages;
-  if n <> 0 then failures := failures || format('[removed M still sees %s messages] ', n); end if;
-  execute 'reset role';
+-- Anonymous.
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+set local role anon;
+select throws_ok($$select count(*) from public.mia_conversations$$,
+  '42501', null, 'anonymous users cannot query conversations');
+reset role;
 
-  -- ── Anonymous ─────────────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
-  execute 'set local role anon';
-  begin
-    select count(*) into n from public.mia_conversations;
-    failures := failures || '[anon could query conversations] ';
-  exception when insufficient_privilege then null;
-  end;
-  execute 'reset role';
+-- Cascades.
+delete from public.mia_conversations where id = (select ca from pg_temp.mia_test_ids);
+select is(
+  (select count(*)::int from public.mia_messages where conversation_id = (select ca from pg_temp.mia_test_ids)),
+  0, 'messages cascade when their conversation is deleted'
+);
+delete from public.workspaces where id = (select wa from pg_temp.mia_test_ids);
+select is(
+  (select count(*)::int from public.mia_conversations where workspace_id = (select wa from pg_temp.mia_test_ids)),
+  0, 'conversations cascade when their Space is deleted'
+);
 
-  -- ── Cascades ──────────────────────────────────────────────────────────────
-  delete from public.mia_conversations where id = ca;
-  select count(*) into n from public.mia_messages where conversation_id = ca;
-  if n <> 0 then failures := failures || '[messages not cascaded on conversation delete] '; end if;
-  delete from public.workspaces where id = wa;
-  select count(*) into n from public.mia_conversations where workspace_id = wa;
-  if n <> 0 then failures := failures || '[conversations not cascaded on space delete] '; end if;
+-- Constraints.
+insert into public.mia_conversations (id, user_id, workspace_id)
+select cb, b, wb from pg_temp.mia_test_ids;
+select throws_ok(
+  $$insert into public.mia_messages (conversation_id, user_id, role, content)
+    select cb, b, 'system', 'x' from pg_temp.mia_test_ids$$,
+  '23514', null, 'message role must be user or assistant'
+);
+select throws_ok(
+  $$insert into public.mia_messages (conversation_id, user_id, role, content)
+    select cb, b, 'user', '' from pg_temp.mia_test_ids$$,
+  '23514', null, 'message content cannot be empty'
+);
 
-  -- ── Constraints ───────────────────────────────────────────────────────────
-  insert into public.mia_conversations (id, user_id, workspace_id) values (cb, b, wb);
-  begin
-    insert into public.mia_messages (conversation_id, user_id, role, content) values (cb, b, 'system', 'x');
-    failures := failures || '[role "system" accepted] ';
-  exception when check_violation then null;
-  end;
-  begin
-    insert into public.mia_messages (conversation_id, user_id, role, content) values (cb, b, 'user', '');
-    failures := failures || '[empty message accepted] ';
-  exception when check_violation then null;
-  end;
-
-  if failures <> '' then
-    raise exception 'MIA RLS TESTS FAILED: %', failures;
-  end if;
-  raise exception 'ALL MIA RLS TESTS PASSED (rolled back, nothing saved)';
-end;
-$$;
+select * from finish();
+rollback;

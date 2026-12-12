@@ -1,0 +1,133 @@
+/**
+ * MultiSpace · Planning engine · accepted plan & changes
+ * ------------------------------------------------------
+ * When the user accepts a plan we keep a small snapshot ("baseline"):
+ * its blocks plus, for each task, the values that matter for planning.
+ * Comparing the baseline with today's data tells us what changed:
+ *   - missed sessions: a planned block ended, the task is still open and
+ *     no focus time was recorded for it since the plan was accepted
+ *   - new tasks, finished/cancelled tasks
+ *   - edited deadline / estimate / Available From
+ *   - tasks whose first planned time moved noticeably
+ * Nothing here changes tasks or history; it only describes differences.
+ */
+import { MINUTE_MS, toMs } from './time.js';
+
+export const BASELINE_VERSION = 1;
+const MOVE_THRESHOLD_MIN = 30;
+
+const iso = (ms) => (ms === null ? null : new Date(ms).toISOString());
+const isOpen = (status) => !['done', 'completed', 'cancelled', 'canceled'].includes(String(status || 'todo').toLowerCase());
+
+function snapshotTask(task) {
+  return {
+    status: String(task.status || 'todo').toLowerCase(),
+    estimated_minutes: Number(task.estimated_minutes) || 0,
+    focus_seconds: Number(task.focus_seconds) || 0,
+    deadline: iso(toMs(task.deadline)),
+    arrival_at: iso(toMs(task.arrival_at)),
+  };
+}
+
+/** Snapshot of an accepted plan. `tasks` are the rows the plan was built from. */
+export function createBaseline(plan, tasks = [], acceptedAt = Date.now()) {
+  const planned = new Set(plan.tasks.map((r) => r.taskId));
+  const taskSnap = {};
+  for (const task of tasks) {
+    if (task && planned.has(String(task.id))) taskSnap[String(task.id)] = snapshotTask(task);
+  }
+  return {
+    version: BASELINE_VERSION,
+    acceptedAt: iso(toMs(acceptedAt)),
+    blocks: plan.blocks.map((b) => ({ taskId: b.taskId, workspaceId: b.workspaceId ?? null, start: b.start, end: b.end, minutes: b.minutes })),
+    tasks: taskSnap,
+  };
+}
+
+export function isValidBaseline(value) {
+  return Boolean(
+    value && value.version === BASELINE_VERSION && Array.isArray(value.blocks) && value.tasks && typeof value.tasks === 'object',
+  );
+}
+
+/** Future blocks of the baseline, to pass to buildPlan({ keepBlocks }). */
+export function baselineKeepBlocks(baseline, now = Date.now()) {
+  if (!isValidBaseline(baseline)) return [];
+  const nowMs = toMs(now);
+  return baseline.blocks.filter((b) => toMs(b.end) > nowMs);
+}
+
+/**
+ * @returns {{
+ *   missed: Array<{taskId,start,end,minutes}>,
+ *   added: string[], finished: string[], removed: string[],
+ *   edited: Array<{taskId, fields: string[]}>,
+ *   moved: Array<{taskId, from: string, to: string|null}>,
+ *   count: number
+ * }}
+ */
+export function diffBaseline(baseline, plan, tasks = [], now = Date.now()) {
+  const empty = { missed: [], added: [], finished: [], removed: [], edited: [], moved: [], count: 0 };
+  if (!isValidBaseline(baseline)) return empty;
+  const nowMs = toMs(now);
+  const byId = new Map(tasks.filter(Boolean).map((t) => [String(t.id), t]));
+  const out = { missed: [], added: [], finished: [], removed: [], edited: [], moved: [], count: 0 };
+
+  // Missed sessions.
+  for (const b of baseline.blocks) {
+    if (toMs(b.end) > nowMs) continue;
+    const task = byId.get(b.taskId);
+    const snap = baseline.tasks[b.taskId];
+    if (!task || !snap || !isOpen(task.status)) continue;
+    if ((Number(task.focus_seconds) || 0) > snap.focus_seconds) continue; // some work was recorded
+    out.missed.push({ taskId: b.taskId, start: b.start, end: b.end, minutes: b.minutes });
+  }
+
+  // Task-level changes.
+  for (const [id, snap] of Object.entries(baseline.tasks)) {
+    const task = byId.get(id);
+    if (!task) {
+      out.removed.push(id);
+      continue;
+    }
+    if (!isOpen(task.status)) {
+      if (isOpen(snap.status)) out.finished.push(id);
+      continue;
+    }
+    const cur = snapshotTask(task);
+    const fields = [];
+    if (cur.deadline !== snap.deadline) fields.push('deadline');
+    if (cur.arrival_at !== snap.arrival_at) fields.push('arrival_at');
+    // A lower estimate with new focus time is normal progress, not an edit.
+    const focusAdvanced = cur.focus_seconds > snap.focus_seconds;
+    if (cur.estimated_minutes !== snap.estimated_minutes && !focusAdvanced) fields.push('estimated_minutes');
+    if (fields.length) out.edited.push({ taskId: id, fields });
+  }
+  for (const r of plan.tasks) {
+    if (!baseline.tasks[r.taskId]) out.added.push(r.taskId);
+  }
+
+  // Moved: first upcoming block start, before vs now.
+  const firstUpcoming = (blocks) => {
+    const map = new Map();
+    for (const b of blocks) {
+      const s = toMs(b.start);
+      if (toMs(b.end) <= nowMs) continue;
+      if (!map.has(b.taskId) || s < map.get(b.taskId)) map.set(b.taskId, s);
+    }
+    return map;
+  };
+  const before = firstUpcoming(baseline.blocks);
+  const after = firstUpcoming(plan.blocks);
+  for (const [id, from] of before) {
+    const task = byId.get(id);
+    if (!task || !isOpen(task.status)) continue;
+    const to = after.has(id) ? after.get(id) : null;
+    if (to === null || Math.abs(to - from) >= MOVE_THRESHOLD_MIN * MINUTE_MS) {
+      out.moved.push({ taskId: id, from: iso(from), to: iso(to) });
+    }
+  }
+
+  out.count = out.missed.length + out.added.length + out.finished.length + out.removed.length + out.edited.length + out.moved.length;
+  return out;
+}

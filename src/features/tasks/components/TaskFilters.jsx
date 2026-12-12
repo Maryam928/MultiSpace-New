@@ -1,4 +1,5 @@
-import { List, Table, Kanban, Calendar } from 'lucide-react';
+import { List, Table, LayoutGrid, Calendar } from 'lucide-react';
+import { cn } from '../../../utils/cn';
 import SearchInput from '../../../components/ui/SearchInput';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
 import { Select } from '../../../components/ui/FormControls';
@@ -14,34 +15,48 @@ export const SORT_OPTIONS = [
 /** Search, status, priority, sort and view controls for the task list. */
 export default function TaskFilters({ filters, onChange, counts, view, onViewChange, spaceOptions }) {
   const set = (patch) => onChange({ ...filters, ...patch });
+  const views = [
+    { value: 'board', label: 'Board', icon: LayoutGrid },
+    { value: 'list', label: 'List', icon: List },
+    { value: 'table', label: 'Table', icon: Table },
+    { value: 'calendar', label: 'Calendar', icon: Calendar },
+  ];
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <SearchInput value={filters.query} onChange={(query) => set({ query })} placeholder="Search tasks…" className="lg:w-72" aria-label="Search tasks" />
-        <div className="flex flex-1 flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="View">
+          {views.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              onClick={() => onViewChange(value)}
+              className={cn(
+                'inline-flex h-10 items-center gap-2 rounded-[10px] px-3.5 text-[13px] font-semibold transition',
+                view === value
+                  ? 'bg-brand-600 text-white'
+                  : 'border border-ink-200 bg-white text-ink-800 hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200',
+              )}
+            >
+              <Icon className="size-4" strokeWidth={1.75} />
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput value={filters.query} onChange={(query) => set({ query })} placeholder="Search tasks…" className="w-full sm:w-56" aria-label="Search tasks" />
           {spaceOptions && (
-            <Select aria-label="Filter by space" value={filters.space} onChange={(e) => set({ space: e.target.value })} options={spaceOptions} className="w-auto" />
+            <Select aria-label="Filter by space" value={filters.space} onChange={(e) => set({ space: e.target.value })} options={spaceOptions} className="w-auto! min-w-36" />
           )}
           <Select
             aria-label="Filter by priority"
             value={filters.priority}
             onChange={(e) => set({ priority: e.target.value })}
             options={[{ value: 'all', label: 'All priorities' }, ...PRIORITIES.map((p) => ({ value: String(p.value), label: `P${p.value} · ${p.label}` }))]}
-            className="w-auto"
+            className="w-auto! min-w-36"
           />
-          <Select aria-label="Sort tasks" value={filters.sort} onChange={(e) => set({ sort: e.target.value })} options={SORT_OPTIONS} className="w-auto" />
+          <Select aria-label="Sort tasks" value={filters.sort} onChange={(e) => set({ sort: e.target.value })} options={SORT_OPTIONS} className="w-auto! min-w-36" />
         </div>
-        <SegmentedControl
-          label="View"
-          value={view}
-          onChange={onViewChange}
-          options={[
-            { value: 'list', label: 'List', icon: List },
-            { value: 'table', label: 'Table', icon: Table },
-            { value: 'board', label: 'Board', icon: Kanban },
-            { value: 'calendar', label: 'Calendar', icon: Calendar },
-          ]}
-        />
       </div>
       {(view === 'list' || view === 'table') && (
         <div className="overflow-x-auto">

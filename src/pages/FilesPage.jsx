@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Upload, LayoutGrid, List, FolderOpen, FolderPlus, RefreshCw, Trash2 } from 'lucide-react';
+import { Upload, LayoutGrid, List, FolderOpen, FolderPlus, RefreshCw, Trash2, Folder, ChevronRight, HardDrive, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { getAccent } from '../lib/constants';
+import { cn } from '../utils/cn';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -24,6 +27,7 @@ import FileDetailsModal from '../features/files/components/FileDetailsModal';
 import FileUploadModal from '../features/files/components/FileUploadModal';
 import FilePreviewModal from '../features/files/components/FilePreviewModal';
 import DeleteFileModal from '../features/files/components/DeleteFileModal';
+import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import TrashBinModal from '../features/files/components/TrashBinModal';
 import { fileKind } from '../features/files/components/FileTypeIcon';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
@@ -44,7 +48,6 @@ import {
   deleteFileRecord,
   softDeleteFileRecord,
   restoreFileRecord,
-  getLocalTrashFiles,
   updateFileMetadata,
   getSignedFileUrl,
   convertFileToTask,
@@ -69,7 +72,7 @@ export default function FilesPage() {
   const [kind, setKind] = useState('All');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [view, setView] = useState('grid');
+  const [view, setView] = useState('list');
 
   // Modals state
   const [selected, setSelected] = useState(null);
@@ -98,10 +101,11 @@ export default function FilesPage() {
       if (res.error) {
         setError(res.error.message);
       } else {
-        const trashIds = new Set(getLocalTrashFiles().map((tf) => tf.id));
+        await ensureHiddenLoaded(user.id);
+        const trashIds = getHiddenIds('file');
         setFiles(
           (res.data || [])
-            .filter((f) => !trashIds.has(f.id) && !f.deleted_at)
+            .filter((f) => !trashIds.has(f.id))
             .map((f) => ({
               ...f,
               name: f.file_name || f.name,
@@ -275,15 +279,19 @@ export default function FilesPage() {
   };
 
   const handleDeleteConfirm = async (file) => {
-    // Soft delete: move to trash, show toast with Undo
-    await softDeleteFileRecord(file, user.id);
+    // Move to trash = hide for me only (other members keep seeing the file).
+    const { error: hideErr } = await softDeleteFileRecord(file, user.id);
+    if (hideErr) {
+      toast({ title: 'Could not move the file to Trash', description: hideErr.message, type: 'error' });
+      return { error: hideErr };
+    }
     setFiles((prev) => prev.filter((f) => f.id !== file.id));
     if (selected?.id === file.id) setSelected(null);
     if (previewFile?.id === file.id) setPreviewFile(null);
 
     toast({
       title: 'File moved to Trash',
-      description: `“${file.name || file.file_name}” is soft-deleted (quota unlinked in Trash).`,
+      description: `“${file.name || file.file_name}” is hidden for you. Other members still see it.`,
       type: 'success',
       action: {
         label: 'Undo',
@@ -427,66 +435,74 @@ export default function FilesPage() {
         </div>
       )}
 
-      {/* Dropzone & Storage Quota Card */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              {!isReadOnly ? (
-                <FileDropzone
-                  onTriggerUpload={() => {
-                    setDroppedInitialFile(null);
-                    setUploadOpen(true);
-                  }}
-                  onFileDropped={(dropped) => {
-                    setDroppedInitialFile(dropped);
-                    setUploadOpen(true);
-                  }}
-                />
-              ) : (
-                <Card className="flex h-full flex-col items-center justify-center p-6 text-center">
-                  <FolderOpen className="mb-2 size-8 text-ink-400" />
-                  <p className="text-sm font-semibold text-ink-800 dark:text-ink-200">
-                    Read-Only Access
-                  </p>
-                  <p className="mt-1 text-xs text-ink-500">
-                    You have viewer rights in this space. You can view, search, and download files.
-                  </p>
-                </Card>
-              )}
-            </div>
-            <Card className="flex flex-col justify-center">
-              <p className="text-sm font-medium text-ink-500 dark:text-ink-400">
-                {scoped ? 'Used by this space' : 'Files storage quota'}
-              </p>
-              <p className="mt-1 text-2xl font-bold text-ink-900 dark:text-white">
-                {formatBytes(totalBytes)}
-              </p>
-              <ProgressBar
-                value={(totalBytes / STORAGE_QUOTA_BYTES) * 100}
-                className="mt-3"
-                label="Storage used"
+      <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+        {/* Left rail: browse, space folders, storage (Figma) */}
+        <aside className="flex flex-col rounded-xl border border-ink-200 bg-white p-2.5 dark:border-ink-800 dark:bg-ink-900 lg:min-h-[640px]">
+          <p className="px-2 pt-2 pb-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{lang === 'ar' ? 'تصفح' : 'Browse'}</p>
+          <button
+            type="button"
+            onClick={() => { if (!scoped) openSpace(null); setKind('All'); setStatusFilter('all'); setCategoryFilter('All'); setQuery(''); }}
+            className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition', !browseSpaceId && !scoped ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-800 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800')}
+          >
+            <FolderOpen className="size-4" strokeWidth={1.75} />{lang === 'ar' ? 'كل الملفات' : 'All files'}
+          </button>
+          <button type="button" onClick={() => setTrashOpen(true)} className="flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium text-ink-800 transition hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800">
+            <Trash2 className="size-4" strokeWidth={1.75} />{t('files.trash') || 'Trash'}
+          </button>
+          {!scoped && workspaces.length > 0 && (
+            <>
+              <div className="mx-2 my-3 border-t border-ink-200 dark:border-ink-800" />
+              <p className="px-2 pb-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{lang === 'ar' ? 'مجلدات المساحات' : 'Space folders'}</p>
+              {workspaces.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => openSpace(w.id)}
+                  className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition', browseSpaceId === w.id ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-800 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800')}
+                >
+                  <Folder className={cn('size-4', getAccent(w.color).text)} strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1 truncate text-start">{w.name}</span>
+                  <ChevronRight className="size-3.5 text-ink-400 rtl:rotate-180" />
+                </button>
+              ))}
+            </>
+          )}
+          {!isReadOnly && (
+            <div className="mt-4">
+              <FileDropzone
+                onTriggerUpload={() => { setDroppedInitialFile(null); setUploadOpen(true); }}
+                onFileDropped={(dropped) => { setDroppedInitialFile(dropped); setUploadOpen(true); }}
               />
-              <p className="mt-2 text-xs text-ink-500 dark:text-ink-400">
-                {files.length} files · 50 MB max per file · {formatBytes(STORAGE_QUOTA_BYTES)} quota
-              </p>
-            </Card>
+            </div>
+          )}
+          <div className="mt-auto pt-4">
+            <div className="rounded-lg border border-ink-200 bg-ink-50 p-3 dark:border-ink-800 dark:bg-ink-850">
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-900 dark:text-white"><HardDrive className="size-4 text-brand-600" />{scoped ? (lang === 'ar' ? 'مساحة هذه المساحة' : 'Used by this space') : (lang === 'ar' ? 'استخدام التخزين' : 'Storage usage')}</p>
+              <p className="mt-2 text-xs text-ink-600 dark:text-ink-400" dir="ltr">{formatBytes(totalBytes)} of {formatBytes(STORAGE_QUOTA_BYTES)} used</p>
+              <ProgressBar value={(totalBytes / STORAGE_QUOTA_BYTES) * 100} className="mt-2" size="sm" label="Storage used" />
+              <p className="mt-2 text-[11px] text-ink-500">{files.length} {lang === 'ar' ? 'ملفات · 50 ميجا كحد أقصى للملف' : 'files · 50 MB max per file'}</p>
+              <Link to="/app/resources" className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'إدارة التخزين' : 'Manage storage'} <ArrowRight className="size-3.5 rtl:rotate-180" /></Link>
+            </div>
           </div>
+        </aside>
 
+        <div className="min-w-0 space-y-5">
           {/* Search, Filter & View Controls */}
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-3 rounded-xl border border-ink-200 bg-white p-3 lg:flex-row lg:items-center dark:border-ink-800 dark:bg-ink-900">
             <SearchInput
               value={query}
               onChange={setQuery}
-              placeholder="Search files by title, name, or note…"
-              className="w-full min-w-0 lg:w-72"
+              placeholder="Search files and folders…"
+              className="w-full min-w-0 lg:min-w-52 lg:flex-1"
               aria-label="Search files"
             />
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Select
                 aria-label="File type"
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
                 options={KINDS.map((k) => ({ value: k, label: k === 'All' ? 'All types' : k }))}
-                className="w-full min-w-0 sm:w-auto"
+                className="w-full min-w-0 sm:w-auto! sm:min-w-32"
               />
               <Select
                 aria-label="Filter status"
@@ -496,7 +512,7 @@ export default function FilesPage() {
                   { value: 'all', label: 'All statuses' },
                   ...TASK_STATUSES.map((s) => ({ value: s.value, label: s.label })),
                 ]}
-                className="w-full min-w-0 sm:w-auto"
+                className="w-full min-w-0 sm:w-auto! sm:min-w-32"
               />
               <Select
                 aria-label="Filter category"
@@ -506,7 +522,7 @@ export default function FilesPage() {
                   { value: 'All', label: 'All categories' },
                   ...FILE_CATEGORIES.map((c) => ({ value: c, label: c })),
                 ]}
-                className="w-full min-w-0 sm:w-auto"
+                className="w-full min-w-0 sm:w-auto! sm:min-w-32"
               />
             </div>
             <SegmentedControl
@@ -558,12 +574,12 @@ export default function FilesPage() {
 
           {/* Content / Empty / Loading */}
           {loading ? (
-            <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+            <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
               <Spinner className="size-6 text-brand-500" />
               <span className="ms-2 text-sm text-ink-500">Loading documents…</span>
             </div>
           ) : visible.length === 0 && inFolderView && currentFolderId ? (
-            <p className="rounded-3xl border border-dashed border-ink-200 p-8 text-center text-sm text-ink-500 dark:border-ink-700 dark:text-ink-400">
+            <p className="rounded-2xl border border-dashed border-ink-200 p-8 text-center text-sm text-ink-500 dark:border-ink-700 dark:text-ink-400">
               {t('folders.emptyFolder')}
             </p>
           ) : visible.length === 0 && inFolderView && childFolders.length > 0 ? null : visible.length === 0 ? (
@@ -606,6 +622,8 @@ export default function FilesPage() {
               folderHeader={t('folders.moveTo')}
             />
           )}
+        </div>
+      </div>
 
       {/* File Details Modal */}
       {selected && (

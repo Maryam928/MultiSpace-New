@@ -5,10 +5,10 @@ export default function Card({ as: Tag = 'div', interactive = false, padded = tr
   return (
     <Tag
       className={cn(
-        'rounded-3xl border border-ink-200/70 bg-white shadow-soft dark:border-ink-800 dark:bg-ink-900',
-        padded && 'p-5 sm:p-6',
+        'rounded-xl border border-ink-200 bg-white shadow-none dark:border-ink-800 dark:bg-ink-900',
+        padded && 'p-4 sm:p-5',
         interactive &&
-          'transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift dark:hover:border-brand-500/40',
+          'ms-lift hover:border-brand-200 dark:hover:border-brand-500/40',
         className,
       )}
       {...rest}
@@ -29,8 +29,8 @@ export function CardHeader({ title, subtitle, icon: Icon, action, className }) {
           </span>
         )}
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold text-ink-900 dark:text-white">{title}</h3>
-          {subtitle && <p className="truncate text-sm text-ink-500 dark:text-ink-400">{subtitle}</p>}
+          <h3 className="truncate text-[15px] font-semibold text-ink-900 dark:text-white">{title}</h3>
+          {subtitle && <p className="truncate text-xs text-ink-500 dark:text-ink-400">{subtitle}</p>}
         </div>
       </div>
       {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}

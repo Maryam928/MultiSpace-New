@@ -86,7 +86,7 @@ export default function GitHubRepoCard({ repoUrl }) {
   const webUrl = parsed ? getGitHubWebUrl(parsed.owner, parsed.repo) : repoUrl;
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-soft transition-all dark:border-ink-800 dark:bg-ink-900">
+    <div className="overflow-hidden rounded-2xl border border-ink-200/80 bg-white transition-colors dark:border-ink-800 dark:bg-ink-900">
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-5 py-3.5 dark:border-ink-800 dark:bg-ink-850/50">
         <div className="flex items-center gap-2.5">

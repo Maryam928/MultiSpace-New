@@ -13,12 +13,14 @@ import ResourcesPage from '../pages/ResourcesPage';
 import FocusPage from '../pages/FocusPage';
 import { SpaceSchedulerPage, SpaceNotesPage, SpaceDeadlinesPage } from '../pages/SpaceExtrasPages';
 import SettingsPage from '../pages/SettingsPage';
+import JourneyPage from '../pages/JourneyPage';
 import ContactsPage from '../pages/ContactsPage';
 import NotFoundPage from '../pages/NotFoundPage';
-import Spinner from '../components/ui/Spinner';
+import AnimatedLogo from '../components/ui/AnimatedLogo';
 
 // MIA is loaded only when a space's MIA tab is opened.
 const SpaceMiaPage = lazy(() => import('../pages/SpaceMiaPage'));
+const MiaPage = lazy(() => import('../pages/MiaPage'));
 const ChatPage = lazy(() => import('../pages/ChatPage'));
 import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
@@ -58,24 +60,33 @@ export default function AppRoutes() {
         <Route
           path="chat/:conversationId?"
           element={(
-            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spinner className="size-7 text-brand-500" /></div>}>
+            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
               <ChatPage />
             </Suspense>
           )}
         />
         <Route path="tasks" element={<TasksPage />} />
+        <Route path="journey" element={<JourneyPage />} />
         <Route path="focus" element={<FocusPage />} />
         <Route path="files" element={<FilesPage />} />
         <Route path="vault" element={<CodeVaultPage />} />
         <Route path="apps" element={<ConnectedAppsPage />} />
         <Route path="resources" element={<ResourcesPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route
+          path="mia"
+          element={
+            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
+              <MiaPage />
+            </Suspense>
+          }
+        />
         <Route path="w/:workspaceId" element={<SpaceLayout />}>
           <Route index element={<SpaceOverviewPage />} />
           <Route
             path="mia"
             element={
-              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spinner className="size-7 text-brand-500" /></div>}>
+              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
                 <SpaceMiaPage />
               </Suspense>
             }

@@ -20,7 +20,7 @@ import Spinner from '../components/ui/Spinner';
 import Modal from '../components/ui/Modal';
 import SearchInput from '../components/ui/SearchInput';
 import { Field, Input } from '../components/ui/FormControls';
-import CpuScheduler from '../features/scheduler/components/CpuScheduler';
+import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import TaskList from '../features/tasks/components/TaskList';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
@@ -29,7 +29,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
-import { getLocalTrashTasks, getTasksForWorkspace, updateTask } from '../services/tasks.service';
+import { getTasksForWorkspace, updateTask } from '../services/tasks.service';
+import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import { formatRelative } from '../utils/format';
 import { cn } from '../utils/cn';
 
@@ -41,6 +42,7 @@ export function SpaceSchedulerPage() {
   const { user } = useAuth();
   const { getSpace, refreshWorkspaces } = useWorkspaces();
   const { toast } = useToast();
+  const { t } = useT();
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -52,12 +54,12 @@ export function SpaceSchedulerPage() {
       return;
     }
     setLoading(true);
-    const trashIds = new Set(getLocalTrashTasks().map((t) => t.id));
-    getTasksForWorkspace(workspaceId, user.id)
+    ensureHiddenLoaded(user.id)
+      .then(() => getTasksForWorkspace(workspaceId, user.id))
       .then((res) => {
         if (active) {
-          const raw = res.data || [];
-          setTasks(raw.filter((t) => !trashIds.has(t.id) && !t.deleted_at));
+          const trashIds = getHiddenIds('task');
+          setTasks((res.data || []).filter((t) => !trashIds.has(t.id)));
         }
       })
       .finally(() => {
@@ -84,7 +86,7 @@ export function SpaceSchedulerPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+      <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
         <Spinner className="size-6 text-brand-500" />
       </div>
     );
@@ -92,15 +94,16 @@ export function SpaceSchedulerPage() {
 
   return (
     <>
-      <CpuScheduler
-        spaceTasks={tasks}
-        workspaceName={workspace?.name}
-        scoped
-        workspace={workspace}
-        workspaceId={workspaceId}
-        getSpace={getSpace}
-        onSelectTask={setSelectedTask}
-      />
+      <div className="space-y-6">
+        <SmartPlanner
+          tasks={tasks}
+          onTasksChange={setTasks}
+          scoped
+          workspaceId={workspaceId}
+          workspaceName={workspace?.name || ''}
+          onSelectTask={setSelectedTask}
+        />
+      </div>
       <TaskDetailsModal
         task={selectedTask}
         onClose={() => setSelectedTask(null)}
@@ -279,7 +282,7 @@ export function SpaceNotesPage() {
               <div
                 key={note.id}
                 className={cn(
-                  'group flex flex-col justify-between rounded-3xl border p-5 shadow-soft transition hover:-translate-y-0.5 hover:shadow-lift',
+                  'group flex flex-col justify-between rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:shadow-soft sm:p-5',
                   theme.card,
                 )}
               >
@@ -436,9 +439,13 @@ export function SpaceDeadlinesPage() {
       return;
     }
     setLoading(true);
-    getTasksForWorkspace(workspaceId, user.id)
+    ensureHiddenLoaded(user.id)
+      .then(() => getTasksForWorkspace(workspaceId, user.id))
       .then((res) => {
-        if (active) setTasks(res.data || []);
+        if (active) {
+          const trashIds = getHiddenIds('task');
+          setTasks((res.data || []).filter((t) => !trashIds.has(t.id)));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -472,7 +479,7 @@ export function SpaceDeadlinesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+      <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
         <Spinner className="size-6 text-brand-500" />
       </div>
     );

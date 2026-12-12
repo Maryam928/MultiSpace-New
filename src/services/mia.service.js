@@ -5,6 +5,7 @@
  * the AI key and writes the messages. The browser never talks to the AI provider.
  */
 import { supabase } from '../lib/supabase';
+import { getHiddenIds } from './hiddenItems.service';
 
 export const MIA_MAX_MESSAGE = 4000;
 export const MIA_MAX_FILES = 3;
@@ -52,11 +53,15 @@ async function toMiaError(error) {
   return err;
 }
 
+/** Pseudo space id for MIA's "All spaces" mode (conversations saved with workspace_id NULL). */
+export const MIA_ALL_SPACES = 'all';
+
 export async function listConversations(workspaceId) {
-  const { data, error } = await supabase
+  let query = supabase
     .from('mia_conversations')
-    .select('id, title, last_message_at, created_at')
-    .eq('workspace_id', workspaceId)
+    .select('id, title, last_message_at, created_at');
+  query = workspaceId === MIA_ALL_SPACES ? query.is('workspace_id', null) : query.eq('workspace_id', workspaceId);
+  const { data, error } = await query
     .order('last_message_at', { ascending: false })
     .limit(50);
   return { data: data || [], error };
@@ -110,19 +115,16 @@ export async function getMiaContext(workspaceId) {
   return { data, error: null };
 }
 
-/** Files of this space (RLS: only spaces the user can open), minus ones in the local trash. */
+/** Files of this space (RLS: only spaces the user can open), minus ones the user moved to Trash. */
 export async function listSpaceFilesForMia(workspaceId) {
-  const { data, error } = await supabase
+  let query = supabase
     .from('files')
-    .select('id, title, file_name, mime_type, file_size, created_at')
-    .eq('workspace_id', workspaceId)
+    .select('id, title, file_name, mime_type, file_size, created_at');
+  // "All spaces": files from every space the user can open (RLS).
+  if (workspaceId !== MIA_ALL_SPACES) query = query.eq('workspace_id', workspaceId);
+  const { data, error } = await query
     .order('created_at', { ascending: false })
     .limit(100);
-  let trashed = new Set();
-  try {
-    trashed = new Set(JSON.parse(localStorage.getItem('ms-trash-files') || '[]').map((f) => f.id));
-  } catch {
-    /* no local trash */
-  }
+  const trashed = getHiddenIds('file');
   return { data: (data || []).filter((f) => !trashed.has(f.id)), error };
 }

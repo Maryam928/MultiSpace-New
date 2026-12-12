@@ -15,13 +15,16 @@ import {
   FileText,
   X,
 } from 'lucide-react';
+import WorkspaceIcon from '../workspaces/components/WorkspaceIcon';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import Spinner from '../../components/ui/Spinner';
 import MiaMarkdown from './MiaMarkdown';
+import MiaForYou from './MiaForYou';
 import { suggestedPrompts } from './prompts';
 import { useT } from '../../contexts/LanguageContext';
 import {
+  MIA_ALL_SPACES,
   MIA_MAX_MESSAGE,
   deleteConversation,
   getMiaContext,
@@ -124,7 +127,7 @@ function AttachmentChips({ files, onRemove, removeLabel, mine }) {
 function Bubble({ role, children, failed }) {
   const mine = role === 'user';
   return (
-    <div className={cn('flex gap-2.5', mine ? 'justify-end' : 'justify-start')}>
+    <div className={cn('ms-item-in flex gap-2.5', mine ? 'justify-end' : 'justify-start')}>
       {!mine && <MiaAvatar size="sm" />}
       <div
         dir="auto"
@@ -143,7 +146,7 @@ function Bubble({ role, children, failed }) {
 }
 
 /** The MIA chat for ONE space. Mount it with key={workspace.id} so each space is independent. */
-export default function MiaChat({ workspace }) {
+export default function MiaChat({ workspace, belowHeader = false }) {
   const { t, lang } = useT();
 
   const [status, setStatus] = useState('checking');
@@ -328,6 +331,14 @@ export default function MiaChat({ workspace }) {
   }
 
   const active = conversations.find((c) => c.id === activeId) || null;
+  const allMode = workspace.id === MIA_ALL_SPACES;
+  // Space-specific wording has an ".all" twin for "All spaces" mode.
+  const ts = (key, vars) => t(allMode ? `${key}.all` : key, vars);
+  const seesText = context
+    ? allMode
+      ? t('mia.sees.all', { spaces: context.stats.spaces ?? 0, tasks: context.stats.tasks, overdue: context.stats.overdueTasks, files: context.stats.files })
+      : t('mia.sees', { tasks: context.stats.tasks, overdue: context.stats.overdueTasks, files: context.stats.files })
+    : '';
   const prompts = suggestedPrompts(workspace.type, lang);
   const showEmpty = !activeId && !pending;
   const tooLong = input.length > MIA_MAX_MESSAGE;
@@ -335,7 +346,7 @@ export default function MiaChat({ workspace }) {
 
   const history = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2 lg:px-4">
         <p className="text-xs font-bold uppercase tracking-wide text-ink-400">{t('mia.history')}</p>
         <button
           type="button"
@@ -398,11 +409,15 @@ export default function MiaChat({ workspace }) {
   );
 
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      {/* History: column on desktop, drawer on smaller screens */}
-      <aside className="hidden h-[min(72vh,52rem)] min-h-[28rem] overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-soft lg:block dark:border-ink-800 dark:bg-ink-900">
-        {history}
-      </aside>
+    <div>
+    {/* One calm card: conversations on the side, the chat in the middle. */}
+    <div
+      className={cn(
+        'relative flex min-h-[26rem] overflow-hidden rounded-2xl border border-ink-200 bg-white lg:min-h-[30rem] dark:border-ink-800 dark:bg-ink-900',
+        // A page header (or the space header and tabs) sits above the chat, so it is shorter.
+        belowHeader ? 'h-[calc(100dvh-20rem)] lg:h-[calc(100dvh-14.5rem)]' : 'h-[calc(100dvh-12rem)] lg:h-[calc(100dvh-7.5rem)]',
+      )}
+    >
       {historyOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('mia.history')}>
           <div className="absolute inset-0 bg-ink-950/50" onClick={() => setHistoryOpen(false)} />
@@ -410,87 +425,80 @@ export default function MiaChat({ workspace }) {
         </div>
       )}
 
+      {/* Conversations */}
+      <aside className="hidden w-64 shrink-0 border-e border-ink-200 bg-ink-50/60 lg:block dark:border-ink-800 dark:bg-ink-950/40">
+        {history}
+      </aside>
+
       {/* Chat */}
-      <section className="flex h-[min(72vh,52rem)] min-h-[28rem] flex-col overflow-hidden rounded-3xl border border-ink-200/80 bg-ink-50/40 shadow-soft dark:border-ink-800 dark:bg-ink-950/40">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-200/80 bg-white px-4 py-3 dark:border-ink-800 dark:bg-ink-900">
-          <div className="flex min-w-0 items-center gap-3">
-            <MiaAvatar />
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-sm font-bold text-ink-900 dark:text-white">
-                MIA
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-500 dark:text-ink-400">
-                  <span className={cn('size-1.5 rounded-full', STATUS_DOT[status])} />
-                  {t(`mia.status.${status}`)}
-                </span>
-              </p>
-              <p dir="auto" className="truncate text-xs text-ink-500 dark:text-ink-400">
-                {active ? active.title : t('mia.fullName')}
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setHistoryOpen(true)}
-              className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 lg:hidden dark:hover:bg-ink-800"
-              aria-label={t('mia.history')}
-              title={t('mia.history')}
-            >
-              <History className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => openConversation(null)}
-              className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 dark:hover:bg-ink-800"
-              aria-label={t('mia.newChat')}
-              title={t('mia.newChat')}
-            >
-              <MessageSquarePlus className="size-4" />
-            </button>
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center gap-2 border-b border-ink-200 px-3 py-2.5 sm:px-4 dark:border-ink-800">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 lg:hidden dark:hover:bg-ink-800"
+            aria-label={t('mia.history')}
+            title={t('mia.history')}
+          >
+            <History className="size-4" />
+          </button>
+          <MiaAvatar size="sm" />
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 text-sm font-semibold text-ink-900 dark:text-white">
+              MIA
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-500 dark:text-ink-400" title={t(`mia.status.${status}`)}>
+                <span className={cn('size-1.5 rounded-full', STATUS_DOT[status])} />
+                <span className="hidden sm:inline">{t(`mia.status.${status}`)}</span>
+              </span>
+            </p>
             {active && (
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(active)}
-                className="rounded-xl p-2 text-ink-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15"
-                aria-label={t('mia.delete')}
-                title={t('mia.delete')}
-              >
-                <Trash2 className="size-4" />
-              </button>
+              <p dir="auto" className="truncate text-xs text-ink-500 dark:text-ink-400">{active.title}</p>
             )}
           </div>
-        </header>
-
-        {context && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-200/60 bg-white/70 px-4 py-1.5 text-[11px] text-ink-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-400">
-            <span className="truncate">
-              {t('mia.sees', {
-                tasks: context.stats.tasks,
-                overdue: context.stats.overdueTasks,
-                files: context.stats.files,
-              })}
-              {context.stats.projects > 0 && t('mia.sees.projects', { projects: context.stats.projects })}
-            </span>
+          {context && (
             <button
               type="button"
               onClick={() => setContextOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-300"
+              className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-800 sm:inline-flex dark:hover:bg-ink-800 dark:hover:text-ink-100"
+              title={seesText}
             >
-              <Eye className="size-3.5" /> {t('mia.sees.details')}
+              <Eye className="size-4" />
+              <span className="hidden xl:inline">{t('mia.sees.details')}</span>
             </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={() => openConversation(null)}
+            className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 lg:hidden dark:hover:bg-ink-800"
+            aria-label={t('mia.newChat')}
+            title={t('mia.newChat')}
+          >
+            <MessageSquarePlus className="size-4" />
+          </button>
+          {active && (
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(active)}
+              className="rounded-xl p-2 text-ink-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15"
+              aria-label={t('mia.delete')}
+              title={t('mia.delete')}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          )}
+        </header>
 
         {/* Messages */}
-        <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5" aria-live="polite">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-6" aria-live="polite">
+          <div className="mx-auto max-w-3xl space-y-4">
           {showEmpty ? (
-            <div className="mx-auto flex max-w-lg flex-col items-center pt-6 text-center">
+            <div className="mx-auto flex max-w-2xl flex-col items-center pt-4 text-center sm:pt-10">
               <MiaAvatar />
-              <h2 className="mt-3 text-lg font-bold text-ink-900 dark:text-white">{t('mia.empty.title')}</h2>
-              <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">
-                {t('mia.empty.body', { space: workspace.name })}
+              <h2 className="mt-4 text-xl font-bold text-ink-900 dark:text-white">{t('mia.empty.title')}</h2>
+              <p className="mt-1.5 max-w-md text-sm text-ink-500 dark:text-ink-400">
+                {ts('mia.empty.body', { space: workspace.name })}
               </p>
-              <div className="mt-5 grid w-full gap-2 sm:grid-cols-2">
+              <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
                 {prompts.map((p) => (
                   <button
                     key={p}
@@ -502,6 +510,9 @@ export default function MiaChat({ workspace }) {
                     {p}
                   </button>
                 ))}
+              </div>
+              <div className="mt-8 w-full">
+                <MiaForYou inline onAsk={(text) => send(text)} disabled={sending || unavailable} />
               </div>
             </div>
           ) : msgLoading ? (
@@ -564,11 +575,12 @@ export default function MiaChat({ workspace }) {
               </div>
             </div>
           )}
+          </div>
         </div>
 
         {/* Composer */}
         <form
-          className="shrink-0 border-t border-ink-200/80 bg-white p-3 dark:border-ink-800 dark:bg-ink-900"
+          className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-2 pb-3"
           onSubmit={(e) => {
             e.preventDefault();
             send(input);
@@ -582,14 +594,14 @@ export default function MiaChat({ workspace }) {
           {pickerOpen && (
             <div className="mb-2 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
               <div className="flex items-center justify-between gap-2 border-b border-ink-100 px-3 py-2 dark:border-ink-800">
-                <p className="text-xs font-bold text-ink-800 dark:text-ink-100">{t('mia.attach.title')}</p>
+                <p className="text-xs font-bold text-ink-800 dark:text-ink-100">{ts('mia.attach.title')}</p>
                 <span className="text-[11px] text-ink-400">{t('mia.attach.max', { n: MIA_MAX_FILES })}</span>
               </div>
               <div className="max-h-52 overflow-y-auto p-1">
                 {spaceFiles === null ? (
                   <div className="flex justify-center py-4"><Spinner className="size-5 text-brand-500" /></div>
                 ) : spaceFiles.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-xs text-ink-400">{t('mia.attach.empty')}</p>
+                  <p className="px-3 py-4 text-center text-xs text-ink-400">{ts('mia.attach.empty')}</p>
                 ) : (
                   spaceFiles.map((f) => {
                     const ok = miaCanReadFile(f);
@@ -644,7 +656,7 @@ export default function MiaChat({ workspace }) {
               />
             </div>
           )}
-          <div className="flex items-end gap-2 rounded-2xl border border-ink-200 bg-ink-50/60 px-3 py-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-500/15 dark:border-ink-700 dark:bg-ink-950/60">
+          <div className="flex items-end gap-2 rounded-xl border border-ink-200 bg-white px-3 py-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-500/15 dark:border-ink-700 dark:bg-ink-950/60">
             <button
               type="button"
               onClick={openPicker}
@@ -693,7 +705,7 @@ export default function MiaChat({ workspace }) {
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-ink-400">
             <span className="inline-flex items-center gap-1">
-              <Lock className="size-3" /> {t('mia.readonly')}
+              <Lock className="size-3" /> {ts('mia.readonly')}
             </span>
             {input.length > MIA_MAX_MESSAGE * 0.8 ? (
               <span className={cn(tooLong && 'font-semibold text-rose-500')}>
@@ -705,16 +717,17 @@ export default function MiaChat({ workspace }) {
           </div>
         </form>
       </section>
+    </div>
 
       <Modal
         open={contextOpen}
         onClose={() => setContextOpen(false)}
-        title={t('mia.sees.title')}
+        title={ts('mia.sees.title')}
         size="lg"
         footer={<Button variant="secondary" onClick={() => setContextOpen(false)}>{t('mia.close')}</Button>}
       >
         <p className="mb-3 flex items-start gap-1.5 text-xs text-ink-500 dark:text-ink-400">
-          <Lock className="mt-0.5 size-3.5 shrink-0" /> {t('mia.sees.note')}
+          <Lock className="mt-0.5 size-3.5 shrink-0" /> {ts('mia.sees.note')}
         </p>
         <pre dir="auto" className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-2xl bg-ink-50 p-4 font-mono text-[12px] leading-relaxed text-ink-700 dark:bg-ink-950 dark:text-ink-200">
           {context?.text}

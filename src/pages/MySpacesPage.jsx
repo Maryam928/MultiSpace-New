@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Plus, Layers, Sparkles, RefreshCw, Trash2 } from 'lucide-react';
+import { Plus, Layers, Sparkles, RefreshCw, Trash2, ChevronRight } from 'lucide-react';
+import CountUp from '../components/ui/CountUp';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import SearchInput from '../components/ui/SearchInput';
@@ -29,8 +30,10 @@ export default function MySpacesPage() {
     incomingInvites,
     invitesError,
     respondToSpaceInvite,
+    getUsageFor,
   } = useWorkspaces();
-  const { t } = useT();
+  const { t, lang } = useT();
+  const ar = lang === 'ar';
 
   const [query, setQuery] = useState('');
   const [type, setType] = useState('all');
@@ -49,6 +52,21 @@ export default function MySpacesPage() {
         (!q || `${w.name} ${w.description || ''}`.toLowerCase().includes(q)),
     );
   }, [workspaces, query, type]);
+
+  const totals = useMemo(() => workspaces.reduce((acc, w) => {
+    const u = getUsageFor ? getUsageFor(w.id) : {};
+    acc.open += (u.todo || 0) + (u.in_progress || 0);
+    acc.files += u.files_count || 0;
+    acc.done += u.done || 0;
+    if (!w.is_suspended) acc.active += 1;
+    return acc;
+  }, { active: 0, open: 0, files: 0, done: 0 }), [workspaces, getUsageFor]);
+  const summary = [
+    { value: totals.active, label: ar ? 'مساحات نشطة' : 'Active spaces' },
+    { value: totals.open, label: ar ? 'مهام مفتوحة' : 'Open tasks' },
+    { value: totals.files, label: ar ? 'ملفات منظمة' : 'Files organized' },
+    { value: totals.done, label: ar ? 'مهام مكتملة' : 'Tasks completed' },
+  ];
 
   const handleSaveCreate = async (spaceData) => {
     return createSpace(spaceData);
@@ -70,20 +88,20 @@ export default function MySpacesPage() {
         title={t('spaces.title')}
         description={t('spaces.description')}
         actions={
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              icon={Trash2}
-              onClick={() => setTrashOpen(true)}
-            >
-              {t('files.trash') || 'Trash'}
-            </Button>
-            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-              {t('spaces.create')}
-            </Button>
-          </div>
+          <Button icon={Plus} onClick={() => setCreateOpen(true)} className="h-10 px-4">
+            {t('spaces.create')}
+          </Button>
         }
       />
+
+      <section className="mb-7 grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
+        {summary.map((item, i) => (
+          <div key={item.label} className={`px-4 py-1 ${i > 0 ? 'md:border-s md:border-ink-200 md:dark:border-ink-800' : ''}`}>
+            <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
+            <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{item.label}</p>
+          </div>
+        ))}
+      </section>
 
       {incomingInvites.length > 0 && (
         <section className="mb-6 rounded-3xl border border-brand-200 bg-brand-50/70 p-4 dark:border-brand-500/30 dark:bg-brand-500/10">
@@ -144,7 +162,12 @@ export default function MySpacesPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{ar ? 'مساحاتك' : 'Your spaces'}</h2>
+          <p className="mt-0.5 text-[13px] text-ink-500 dark:text-ink-400">{ar ? 'كل مساحاتك، ونظرة واضحة على اللي بيتحرك.' : 'Every space, one clear view of what’s moving.'}</p>
+        </div>
+        <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <SearchInput
           value={query}
           onChange={setQuery}
@@ -165,11 +188,12 @@ export default function MySpacesPage() {
             }))}
           />
         </div>
+        </div>
       </div>
 
       {/* Loading State */}
       {loading && workspaces.length === 0 ? (
-        <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-3xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
+        <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
           <Spinner className="size-8 text-brand-500" />
           <p className="text-sm font-medium">Loading your spaces…</p>
         </div>
@@ -210,7 +234,7 @@ export default function MySpacesPage() {
         />
       ) : (
         /* Spaces Grid */
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="ms-stagger grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {visible.map((w) => (
             <WorkspaceCard
               key={w.id}
@@ -224,15 +248,29 @@ export default function MySpacesPage() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/5"
+            className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/5"
           >
-            <span className="grid size-12 place-items-center rounded-2xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
+            <span className="grid size-11 place-items-center rounded-xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
               <Plus className="size-6" />
             </span>
             <span className="text-sm font-semibold">Create a new space</span>
           </button>
         </div>
       )}
+
+      <button
+        type="button"
+        onClick={() => setTrashOpen(true)}
+        className="mt-6 flex w-full items-center gap-4 rounded-xl border border-ink-200 bg-white px-4 py-3.5 text-start transition hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900"
+      >
+        <Trash2 className="size-5 shrink-0 text-ink-600 dark:text-ink-400" strokeWidth={1.75} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-semibold text-ink-900 dark:text-white">{ar ? 'المساحات المحذوفة' : 'Deleted spaces'}</span>
+          <span className="block text-xs text-ink-500 dark:text-ink-400">{ar ? 'المساحات المحذوفة بتفضل هنا لحد ما ترجعها.' : 'Deleted spaces wait here until you restore them.'}</span>
+        </span>
+        <span className="text-xs font-medium text-brand-600 dark:text-brand-300">{t('files.trash') || 'Trash'}</span>
+        <ChevronRight className="size-4 text-ink-400 rtl:rotate-180" />
+      </button>
 
       {/* Create Modal */}
       <SpaceModal

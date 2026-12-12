@@ -48,16 +48,16 @@ export async function buildSpaceContext(
   const timeZone = safeTimeZone(opts.timeZone);
   const day = makeDateFormatter(timeZone);
   const isCoding = ws.type === 'coding';
-  const [tasksRes, filesRes, appsRes, projectsRes] = await Promise.all([
+  const [tasksRes, filesRes, appsRes, projectsRes, hiddenRes] = await Promise.all([
     db
       .from('tasks')
-      .select('title, description, status, priority, deadline, estimated_minutes, completed_at')
+      .select('id, title, description, status, priority, deadline, estimated_minutes, completed_at')
       .eq('workspace_id', ws.id)
       .order('deadline', { ascending: true, nullsFirst: false })
       .limit(80),
     db
       .from('files')
-      .select('title, file_name, category, status, deadline, priority, mime_type, folder:file_folders(name)')
+      .select('id, title, file_name, category, status, deadline, priority, mime_type, folder:file_folders(name)')
       .eq('workspace_id', ws.id)
       .order('created_at', { ascending: false })
       .limit(30),
@@ -70,9 +70,15 @@ export async function buildSpaceContext(
           .order('updated_at', { ascending: false })
           .limit(10)
       : Promise.resolve({ data: [] }),
+    // The caller's personal Trash (RLS: own rows only). Hidden items are left out.
+    db.from('user_hidden_items').select('entity_type, entity_id').eq('workspace_id', ws.id),
   ]);
 
-  const tasks: any[] = tasksRes.data || [];
+  const hidden: any[] = (hiddenRes as any).data || [];
+  const hiddenTasks = new Set(hidden.filter((h) => h.entity_type === 'task').map((h) => h.entity_id));
+  const hiddenFiles = new Set(hidden.filter((h) => h.entity_type === 'file').map((h) => h.entity_id));
+
+  const tasks: any[] = (tasksRes.data || []).filter((t: any) => !hiddenTasks.has(t.id));
   const open = tasks.filter((t) => t.status !== 'done');
   const done = tasks.filter((t) => t.status === 'done');
   const now = Date.now();
@@ -100,7 +106,7 @@ export async function buildSpaceContext(
     lines.push(`Recently done: ${done.slice(0, 8).map((t) => clip(t.title, 60)).join('; ')}`);
   }
 
-  const files: any[] = filesRes.data || [];
+  const files: any[] = (filesRes.data || []).filter((f: any) => !hiddenFiles.has(f.id));
   if (files.length) {
     lines.push('');
     lines.push(`Files (names and metadata only; the user can attach a file to a message to share its content): ${files.length}`);
@@ -146,6 +152,99 @@ export async function buildSpaceContext(
   return {
     text,
     stats: {
+      tasks: tasks.length,
+      openTasks: open.length,
+      overdueTasks: overdue.length,
+      files: files.length,
+      apps: apps.length,
+      projects: projects.length,
+    },
+  };
+}
+
+const MAX_ALL_CONTEXT_CHARS = 12_000;
+
+/**
+ * SPACE DATA for "All spaces" mode: every space the caller can open (RLS decides which),
+ * grouped by space. Same rules as buildSpaceContext: metadata only, own Trash left out.
+ */
+export async function buildAllSpacesContext(
+  db: Client,
+  spaces: Array<{ id: string; name: string; description: string | null; type: string }>,
+  opts: { timeZone?: string } = {},
+): Promise<{ text: string; stats: ContextStats & { spaces: number } }> {
+  const timeZone = safeTimeZone(opts.timeZone);
+  const day = makeDateFormatter(timeZone);
+  const ids = spaces.map((s) => s.id);
+  const empty = { data: [] };
+  const [tasksRes, filesRes, appsRes, projectsRes, hiddenRes] = ids.length
+    ? await Promise.all([
+        db
+          .from('tasks')
+          .select('id, workspace_id, title, status, priority, deadline, estimated_minutes')
+          .in('workspace_id', ids)
+          .order('deadline', { ascending: true, nullsFirst: false })
+          .limit(200),
+        db.from('files').select('id, workspace_id, title, file_name').in('workspace_id', ids)
+          .order('created_at', { ascending: false }).limit(60),
+        db.from('connected_apps').select('workspace_id, app_name').in('workspace_id', ids).limit(60),
+        db.from('code_projects').select('workspace_id, project_name').in('workspace_id', ids).limit(30),
+        db.from('user_hidden_items').select('entity_type, entity_id, workspace_id'),
+      ])
+    : [empty, empty, empty, empty, empty];
+
+  const hidden: any[] = (hiddenRes as any).data || [];
+  const hiddenOf = (type: string) => new Set(hidden.filter((h) => h.entity_type === type).map((h) => h.entity_id));
+  const hiddenSpaces = hiddenOf('space');
+  const hiddenTasks = hiddenOf('task');
+  const hiddenFiles = hiddenOf('file');
+  const visible = spaces.filter((s) => !hiddenSpaces.has(s.id));
+  const inVisible = (r: any) => visible.some((s) => s.id === r.workspace_id);
+
+  const tasks: any[] = ((tasksRes as any).data || []).filter((t: any) => !hiddenTasks.has(t.id) && inVisible(t));
+  const files: any[] = ((filesRes as any).data || []).filter((f: any) => !hiddenFiles.has(f.id) && inVisible(f));
+  const apps: any[] = ((appsRes as any).data || []).filter(inVisible);
+  const projects: any[] = ((projectsRes as any).data || []).filter(inVisible);
+  const now = Date.now();
+  const isOverdue = (t: any) => t.status !== 'done' && t.deadline && new Date(t.deadline).getTime() < now;
+  const open = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+  const overdue = open.filter(isOverdue);
+
+  const lines: string[] = [];
+  lines.push(`Scope: ALL of the user's spaces (${visible.length}).`);
+  lines.push(`User's time zone: ${timeZone}. All dates below are in this time zone. Now: ${day(new Date().toISOString())}`);
+  lines.push(`Totals: ${tasks.length} tasks · ${open.length} open · ${overdue.length} overdue · ${files.length} files`);
+  lines.push('Priority scale: P1 = most urgent … P5 = least urgent.');
+  for (const s of visible) {
+    const sTasks = open.filter((t) => t.workspace_id === s.id);
+    const sDone = tasks.filter((t) => t.workspace_id === s.id && t.status === 'done');
+    lines.push('');
+    lines.push(`## Space "${clip(s.name, 80)}" (type: ${s.type || 'custom'}) — ${sTasks.length} open · ${sDone.length} done`);
+    if (s.description) lines.push(`Description: ${clip(s.description, 200)}`);
+    for (const t of sTasks.slice(0, 15)) {
+      lines.push([
+        `- [${t.status}] ${clip(t.title, 100)}`,
+        `P${t.priority}`,
+        t.deadline ? `due ${day(t.deadline)}${isOverdue(t) ? ' (OVERDUE)' : ''}` : 'no deadline',
+        t.estimated_minutes ? `~${t.estimated_minutes} min` : '',
+      ].filter(Boolean).join(' · '));
+    }
+    if (sTasks.length > 15) lines.push(`  …and ${sTasks.length - 15} more open tasks`);
+    if (sDone.length) lines.push(`Recently done: ${sDone.slice(0, 5).map((t) => clip(t.title, 50)).join('; ')}`);
+    const sFiles = files.filter((f) => f.workspace_id === s.id);
+    if (sFiles.length) lines.push(`Files: ${sFiles.slice(0, 10).map((f) => clip(f.title || f.file_name, 50)).join('; ')}`);
+    const sApps = apps.filter((a) => a.workspace_id === s.id);
+    if (sApps.length) lines.push(`Apps: ${sApps.map((a) => clip(a.app_name, 30)).join(', ')}`);
+    const sProjects = projects.filter((p) => p.workspace_id === s.id);
+    if (sProjects.length) lines.push(`Code projects: ${sProjects.map((p) => clip(p.project_name, 40)).join(', ')}`);
+  }
+
+  let text = lines.join('\n');
+  if (text.length > MAX_ALL_CONTEXT_CHARS) text = `${text.slice(0, MAX_ALL_CONTEXT_CHARS)}\n…(truncated)`;
+  return {
+    text,
+    stats: {
+      spaces: visible.length,
       tasks: tasks.length,
       openTasks: open.length,
       overdueTasks: overdue.length,

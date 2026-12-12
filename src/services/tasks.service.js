@@ -4,6 +4,7 @@
  * Handles task management for individual spaces using Supabase.
  */
 import { supabase } from '../lib/supabase';
+import { hideItem, unhideItem, purgeEntity } from './hiddenItems.service';
 import {
   applyFinalizedFocusToTask,
   applyFocusCheckpointToTask,
@@ -510,51 +511,17 @@ export async function getFocusSessionsForTask(taskId) {
   return { data: res.data || [], error: res.error };
 }
 
-const TRASH_TASKS_KEY = 'ms-trash-tasks';
-
-export function getLocalTrashTasks() {
-  try {
-    return JSON.parse(localStorage.getItem(TRASH_TASKS_KEY) || '[]');
-  } catch {
-    return [];
-  }
+/** Permanently deletes a task for every member (shared). Uses the purge_entity RPC. */
+export async function deleteTask(taskId, userId, options) {
+  return purgeEntity('task', taskId, options);
 }
 
-export function softDeleteTaskLocally(task) {
-  try {
-    const list = getLocalTrashTasks().filter((t) => t.id !== task.id);
-    list.unshift({ ...task, deleted_at: new Date().toISOString() });
-    localStorage.setItem(TRASH_TASKS_KEY, JSON.stringify(list));
-  } catch {}
-}
-
-export function restoreTaskLocally(taskId) {
-  try {
-    const list = getLocalTrashTasks().filter((t) => t.id !== taskId);
-    localStorage.setItem(TRASH_TASKS_KEY, JSON.stringify(list));
-  } catch {}
-}
-
-export function permanentlyDeleteTaskLocally(taskId) {
-  restoreTaskLocally(taskId);
-}
-
-export async function deleteTask(taskId, userId) {
-  if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
-  return supabase
-    .from('tasks')
-    .delete()
-    .eq('id', taskId);
-}
-
+/** "Move to trash": hides the task for the current user only. */
 export async function softDeleteTask(task, userId) {
-  softDeleteTaskLocally(task);
-  if (!supabase) return { error: null };
-  await supabase.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', task.id);
-  return { error: null };
+  return hideItem({ type: 'task', id: task.id, workspaceId: task.workspace_id, userId });
 }
 
+/** Restores a task the current user had hidden. */
 export async function restoreTask(taskId, userId) {
-  restoreTaskLocally(taskId);
-  return { error: null };
+  return unhideItem({ type: 'task', id: taskId, userId });
 }

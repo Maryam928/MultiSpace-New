@@ -247,13 +247,27 @@ export default function ConnectedAppsPage() {
         />
       )}
 
-      {/* Suggested Apps Bar (quick-add is hidden for viewers) */}
-      {canAddApps && (
-        <SuggestedAppsBar
-          spaceType={workspace?.type}
-          existingApps={apps}
-          onSelectSuggestion={handleSelectSuggestion}
-        />
+      {!scoped && (
+        <section className="mb-5 flex flex-col gap-5 rounded-xl border border-brand-100 bg-brand-50 p-5 md:flex-row md:items-center dark:border-brand-500/20 dark:bg-brand-500/10">
+          <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-white text-brand-600 dark:bg-ink-900 dark:text-brand-300">
+            <Link2 className="size-6" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">{lang === 'ar' ? 'أدواتك' : 'Your toolkit'}</p>
+            <h2 className="mt-1 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'كل اللي محتاجه، في مساحة عمل واحدة.' : 'Everything you need, in one workspace.'}</h2>
+            <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{lang === 'ar' ? 'اربط مرة واحدة، وتحكم في الوصول لكل مساحة لوحدها.' : 'Connect once, then control access independently for each Space.'}</p>
+          </div>
+          <div className="flex gap-8 md:border-s md:border-brand-200 md:ps-8 dark:md:border-brand-500/30">
+            <div>
+              <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{String(apps.length).padStart(2, '0')}</p>
+              <p className="mt-1 text-xs font-medium text-ink-700 dark:text-ink-300">{lang === 'ar' ? 'تطبيقات متصلة' : 'Apps connected'}</p>
+            </div>
+            <div className="md:border-s md:border-brand-200 md:ps-8 dark:md:border-brand-500/30">
+              <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{String(new Set(apps.map((a) => a.workspace_id)).size).padStart(2, '0')}</p>
+              <p className="mt-1 text-xs font-medium text-ink-700 dark:text-ink-300">{lang === 'ar' ? 'مساحات بتستخدم تطبيقات' : 'Spaces using apps'}</p>
+            </div>
+          </div>
+        </section>
       )}
 
       {error && (
@@ -273,7 +287,8 @@ export default function ConnectedAppsPage() {
       )}
 
       {/* Search and Info Banner */}
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <h2 className="text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'تكاملاتك' : 'Your integrations'}</h2>
         <SearchInput
           value={query}
           onChange={setQuery}
@@ -282,18 +297,10 @@ export default function ConnectedAppsPage() {
           aria-label={t('apps.search')}
         />
 
-        <div className="flex items-center gap-2 rounded-2xl border border-sky-100 bg-sky-50/70 px-4 py-2 text-xs text-sky-900 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-200">
-          <ShieldCheck className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
-          <span>
-            {lang === 'ar'
-              ? 'اضغط على أي تطبيق ليفتح في نافذة داخل الموقع. Gmail وGitHub وGoogle Drive تعرض بياناتك وتنبيهاتك الحقيقية بعد ربط الحساب (قراءة فقط).'
-              : 'Click any app to open it in a window here. Gmail, GitHub and Google Drive show your real data and notifications once connected (read-only).'}
-          </span>
-        </div>
       </div>
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+        <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
           <Spinner className="size-6 text-brand-500" />
           <span className="ms-2 text-sm text-ink-500">Loading connected apps…</span>
         </div>
@@ -350,7 +357,7 @@ export default function ConnectedAppsPage() {
             return (
               <section key={w.id}>
                 <div className="mb-3 flex items-center justify-between">
-                  <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink-900 dark:text-white">
+                  <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-ink-900 dark:text-white">
                     <WorkspaceIcon workspace={w} size="xs" /> {w.name}
                     <span className="text-xs font-normal text-ink-400">
                       ({list.length} {list.length === 1 ? 'app' : 'apps'})
@@ -382,6 +389,27 @@ export default function ConnectedAppsPage() {
           })}
         </div>
       )}
+
+      {canAddApps && (
+        <section className="mt-8">
+          <h2 className="mb-3 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'اكتشف تطبيقات' : 'Discover apps'}</h2>
+          <SuggestedAppsBar
+            spaceType={workspace?.type}
+            existingApps={apps}
+            onSelectSuggestion={handleSelectSuggestion}
+          />
+        </section>
+      )}
+
+      <div className="mt-6 flex items-start gap-3 rounded-xl border border-[#cfe9de] bg-[#e8f5ef] px-4 py-3 text-xs text-[#1d5c4b] dark:border-mint-500/20 dark:bg-mint-500/10 dark:text-mint-200">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <span className="block text-[13px] font-semibold">{lang === 'ar' ? 'إنت المتحكم' : 'You’re in control'}</span>
+          {lang === 'ar'
+            ? 'اضغط على أي تطبيق ليفتح في نافذة داخل الموقع. Gmail وGitHub وGoogle Drive تعرض بياناتك وتنبيهاتك الحقيقية بعد ربط الحساب (قراءة فقط).'
+            : 'Click any app to open it in a window here. Gmail, GitHub and Google Drive show your real data and notifications once connected (read-only).'}
+        </span>
+      </div>
 
       {/* Add App Modal */}
       <AddAppModal

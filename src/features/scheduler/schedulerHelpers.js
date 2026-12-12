@@ -22,8 +22,8 @@ export function normalizeTaskStatus(status) {
 
 /**
  * Partitions tasks by scheduling eligibility without mutating source records:
- * - eligible ('todo' only): included in Smart Scheduling algorithms and timeline
- * - inProgress ('in_progress'): excluded from scheduling, shown separately
+ * - eligible ('todo' and 'in_progress'): included in Smart Scheduling algorithms and timeline
+ * - inProgress ('in_progress'): also returned for accurate counts and metadata
  * - completed ('done') & cancelled ('cancelled'): always excluded
  */
 export function partitionTasksByEligibility(tasks = []) {
@@ -36,6 +36,7 @@ export function partitionTasksByEligibility(tasks = []) {
     const status = normalizeTaskStatus(task?.status);
     if (status === 'in_progress') {
       inProgress.push(task);
+      eligible.push(task);
     } else if (status === 'done') {
       completed.push(task);
     } else if (status === 'cancelled') {
@@ -144,15 +145,15 @@ function resolveArrivalMinutes(task, referenceNow) {
 }
 
 /**
- * Builds read-only metadata entries for In Progress tasks displayed outside the schedule.
+ * Builds read-only metadata entries for excluded tasks displayed outside the schedule.
  * Preserves source objects untouched and never fabricates remaining execution time.
  */
-function prepareInProgressTasks(tasks = [], getSpace = null) {
+function prepareTaskMetadata(tasks = [], getSpace = null) {
   return tasks
     .map((task, idx) => {
       const id = task.id !== undefined && task.id !== null ? String(task.id) : `in-progress-${idx + 1}`;
       const title = (task.title || `Task ${idx + 1}`).trim();
-      const rawBurst = task.burstTime ?? task.estimated_minutes ?? task.duration;
+      const rawBurst = getTaskDurationEstimate(task);
       const burstNum = rawBurst !== undefined && rawBurst !== null ? Number(rawBurst) : NaN;
       const estimatedMinutes = Number.isFinite(burstNum) && burstNum > 0 ? Math.round(burstNum) : null;
       const rawPriority = task.priority;
@@ -176,10 +177,16 @@ function prepareInProgressTasks(tasks = [], getSpace = null) {
     .sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title));
 }
 
+function getTaskDurationEstimate(task) {
+  // For in-progress tasks, estimated_minutes is the persisted remaining estimate.
+  // focus_seconds is cumulative and must never be deducted here.
+  if (normalizeTaskStatus(task?.status) === 'in_progress') return task.estimated_minutes;
+  return task?.burstTime ?? task?.estimated_minutes ?? task?.duration;
+}
+
 /**
  * Prepares an immutable, scope-isolated in-memory snapshot of real tasks for simulation.
- * Only 'todo' tasks are eligible for scheduling; 'in_progress', 'done', and 'cancelled'
- * tasks are excluded from CPU scheduling calculations.
+ * 'todo' and 'in_progress' tasks are eligible. Done and cancelled tasks are excluded.
  * Never modifies database records, task statuses, or stored timestamps.
  *
  * @param {Array<Object>} tasks
@@ -187,6 +194,8 @@ function prepareInProgressTasks(tasks = [], getSpace = null) {
  * @param {boolean} [options.scoped=false]
  * @param {string|null} [options.workspaceId=null]
  * @param {Function|null} [options.getSpace=null]
+ * @param {string|null} [options.unfinalizedFocusTaskId=null]
+ * @param {boolean} [options.unfinalizedFocusSession=false]
  * @param {number} [options.referenceNow=Date.now()]
  */
 export function prepareSchedulingDataset(tasks = [], options = {}) {
@@ -194,6 +203,8 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
     scoped = false,
     workspaceId = null,
     getSpace = null,
+    unfinalizedFocusTaskId = null,
+    unfinalizedFocusSession = false,
     referenceNow = Date.now(),
   } = options;
 
@@ -208,24 +219,45 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
       : validTasks;
 
   const totalCount = scopedTasks.length;
-  const { eligible, inProgress, completed, cancelled } = partitionTasksByEligibility(scopedTasks);
+  const { eligible: activeTasks, inProgress, completed, cancelled } = partitionTasksByEligibility(scopedTasks);
+  const shouldDeferForFocus = (task) =>
+    unfinalizedFocusSession &&
+    unfinalizedFocusTaskId !== null &&
+    String(task.id) === String(unfinalizedFocusTaskId);
+  const activeFocusTasks = activeTasks.filter(shouldDeferForFocus);
+  const tasksToSchedule = activeTasks.filter((task) => !shouldDeferForFocus(task));
+  const hasKnownDuration = (task) => {
+    const value = getTaskDurationEstimate(task);
+    const duration = Number(value);
+    return Number.isFinite(duration) && duration > 0;
+  };
+  const eligible = tasksToSchedule.filter(hasKnownDuration);
+  const needsEstimate = tasksToSchedule.filter((task) => !hasKnownDuration(task));
 
-  const inProgressTasks = prepareInProgressTasks(inProgress, getSpace);
-  const inProgressCount = inProgressTasks.length;
+  const activeFocusDeferredTasks = prepareTaskMetadata(activeFocusTasks, getSpace);
+  const needsEstimateTasks = prepareTaskMetadata(needsEstimate, getSpace);
+  const inProgressCount = inProgress.length;
+  const inProgressScheduledCount = eligible.filter((task) => normalizeTaskStatus(task.status) === 'in_progress').length;
+  const activeFocusDeferredCount = activeFocusDeferredTasks.length;
+  const needsEstimateCount = needsEstimateTasks.length;
   const completedCount = completed.length;
   const cancelledCount = cancelled.length;
   const completedOrCancelledCount = completedCount + cancelledCount;
-  const excludedCount = inProgressCount + completedOrCancelledCount;
+  const excludedCount = activeFocusDeferredCount + completedOrCancelledCount + needsEstimateCount;
 
   if (eligible.length === 0) {
     return {
       snapshot: [],
       taskMetaById: new Map(),
       workspacesInDataset: [],
-      inProgressTasks,
+      activeFocusDeferredTasks,
+      needsEstimateTasks,
       hasDelayedArrivals: false,
       totalCount,
       inProgressCount,
+      inProgressScheduledCount,
+      activeFocusDeferredCount,
+      needsEstimateCount,
       completedCount,
       cancelledCount,
       completedOrCancelledCount,
@@ -234,8 +266,10 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
       emptyReason:
         totalCount === 0
           ? 'no_tasks'
-          : inProgressCount > 0
-            ? 'all_in_progress'
+          : needsEstimateCount > 0
+            ? 'missing_estimates'
+          : activeFocusDeferredCount > 0
+            ? 'active_focus_session'
             : 'no_active_tasks',
     };
   }
@@ -246,9 +280,9 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
     const arrivalTime = resolveArrivalMinutes(task, referenceNow);
     const arrivalMs = parseValidTime(task.arrival_at);
 
-    const rawBurst = task.burstTime ?? task.estimated_minutes ?? task.duration ?? 1;
+    const rawBurst = getTaskDurationEstimate(task);
     const burstNum = Number(rawBurst);
-    const burstTime = Number.isNaN(burstNum) || burstNum <= 0 ? 1 : Math.round(burstNum);
+    const burstTime = Math.max(1, Math.round(burstNum));
 
     const rawPriority = task.priority;
     const priority =
@@ -334,10 +368,14 @@ export function prepareSchedulingDataset(tasks = [], options = {}) {
     snapshot,
     taskMetaById,
     workspacesInDataset,
-    inProgressTasks,
+    activeFocusDeferredTasks,
+    needsEstimateTasks,
     hasDelayedArrivals,
     totalCount,
     inProgressCount,
+    inProgressScheduledCount,
+    activeFocusDeferredCount,
+    needsEstimateCount,
     completedCount,
     cancelledCount,
     completedOrCancelledCount,

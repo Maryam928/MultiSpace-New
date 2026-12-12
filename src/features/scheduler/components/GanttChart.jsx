@@ -226,8 +226,8 @@ export default function GanttChart({
               return (
                 <div
                   key={`${seg.taskId || 'idle'}-${seg.start}-${seg.end}-${idx}`}
-                  style={{ width: `${widthPct}%` }}
-                  className="px-0.5"
+                  style={{ width: `${widthPct}%`, animationDelay: `${Math.min(idx, 10) * 35}ms` }}
+                  className="ms-item-in px-0.5"
                 >
                   {seg.isIdle ? (
                     <div

@@ -22,7 +22,7 @@ export default function SegmentedControl({ options, value, onChange, size = 'md'
             aria-checked={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-all',
+              'inline-flex items-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-200',
               size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm',
               active
                 ? 'bg-white text-ink-900 shadow-soft dark:bg-ink-700 dark:text-white'

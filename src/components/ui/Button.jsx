@@ -5,18 +5,18 @@ import Spinner from './Spinner';
 
 const VARIANTS = {
   primary:
-    'bg-gradient-to-b from-brand-500 to-brand-600 text-white shadow-glow hover:from-brand-500 hover:to-brand-700 active:to-brand-800',
+    'bg-brand-600 text-white hover:bg-brand-700 hover:shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--color-brand-600)_70%,transparent)] active:bg-brand-800 active:shadow-none',
   secondary:
-    'bg-white text-ink-700 ring-1 ring-inset ring-ink-200 shadow-soft hover:bg-ink-50 hover:text-ink-900 dark:bg-ink-850 dark:text-ink-100 dark:ring-ink-700 dark:hover:bg-ink-800',
+    'bg-white text-ink-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50 hover:text-ink-900 dark:bg-ink-850 dark:text-ink-100 dark:ring-ink-700 dark:hover:bg-ink-800',
   soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-200 dark:hover:bg-brand-500/25',
   ghost: 'text-ink-600 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white',
-  danger: 'bg-rose-500 text-white hover:bg-rose-600 shadow-soft',
+  danger: 'bg-rose-600 text-white hover:bg-rose-700',
 };
 
 const SIZES = {
   sm: 'h-8 px-3 text-xs gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-xl',
-  lg: 'h-12 px-5 text-base gap-2 rounded-2xl',
+  md: 'h-9 px-3.5 text-[13px] gap-2 rounded-lg',
+  lg: 'h-11 px-5 text-sm gap-2 rounded-xl',
 };
 
 /**
@@ -52,8 +52,9 @@ const Button = forwardRef(function Button(
       onClick={handleClick}
       title={comingSoon ? `Not implemented yet — ${comingSoon.phase || 'later phase'}` : rest.title}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap transition-all duration-150 select-none',
-        'disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]',
+        'inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap select-none',
+        'transition-[background-color,color,box-shadow,transform,opacity] duration-200 ease-[var(--ease-ms-out)]',
+        'hover:-translate-y-px active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
         VARIANTS[variant],
         SIZES[size],
         className,

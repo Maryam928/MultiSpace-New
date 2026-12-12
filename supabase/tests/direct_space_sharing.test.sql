@@ -7,10 +7,8 @@
 --
 -- Requires migrations through 20261204120000_direct_space_sharing.sql.
 -- Run the entire file as the isolated test database owner (normally postgres).
--- Fixtures are created in one DO statement. Its final intentional RAISE EXCEPTION
--- rolls the statement back; the success message therefore appears as an SQL
--- error by design. A message beginning "DIRECT SPACE SHARING TESTS FAILED:" is
--- an assertion failure.
+-- Fixtures and checks run in one transaction. pgTAP reports each assertion;
+-- the final ROLLBACK removes all test data.
 --
 -- MANUAL TWO-SESSION DUPLICATE CHECK (isolated DB only; not run by this file):
 --   Use an accepted contact A/B, an existing A/B conversation, and an A-owned
@@ -23,6 +21,11 @@
 --   acquires the accepted contact row first determines whether sharing commits
 --   before removal or is rejected after removal.
 -- =============================================================================
+
+begin;
+select plan(33);
+create temporary table direct_share_assertions (ordinal int not null, passed boolean not null, description text not null) on commit drop;
+grant select, insert on direct_share_assertions to authenticated;
 
 do $$
 declare
@@ -54,7 +57,6 @@ declare
   v_error text;
   v_missing_error text;
   v_public_execute boolean;
-  failures text := '';
 begin
   -- Inspect direct RPC ACL and effective role access.
   select exists (
@@ -66,13 +68,15 @@ begin
      where p.oid = 'public.invite_contact_to_workspace(uuid,uuid,uuid,text)'::regprocedure
        and acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
   ) into v_public_execute;
-  if v_public_execute then failures := failures || '[PUBLIC can execute direct invite RPC] '; end if;
-  if pg_catalog.has_function_privilege('anon', 'public.invite_contact_to_workspace(uuid,uuid,uuid,text)', 'EXECUTE') then
-    failures := failures || '[anon can execute direct invite RPC] ';
-  end if;
-  if not pg_catalog.has_function_privilege('authenticated', 'public.invite_contact_to_workspace(uuid,uuid,uuid,text)', 'EXECUTE') then
-    failures := failures || '[authenticated cannot execute direct invite RPC] ';
-  end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_public_execute), 'PUBLIC cannot execute direct invite RPC'
+  from pg_temp.direct_share_assertions;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (pg_catalog.has_function_privilege('anon', 'public.invite_contact_to_workspace(uuid,uuid,uuid,text)', 'EXECUTE')), 'anon cannot execute direct invite RPC'
+  from pg_temp.direct_share_assertions;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (not pg_catalog.has_function_privilege('authenticated', 'public.invite_contact_to_workspace(uuid,uuid,uuid,text)', 'EXECUTE')), 'authenticated can execute direct invite RPC'
+  from pg_temp.direct_share_assertions;
 
   insert into auth.users (id, instance_id, aud, role, email)
   values
@@ -107,38 +111,48 @@ begin
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   result := public.invite_contact_to_workspace(conv_ab, ws, b, 'editor');
-  if result->>'status' <> 'invited' or result ? 'email' then
-    failures := failures || '[owner direct invite failed or returned an email] ';
-  end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (result->>'status' <> 'invited' or result ? 'email'), 'owner invite succeeds without exposing an email'
+  from pg_temp.direct_share_assertions;
   invite_b := (result->>'invite_id')::uuid;
   event_b := (result->>'event_id')::uuid;
-  if result->>'role' <> 'editor' then failures := failures || '[direct invite role was not preserved] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (result->>'role' <> 'editor'), 'direct invite preserves the editor role'
+  from pg_temp.direct_share_assertions;
 
   execute 'reset role';
   select count(*) into n from public.workspace_invites
    where id = invite_b and recipient_user_id = b and email is null and status = 'pending';
-  if n <> 1 then failures := failures || '[direct invite did not target the user ID without email] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'direct invite targets the user ID without an email'
+  from pg_temp.direct_share_assertions;
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
 
   result := public.invite_contact_to_workspace(conv_ab, ws, b, 'viewer');
-  if result->>'status' <> 'already_pending'
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (result->>'status' <> 'already_pending'
      or result->>'invite_id' <> invite_b::text
-     or result->>'event_id' <> event_b::text then
-    failures := failures || '[duplicate direct invite was not idempotent] ';
-  end if;
+     or result->>'event_id' <> event_b::text), 'duplicate direct invite is idempotent'
+  from pg_temp.direct_share_assertions;
   execute 'reset role';
   select count(*) into n from public.workspace_invites
    where workspace_id = ws and recipient_user_id = b and status = 'pending';
-  if n <> 1 then failures := failures || '[duplicate pending direct invitations exist] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'only one pending direct invitation exists'
+  from pg_temp.direct_share_assertions;
   select count(*) into n from public.conversation_space_shares where invite_id = invite_b;
-  if n <> 1 then failures := failures || '[duplicate share events exist] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'only one share event exists'
+  from pg_temp.direct_share_assertions;
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
 
   -- Existing accepted member is an explicit non-error outcome.
   result := public.invite_contact_to_workspace(conv_ab, ws_member, b, 'viewer');
-  if result->>'status' <> 'already_member' then failures := failures || '[existing member outcome was not returned] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (result->>'status' <> 'already_member'), 'existing member returns already_member'
+  from pg_temp.direct_share_assertions;
 
   -- A non-owner cannot share a Space, even when the target is their accepted contact.
   execute 'reset role';
@@ -146,8 +160,13 @@ begin
   execute 'set local role authenticated';
   begin
     perform public.invite_contact_to_workspace(conv_db, ws, b, 'viewer');
-    failures := failures || '[non-owner shared another user Space] ';
-  exception when sqlstate '42501' then null;
+       insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, false, 'non-owner can share another user Space'
+   from pg_temp.direct_share_assertions;
+  exception when sqlstate '42501' then
+   insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, true, 'non-owner is denied sharing another user Space'
+   from pg_temp.direct_share_assertions;
     when others then raise;
   end;
   execute 'reset role';
@@ -157,25 +176,40 @@ begin
   execute 'set local role authenticated';
   begin
     perform public.invite_contact_to_workspace(conv_ab, ws, e, 'viewer');
-    failures := failures || '[non-contact recipient was accepted] ';
+       insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, false, 'non-contact recipient was accepted'
+   from pg_temp.direct_share_assertions;
   exception when sqlstate '42501' then
     get stacked diagnostics v_error = message_text;
+   insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, true, 'non-contact recipient is rejected'
+   from pg_temp.direct_share_assertions;
     when others then raise;
   end;
   begin
     perform public.invite_contact_to_workspace(conv_ab, ws, missing_user, 'viewer');
-    failures := failures || '[nonexistent recipient was accepted] ';
+       insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, false, 'nonexistent recipient was accepted'
+   from pg_temp.direct_share_assertions;
   exception when sqlstate '42501' then
     get stacked diagnostics v_missing_error = message_text;
+   insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, true, 'nonexistent recipient is rejected'
+   from pg_temp.direct_share_assertions;
     when others then raise;
   end;
-  if v_error is distinct from v_missing_error then
-    failures := failures || '[non-contact and nonexistent recipients were distinguishable] ';
-  end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_error is distinct from v_missing_error), 'non-contact and nonexistent recipients are indistinguishable'
+  from pg_temp.direct_share_assertions;
   begin
     perform public.invite_contact_to_workspace(conv_ab, ws, b, 'owner');
-    failures := failures || '[unsupported role was accepted] ';
-  exception when sqlstate '22023' then null;
+       insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, false, 'unsupported invite role was accepted'
+   from pg_temp.direct_share_assertions;
+  exception when sqlstate '22023' then
+   insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, true, 'unsupported invite role is rejected'
+   from pg_temp.direct_share_assertions;
     when others then raise;
   end;
 
@@ -185,30 +219,42 @@ begin
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', b, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   invite_list := public.list_my_invites();
-  if pg_catalog.jsonb_array_length(invite_list) <> 1
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (pg_catalog.jsonb_array_length(invite_list) <> 1
      or invite_list->0->>'id' <> invite_b::text
-     or invite_list->0->'email' <> 'null'::jsonb then
-    failures := failures || '[direct invitation listing exposed email or omitted the invitation] ';
-  end if;
+     or invite_list->0->'email' <> 'null'::jsonb), 'recipient sees the direct invitation without an email'
+  from pg_temp.direct_share_assertions;
   select count(*) into n from public.workspaces where id = ws;
-  if n <> 0 then failures := failures || '[pending invite exposed workspace before membership] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'pending invite does not expose the workspace'
+  from pg_temp.direct_share_assertions;
   select count(*) into n from public.conversation_space_shares where id = event_b;
-  if n <> 1 then failures := failures || '[conversation participant could not read event before membership] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'conversation participant can read event before membership'
+  from pg_temp.direct_share_assertions;
   perform public.respond_to_invite(invite_b, true);
   select count(*) into n from public.workspace_members
    where workspace_id = ws and user_id = b and role = 'editor';
-  if n <> 1 then failures := failures || '[acceptance did not grant the invited role] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'acceptance grants the invited role'
+  from pg_temp.direct_share_assertions;
   select count(*) into n from public.workspaces where id = ws;
-  if n <> 1 then failures := failures || '[accepted member could not access the Space] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'accepted member can access the Space'
+  from pg_temp.direct_share_assertions;
   select invite_status into v_status from public.conversation_space_shares where id = event_b;
-  if v_status <> 'accepted' then failures := failures || '[share event did not reflect acceptance] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_status <> 'accepted'), 'share event records acceptance'
+  from pg_temp.direct_share_assertions;
   execute 'reset role';
 
   -- After acceptance, retry returns already_member and creates no extra event.
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   result := public.invite_contact_to_workspace(conv_ab, ws, b, 'viewer');
-  if result->>'status' <> 'already_member' then failures := failures || '[accepted member was invited again] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (result->>'status' <> 'already_member'), 'retry for accepted member returns already_member'
+  from pg_temp.direct_share_assertions;
 
   -- Invitation cancellation/revocation updates the durable event state.
   result := public.invite_contact_to_workspace(conv_ac, ws, c, 'viewer');
@@ -216,7 +262,9 @@ begin
   event_c := (result->>'event_id')::uuid;
   perform public.revoke_invite(invite_c);
   select invite_status into v_status from public.conversation_space_shares where id = event_c;
-  if v_status <> 'revoked' then failures := failures || '[revocation did not update share event] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_status <> 'revoked'), 'share event records revocation'
+  from pg_temp.direct_share_assertions;
 
   result := public.invite_contact_to_workspace(conv_ac, ws, c, 'viewer');
   invite_declined := (result->>'invite_id')::uuid;
@@ -229,7 +277,9 @@ begin
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   select invite_status into v_status from public.conversation_space_shares where id = event_declined;
-  if v_status <> 'declined' then failures := failures || '[decline did not update share event] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_status <> 'declined'), 'share event records decline'
+  from pg_temp.direct_share_assertions;
   execute 'reset role';
 
   -- A legacy-style email invitation created before its recipient has an
@@ -237,12 +287,16 @@ begin
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   result := public.invite_to_workspace(ws, array['share-f-' || f || '@test.invalid'], 'viewer');
-  if result->0->>'status' <> 'invited' then failures := failures || '[email invite RPC regression] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (result->0->>'status' <> 'invited'), 'legacy email invitation RPC works'
+  from pg_temp.direct_share_assertions;
   execute 'reset role';
   select id into invite_f from public.workspace_invites
    where workspace_id = ws and email = 'share-f-' || f || '@test.invalid'
      and recipient_user_id is null and status = 'pending';
-  if invite_f is null then failures := failures || '[legacy email invitation was not retained] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (invite_f is null), 'legacy email invitation is retained'
+  from pg_temp.direct_share_assertions;
   insert into auth.users (id, instance_id, aud, role, email)
   values (f, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'share-f-' || f || '@test.invalid');
   insert into public.profiles (id, display_name)
@@ -256,12 +310,14 @@ begin
   );
   execute 'set local role authenticated';
   invite_list := public.list_my_invites();
-  if pg_catalog.jsonb_array_length(invite_list) <> 1 or invite_list->0->>'id' <> invite_f::text then
-    failures := failures || '[email invite listing regression] ';
-  end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (pg_catalog.jsonb_array_length(invite_list) <> 1 or invite_list->0->>'id' <> invite_f::text), 'later signup can list legacy email invite'
+  from pg_temp.direct_share_assertions;
   perform public.respond_to_invite(invite_f, true);
   select count(*) into n from public.workspace_members where workspace_id = ws and user_id = f and role = 'viewer';
-  if n <> 1 then failures := failures || '[email invite acceptance regression] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'later signup can accept legacy email invite'
+  from pg_temp.direct_share_assertions;
 
   -- Only the two chat participants can read the event. E remains a non-member
   -- and is not a participant in A/B's conversation; F accepted the email invite.
@@ -269,7 +325,9 @@ begin
   perform pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', e, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from public.conversation_space_shares where id = event_b;
-  if n <> 0 then failures := failures || '[unrelated user read a conversation share event] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'unrelated user cannot read conversation share event'
+  from pg_temp.direct_share_assertions;
 
   -- Even a conversation participant may read, but cannot write, share events.
   execute 'reset role';
@@ -280,8 +338,13 @@ begin
       conversation_id, workspace_id, invite_id, shared_by,
       recipient_user_id, workspace_name, role
     ) values (conv_ab, ws, invite_b, e, e, 'forged', 'viewer');
-    failures := failures || '[authenticated client inserted a share event] ';
-  exception when insufficient_privilege then null;
+       insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, false, 'authenticated client can insert a share event'
+   from pg_temp.direct_share_assertions;
+  exception when insufficient_privilege then
+   insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, true, 'authenticated client is denied share event inserts'
+   from pg_temp.direct_share_assertions;
     when others then raise;
   end;
   begin
@@ -289,22 +352,35 @@ begin
        set workspace_name = 'forged'
      where id = event_b;
     get diagnostics affected = row_count;
-    if affected > 0 then failures := failures || '[authenticated client updated a share event] '; end if;
-  exception when insufficient_privilege then null;
+    insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, not (affected > 0), 'authenticated client cannot update a share event'
+    from pg_temp.direct_share_assertions;
+  exception when insufficient_privilege then
+   insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+   select coalesce(max(ordinal), 0) + 1, true, 'authenticated client is denied share event updates'
+   from pg_temp.direct_share_assertions;
     when others then raise;
   end;
   begin
     delete from public.conversation_space_shares where id = event_b;
     get diagnostics affected = row_count;
-    if affected > 0 then failures := failures || '[authenticated client deleted a share event] '; end if;
-  exception when insufficient_privilege then null;
+    insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, not (affected > 0), 'authenticated client cannot delete a share event'
+    from pg_temp.direct_share_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'authenticated client is denied share event deletes'
+    from pg_temp.direct_share_assertions;
     when others then raise;
   end;
   select count(*) into n from public.conversation_space_shares where id = event_b;
-  if n <> 1 then failures := failures || '[conversation participant could not read share event] '; end if;
+  insert into pg_temp.direct_share_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'conversation participant can read share event'
+  from pg_temp.direct_share_assertions;
   execute 'reset role';
-
-  if failures <> '' then raise exception 'DIRECT SPACE SHARING TESTS FAILED: %', failures; end if;
-  raise exception 'DIRECT SPACE SHARING TESTS PASSED (fixtures rolled back)';
 end;
 $$;
+
+select ok(passed, description) from pg_temp.direct_share_assertions order by ordinal;
+select * from finish();
+rollback;

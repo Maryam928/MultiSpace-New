@@ -5,17 +5,14 @@ import {
   getMyWorkspaces,
   createWorkspace,
   updateWorkspace,
-  deleteWorkspace,
   seedDefaultWorkspaces,
   isSpaceSuspendedLocally,
   setSpaceSuspendedLocally,
-  getLocalTrashSpaces,
   softDeleteWorkspace,
   restoreWorkspace,
 } from '../services/workspaces.service';
 import {
   getAllTasksForUser,
-  getLocalTrashTasks,
   setTaskStatusForFocus,
   saveTaskFocusCheckpoint,
   finalizeTaskFocusSession,
@@ -24,7 +21,13 @@ import {
   applyFinalizedFocusToTask,
   applyFocusCheckpointToTask,
 } from '../features/focus/focusTracking';
-import { getAllFilesForUser, getLocalTrashFiles } from '../services/files.service';
+import { getAllFilesForUser } from '../services/files.service';
+import {
+  ensureHiddenLoaded,
+  getHiddenIds,
+  migrateLocalTrashOnce,
+  processStorageCleanupJobs,
+} from '../services/hiddenItems.service';
 import { leaveSpace, listMyInvites, respondToInvite, getLocalSpaceRole, setLocalSpaceRole } from '../services/invites.service';
 
 const WorkspaceContext = createContext(null);
@@ -59,6 +62,11 @@ export function WorkspaceProvider({ children }) {
     setError(null);
 
     try {
+      // Personal trash lives in the database now. Move this device's old
+      // localStorage trash first (item by item, safely), then load hidden ids.
+      await migrateLocalTrashOnce(user.id);
+      await ensureHiddenLoaded(user.id, { force: true });
+
       const [wsRes, tasksRes, filesRes, invitesRes] = await Promise.all([
         getMyWorkspaces(user.id),
         getAllTasksForUser(user.id),
@@ -70,7 +78,7 @@ export function WorkspaceProvider({ children }) {
         console.error('Failed to load workspaces:', wsRes.error);
         setError(wsRes.error.message);
       } else {
-        const trashSpaceIds = new Set(getLocalTrashSpaces().map((s) => s.id));
+        const trashSpaceIds = getHiddenIds('space');
         setWorkspaces(
           (wsRes.data || [])
             .filter((w) => !trashSpaceIds.has(w.id) && !w.deleted_at && !w.is_archived)
@@ -101,13 +109,15 @@ export function WorkspaceProvider({ children }) {
       }
 
       if (tasksRes.data) {
-        const trashTaskIds = new Set(getLocalTrashTasks().map((t) => t.id));
-        setTasks(tasksRes.data.filter((t) => !trashTaskIds.has(t.id) && !t.deleted_at));
+        const trashTaskIds = getHiddenIds('task');
+        setTasks(tasksRes.data.filter((t) => !trashTaskIds.has(t.id)));
       }
       if (filesRes.data) {
-        const trashFileIds = new Set(getLocalTrashFiles().map((f) => f.id));
-        setFiles(filesRes.data.filter((f) => !trashFileIds.has(f.id) && !f.deleted_at));
+        const trashFileIds = getHiddenIds('file');
+        setFiles(filesRes.data.filter((f) => !trashFileIds.has(f.id)));
       }
+      // Retry any pending Storage removals in the background (durable outbox).
+      processStorageCleanupJobs().catch(() => {});
     } catch (err) {
       console.error('Unexpected error loading space data:', err);
       setError(err.message || 'Failed to load workspaces');
@@ -228,7 +238,7 @@ export function WorkspaceProvider({ children }) {
 
       toast({
         title: 'Space moved to trash',
-        description: `“${spaceName}” unlinked.`,
+        description: `“${spaceName}” is hidden for you. Other members still see it.`,
         type: 'info',
         action: {
           label: 'Undo',

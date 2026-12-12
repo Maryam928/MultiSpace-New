@@ -5,6 +5,7 @@
  * file metadata, and optional task integration.
  */
 import { supabase } from '../lib/supabase';
+import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs } from './hiddenItems.service';
 import { createTask } from './tasks.service';
 
 export const STORAGE_BUCKET = 'space-files';
@@ -326,82 +327,28 @@ export async function updateFileMetadata(fileId, userId, patch) {
   return res;
 }
 
-const TRASH_FILES_KEY = 'ms-trash-files';
-
-export function getLocalTrashFiles() {
-  try {
-    return JSON.parse(localStorage.getItem(TRASH_FILES_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
-export function softDeleteFileLocally(file) {
-  try {
-    const list = getLocalTrashFiles().filter((f) => f.id !== file.id);
-    list.unshift({ ...file, deleted_at: new Date().toISOString() });
-    localStorage.setItem(TRASH_FILES_KEY, JSON.stringify(list));
-  } catch {}
-}
-
-export function restoreFileLocally(fileId) {
-  try {
-    const list = getLocalTrashFiles().filter((f) => f.id !== fileId);
-    localStorage.setItem(TRASH_FILES_KEY, JSON.stringify(list));
-  } catch {}
-}
-
-export function permanentlyDeleteFileLocally(fileId) {
-  restoreFileLocally(fileId);
-}
-
-/**
- * Soft deletes file: records it in trash without immediately unlinking physical storage.
- */
+/** "Move to trash": hides the file for the current user only. */
 export async function softDeleteFileRecord(file, userId) {
-  softDeleteFileLocally(file);
-  return { error: null };
+  return hideItem({ type: 'file', id: file.id, workspaceId: file.workspace_id, userId });
 }
 
-/**
- * Restores file from trash back to active list.
- */
+/** Restores a file the current user had hidden. */
 export async function restoreFileRecord(fileId, userId) {
-  restoreFileLocally(fileId);
-  return { error: null };
+  return unhideItem({ type: 'file', id: fileId, userId });
 }
 
 /**
- * Deletes file record permanently from database and storage, reclaiming storage quota.
+ * Deletes a file permanently for every member (shared), through purge_entity.
+ * The database enqueues the Storage object in storage_cleanup_jobs in the same
+ * transaction; the object is then removed by processStorageCleanupJobs, which
+ * retries until the server confirms the object is gone.
  */
-export async function deleteFileRecord(fileId, userId, storagePath = null) {
-  permanentlyDeleteFileLocally(fileId);
-  if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
-
-  // 1. Delete DB record
-  const dbRes = await supabase
-    .from('files')
-    .delete()
-    .eq('id', fileId)
-    .eq('user_id', userId);
-
-  if (dbRes.error) return dbRes;
-
-  // 2. Remove physical object from Storage if path known to reclaim quota
-  if (storagePath) {
-    try {
-      await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
-    } catch {
-      // Ignored if already removed
-    }
-  }
-
-  return { error: null };
+export async function deleteFileRecord(fileId, userId, options) {
+  const res = await purgeEntity('file', fileId, options);
+  if (!res.error) await processStorageCleanupJobs();
+  return res;
 }
 
-/**
- * Converts a file into a space Task, and links them together.
- */
 export async function convertFileToTask({ file, userId, workspaceId }) {
   if (!file || !userId || !workspaceId) {
     return { data: null, error: new Error('Missing file, user, or workspace') };

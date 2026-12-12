@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -11,11 +11,9 @@ import {
   Sparkles,
   CheckCircle2,
   Clock,
-  ListTodo,
+  CalendarDays,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
-import Card, { CardHeader } from '../components/ui/Card';
-import Button from '../components/ui/Button';
 import Badge, { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import ProgressBar from '../components/ui/ProgressBar';
 import { Input } from '../components/ui/FormControls';
@@ -77,6 +75,20 @@ export default function FocusPage() {
 
   const [customInput, setCustomInput] = useState(String(customMinutes || 25));
 
+  // Brief success ring when a focus session is logged (stats.sessions goes up). Display only.
+  const [celebrate, setCelebrate] = useState(false);
+  const lastSessions = useRef(stats.sessions);
+  useEffect(() => {
+    if (stats.sessions > lastSessions.current) {
+      setCelebrate(true);
+      const id = setTimeout(() => setCelebrate(false), 1400);
+      lastSessions.current = stats.sessions;
+      return () => clearTimeout(id);
+    }
+    lastSessions.current = stats.sessions;
+    return undefined;
+  }, [stats.sessions]);
+
   const openTasks = useMemo(() => {
     return tasks
       .filter((tk) => tk.status !== 'done' && tk.status !== 'cancelled')
@@ -104,16 +116,29 @@ export default function FocusPage() {
   const quoteList = isAr ? QUOTES_AR : QUOTES_EN;
   const quote = quoteList[new Date().getDate() % quoteList.length];
 
+  const presetOptions = [
+    { id: 'pomodoro', label: isAr ? 'تركيز' : 'Focus', minutes: 25 },
+    { id: 'deep', label: isAr ? 'عمل عميق' : 'Deep work', minutes: 50 },
+    { id: 'sprint', label: isAr ? 'سريع' : 'Sprint', minutes: 15 },
+  ];
+  const started = running || secondsLeft < durationSec;
+  const totalLabel = formatClock(durationSec);
+  const todayLabel = new Intl.DateTimeFormat(isAr ? 'ar' : undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(new Date());
+  const dailyGoal = (() => { try { return Number(localStorage.getItem('ms-daily-goal') || 3); } catch { return 3; } })();
+  const angle = progress * 2 * Math.PI - Math.PI / 2;
+  const knob = { x: 130 + radius * Math.cos(angle), y: 130 + radius * Math.sin(angle) };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {!scoped ? (
         <PageHeader
-          eyebrow={isAr ? 'الإنتاجية والتركيز' : 'Deep Work'}
+          eyebrow={isAr ? 'سير العمل / تركيز عميق' : 'Workflow / Deep work'}
           title={isAr ? 'مؤقت التركيز' : 'Focus Timer'}
-          description={
-            isAr
-              ? 'جلسات بومودورو وعمل عميق مع ربط المهام وتتبع دقائق تركيزك اليومية.'
-              : 'Pomodoro and deep-work sessions linked to your real tasks with daily streak tracking.'
+          description={isAr ? 'خصص وقت للشغل العميق، واحمِ تركيزك، وتابع إيقاعك.' : 'Make time for deep work, protect your attention, and track your rhythm.'}
+          actions={
+            <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-ink-200 bg-white px-3 text-xs font-medium text-ink-800 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200">
+              <CalendarDays className="size-4" />{todayLabel}
+            </span>
           }
         />
       ) : (
@@ -129,231 +154,168 @@ export default function FocusPage() {
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_436px]">
         {/* Main Timer Card */}
-        <Card className="relative overflow-hidden xl:col-span-2">
-          <div className="pointer-events-none absolute -end-20 -top-20 size-64 rounded-full bg-brand-400/15 blur-3xl" />
+        <section className="focus-timer-card relative overflow-hidden rounded-2xl border p-6">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-100 uppercase">
+              {isAr ? `الجلسة ${String(stats.sessions + 1).padStart(2, '0')} / اليوم` : `Session ${String(stats.sessions + 1).padStart(2, '0')} / Today`}
+            </p>
+            <span className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-white">
+              {phase !== 'focus' ? (isAr ? 'استراحة' : 'Break') : running ? (isAr ? 'قيد التنفيذ' : 'In progress') : started ? (isAr ? 'متوقف مؤقتاً' : 'Paused') : (isAr ? 'جاهز' : 'Ready')}
+            </span>
+          </div>
 
-          {/* Mode & Presets */}
-          <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 pb-4 dark:border-ink-800">
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { id: 'pomodoro', label: isAr ? 'بومودورو (25د)' : 'Pomodoro · 25m' },
-                { id: 'deep',     label: isAr ? 'عمل عميق (50د)' : 'Deep Work · 50m' },
-                { id: 'sprint',   label: isAr ? 'سريع (15د)' : 'Sprint · 15m' },
-              ].map((p) => (
+          {/* Presets */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <div className="inline-flex rounded-xl border border-white/15 p-1" role="group" aria-label={isAr ? 'نوع الجلسة' : 'Session type'}>
+              {presetOptions.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => selectPreset(p.id)}
+                  aria-pressed={preset === p.id}
                   className={cn(
-                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition',
-                    preset === p.id
-                      ? 'bg-brand-500 text-white shadow-soft'
-                      : 'bg-ink-100 text-ink-600 hover:bg-ink-200 dark:bg-ink-800 dark:text-ink-300',
+                    'rounded-lg px-4 py-1.5 text-[13px] font-semibold transition',
+                    preset === p.id ? 'bg-brand-500 text-white' : 'text-brand-50 hover:bg-white/10',
                   )}
                 >
                   {p.label}
                 </button>
               ))}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  selectPreset('custom', Number(customInput) || 25);
-                }}
-                className="flex items-center gap-1.5"
-              >
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={customInput}
-                  onChange={(e) => setCustomInput(e.target.value)}
-                  aria-label={isAr ? 'مدة مخصصة بالدقائق' : 'Custom minutes'}
-                  className="h-8 w-16 rounded-xl border border-ink-200 bg-white px-2 text-center text-xs font-semibold text-ink-800 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-850 dark:text-white"
-                />
-                <Button type="submit" size="sm" variant={preset === 'custom' ? 'primary' : 'secondary'}>
-                  {isAr ? 'تعيين' : 'Set'}
-                </Button>
-              </form>
             </div>
-
-            <Badge tone={phase === 'focus' ? 'brand' : 'mint'} icon={phase === 'focus' ? Target : Coffee}>
-              {phase === 'focus'
-                ? (isAr ? 'وضع التركيز' : 'Focus Phase')
-                : (isAr ? 'استراحة قصيرة' : 'Break Phase')}
-            </Badge>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                selectPreset('custom', Number(customInput) || 25);
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="number"
+                min={1}
+                max={180}
+                value={customInput}
+                onChange={(e) => setCustomInput(e.target.value)}
+                aria-label={isAr ? 'مدة مخصصة بالدقائق' : 'Custom minutes'}
+                className="h-9 w-14 rounded-lg border border-white/15 bg-white/5 px-2 text-center text-xs font-semibold text-white focus:border-white/40 focus:outline-none"
+              />
+              <button type="submit" className={cn('h-9 rounded-lg px-3 text-xs font-semibold transition', preset === 'custom' ? 'bg-brand-500 text-white' : 'bg-white/10 text-white hover:bg-white/20')}>
+                {isAr ? 'تعيين' : 'Set'}
+              </button>
+            </form>
           </div>
 
           {/* Circular Timer */}
-          <div className="relative my-8 flex flex-col items-center justify-center">
+          <div className="relative mt-6 flex flex-col items-center justify-center">
             <div className="relative grid place-items-center">
-              <svg width="260" height="260" className="-rotate-90" dir="ltr">
+              {celebrate && (
+                <span className="pointer-events-none absolute inset-2 rounded-full border-2 border-mint-300 animate-[ms-success-ring_1.2s_var(--ease-ms-out)_2]" aria-hidden="true" />
+              )}
+              <span className="sr-only" role="status">{celebrate ? (isAr ? 'تم تسجيل جلسة التركيز' : 'Focus session logged') : ''}</span>
+              <svg viewBox="0 0 260 260" className="size-[min(270px,calc(100vw-5rem))] max-w-full" dir="ltr" aria-hidden="true">
+                <circle cx="130" cy="130" r="126" fill="none" stroke="rgb(255 255 255 / 0.22)" strokeWidth="1.5" strokeDasharray="1 14" strokeLinecap="round" />
+                <circle cx="130" cy="130" r={radius} fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="1.5" />
                 <circle
                   cx="130"
                   cy="130"
                   r={radius}
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="12"
-                  className="text-ink-100 dark:text-ink-800"
-                />
-                <circle
-                  cx="130"
-                  cy="130"
-                  r={radius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="12"
+                  strokeWidth="4"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
                   strokeDashoffset={dashOffset}
-                  className={cn(
-                    'transition-[stroke-dashoffset] duration-700 ease-linear',
-                    phase === 'focus' ? 'text-brand-500' : 'text-mint-500',
-                  )}
+                  transform="rotate(-90 130 130)"
+                  className={cn('transition-[stroke-dashoffset] duration-700 ease-linear', phase === 'focus' ? 'text-brand-300' : 'text-mint-300')}
                 />
+                {progress > 0 && <circle cx={knob.x} cy={knob.y} r="5" className={phase === 'focus' ? 'fill-brand-300' : 'fill-mint-300'} />}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-mono text-5xl font-extrabold tracking-tight text-ink-900 tabular-nums dark:text-white" dir="ltr">
-                  {formatClock(secondsLeft)}
-                </span>
-                <span className="mt-2 max-w-44 truncate text-xs font-medium text-ink-500 dark:text-ink-400">
-                  {activeTask
-                    ? activeTask.title
-                    : sessionGoal || (isAr ? 'جاهز للبدء' : 'Ready to focus')}
-                </span>
+                <span className="text-[11px] font-medium tracking-wide text-brand-50 uppercase">{phase === 'focus' ? (isAr ? 'وقت التركيز المتبقي' : 'Focus time left') : (isAr ? 'وقت الاستراحة' : 'Break time left')}</span>
+                <span className="mt-1 text-6xl font-bold tracking-tight text-white tabular-nums" dir="ltr" aria-label={formatClock(secondsLeft)}>{formatClock(secondsLeft).split('').map((ch, i) => (<span key={`${i}-${ch}`} className="ms-digit" aria-hidden="true">{ch}</span>))}</span>
+                <span className="mt-1 text-xs text-brand-100" dir="ltr">{isAr ? `من ${totalLabel} دقيقة` : `of ${totalLabel} minutes`}</span>
               </div>
             </div>
 
             {/* Controls */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <Button
-                size="lg"
-                icon={running ? Pause : Play}
-                onClick={toggleRunning}
-                className="min-w-36"
-              >
-                {running
-                  ? (isAr ? 'إيقاف مؤقت' : 'Pause')
-                  : secondsLeft < durationSec
-                    ? (isAr ? 'استئناف' : 'Resume')
-                    : (isAr ? 'ابدأ التركيز' : 'Start')}
-              </Button>
-              {phase === 'focus' && (running || secondsLeft < durationSec) && (
-                <Button size="lg" variant="secondary" icon={Square} onClick={stopTimer}>
-                  {isAr ? 'إنهاء وحفظ' : 'Stop'}
-                </Button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={toggleRunning} className="inline-flex h-11 min-w-32 items-center justify-center gap-2 rounded-lg bg-brand-100 px-5 text-[13px] font-semibold text-brand-900 transition hover:bg-white">
+                {running ? <Pause key="pause" className="ms-pop size-4" /> : <Play key="play" className="ms-pop size-4" />}
+                {running ? (isAr ? 'إيقاف مؤقت' : 'Pause session') : started ? (isAr ? 'استئناف' : 'Resume') : (isAr ? 'ابدأ التركيز' : 'Start focus')}
+              </button>
+              {phase === 'focus' && started && (
+                <button type="button" onClick={stopTimer} title={isAr ? 'إنهاء وحفظ' : 'Stop and save'} aria-label={isAr ? 'إنهاء وحفظ' : 'Stop and save'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20">
+                  <Square className="size-4" />
+                </button>
               )}
-              <Button size="lg" variant="secondary" icon={RotateCcw} onClick={resetTimer}>
-                {isAr ? 'إعادة' : 'Reset'}
-              </Button>
-              <Button size="lg" variant="ghost" icon={SkipForward} onClick={skipPhase}>
-                {phase === 'focus'
-                  ? (isAr ? 'تخطي للاستراحة' : 'Skip to break')
-                  : (isAr ? 'تخطي للتركيز' : 'Back to focus')}
-              </Button>
+              <button type="button" onClick={resetTimer} title={isAr ? 'إعادة' : 'Reset'} aria-label={isAr ? 'إعادة' : 'Reset'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20">
+                <RotateCcw className="size-4" />
+              </button>
+              <button type="button" onClick={skipPhase} className="inline-flex h-11 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-brand-50 transition hover:bg-white/10">
+                <SkipForward className="size-4" />
+                {phase === 'focus' ? (isAr ? 'تخطي للاستراحة' : 'Skip to break') : (isAr ? 'تخطي للتركيز' : 'Back to focus')}
+              </button>
             </div>
+
+            <p className="mt-6 text-center text-sm font-medium text-white">
+              {activeTask
+                ? <>{isAr ? 'التركيز على' : 'Focusing on'} <span aria-hidden="true">·</span> <span dir="auto">{activeTask.title}</span></>
+                : sessionGoal || (isAr ? 'اختار مهمة من تحت عشان تربطها بالمؤقت' : 'Pick a task below to link it to this timer')}
+            </p>
           </div>
 
           {/* Linked Task Focus Progress */}
           {activeTask && activeTaskMetrics && (
-            <div className="mb-4 rounded-2xl border border-brand-200/70 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-500/10 space-y-3">
+            <div className="mt-5 space-y-3 rounded-xl border border-white/12 bg-white/5 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-300">
-                      {isAr ? 'المهمة المرتبطة' : 'Linked Task'}
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold tracking-wide text-brand-100 uppercase">{isAr ? 'المهمة المرتبطة' : 'Linked Task'}</span>
+                  <StatusBadge status={activeTask.status || 'todo'} />
+                  {activeTaskSpace && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white">
+                      <span className={cn('size-2 rounded-full', getAccent(activeTaskSpace.color).solid)} />
+                      <span>{activeTaskSpace.name}</span>
                     </span>
-                    <StatusBadge status={activeTask.status || 'todo'} />
-                    {activeTaskSpace && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-ink-600 dark:bg-ink-900 dark:text-ink-300">
-                        <span className={cn('size-2 rounded-full', getAccent(activeTaskSpace.color).solid)} />
-                        <span>{activeTaskSpace.name}</span>
-                      </span>
-                    )}
-                    {activeTaskMetrics.exceeded && (
-                      <Badge tone="peach">
-                        {isAr
-                          ? `تجاوز التقدير بـ +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'ar')}`
-                          : `Over estimate by +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'en')}`}
-                      </Badge>
-                    )}
-                  </div>
-                  <p dir="auto" className="mt-0.5 truncate text-sm font-semibold text-ink-900 dark:text-white">
-                    {activeTask.title}
-                  </p>
+                  )}
+                  {activeTaskMetrics.exceeded && (
+                    <Badge tone="peach">
+                      {isAr
+                        ? `تجاوز التقدير بـ +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'ar')}`
+                        : `Over estimate by +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'en')}`}
+                    </Badge>
+                  )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTask(null)}
-                  className="text-xs font-semibold text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100"
-                >
+                <button type="button" onClick={() => setActiveTask(null)} className="text-xs font-semibold text-brand-100 hover:text-white">
                   {isAr ? 'إلغاء الربط' : 'Unlink'}
                 </button>
               </div>
-
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="rounded-xl bg-white/90 px-3 py-2 dark:bg-ink-900/90">
-                  <p className="text-[11px] text-ink-400">{isAr ? 'التقدير الأصلي' : 'Original Estimate'}</p>
-                  <p className="mt-0.5 font-mono font-bold text-ink-900 dark:text-white">
-                    {activeTaskMetrics.hasEstimate
-                      ? formatFocusDuration(activeTaskMetrics.originalEstimatedSeconds, lang)
-                      : '—'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-white/90 px-3 py-2 dark:bg-ink-900/90">
-                  <p className="text-[11px] text-ink-400">{isAr ? 'الوقت المستغرق' : 'Time Spent'}</p>
-                  <p className="mt-0.5 font-mono font-bold text-brand-600 dark:text-brand-300">
-                    {formatFocusDuration(activeTaskMetrics.totalSpentSeconds, lang)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-white/90 px-3 py-2 dark:bg-ink-900/90">
-                  <p className="text-[11px] text-ink-400">{isAr ? 'الوقت المتبقي' : 'Remaining Time'}</p>
-                  <p
-                    className={cn(
-                      'mt-0.5 font-mono font-bold',
-                      activeTaskMetrics.exceeded
-                        ? 'text-peach-600 dark:text-peach-300'
-                        : 'text-ink-900 dark:text-white',
-                    )}
-                  >
-                    {activeTaskMetrics.hasEstimate
-                      ? formatFocusDuration(activeTaskMetrics.remainingSeconds, lang)
-                      : '—'}
-                  </p>
-                </div>
-              </div>
-
-              {activeTaskMetrics.hasEstimate && (
-                <div className="space-y-1">
-                  <ProgressBar
-                    value={activeTaskMetrics.progressPct}
-                    color={activeTaskMetrics.exceeded ? 'peach' : 'brand'}
-                    size="sm"
-                    label={isAr ? 'تقدم وقت التركيز' : 'Focus time progress'}
-                  />
-                  <div className="flex items-center justify-between text-[11px] text-ink-500 dark:text-ink-400">
-                    <span>
-                      {isAr
-                        ? `${activeTaskMetrics.progressPct}% من التقدير الأصلي`
-                        : `${activeTaskMetrics.progressPct}% of original estimate`}
-                    </span>
-                    {activeTaskMetrics.exceeded && (
-                      <span className="font-medium text-peach-700 dark:text-peach-300">
-                        {isAr ? 'تم تجاوز التقدير' : 'Estimate exceeded'}
-                      </span>
-                    )}
+                {[
+                  { label: isAr ? 'التقدير الأصلي' : 'Original estimate', value: activeTaskMetrics.hasEstimate ? formatFocusDuration(activeTaskMetrics.originalEstimatedSeconds, lang) : '—' },
+                  { label: isAr ? 'الوقت المستغرق' : 'Time spent', value: formatFocusDuration(activeTaskMetrics.totalSpentSeconds, lang) },
+                  { label: isAr ? 'الوقت المتبقي' : 'Remaining', value: activeTaskMetrics.hasEstimate ? formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) : '—', warn: activeTaskMetrics.exceeded },
+                ].map((m) => (
+                  <div key={m.label} className="rounded-lg bg-white/8 px-3 py-2">
+                    <p className="text-[11px] text-white/70">{m.label}</p>
+                    <p className={cn('mt-0.5 font-semibold text-white', m.warn && 'text-peach-300')}>{m.value}</p>
                   </div>
-                </div>
+                ))}
+              </div>
+              {activeTaskMetrics.hasEstimate && (
+                <ProgressBar
+                  value={activeTaskMetrics.progressPct}
+                  color={activeTaskMetrics.exceeded ? 'peach' : 'lavender'}
+                  size="sm"
+                  label={isAr ? 'تقدم وقت التركيز' : 'Focus time progress'}
+                />
               )}
             </div>
           )}
 
           {/* Session Goal Input */}
-          <div className="rounded-2xl border border-ink-100 bg-ink-50/70 p-4 dark:border-ink-800 dark:bg-ink-950/40">
-            <label className="mb-1.5 block text-xs font-semibold text-ink-600 dark:text-ink-300">
+          <div className="mt-5">
+            <label className="mb-1.5 block text-xs font-semibold text-brand-100">
               {isAr ? 'هدف هذه الجلسة (اختياري)' : 'Session intention (optional)'}
             </label>
             <Input
@@ -362,115 +324,101 @@ export default function FocusPage() {
               placeholder={isAr ? 'ما الذي تريد إنجازه في هذه الجلسة؟' : 'What is your single goal for this session?'}
             />
           </div>
-        </Card>
+        </section>
 
-        {/* Right column: Daily Stats + Task Linker */}
-        <div className="space-y-6">
-          {/* Today's Focus Stats */}
-          <Card className="bg-gradient-to-br from-brand-50/80 via-white to-lavender-50/60 dark:from-brand-500/10 dark:via-ink-900 dark:to-ink-900">
-            <CardHeader
-              title={isAr ? 'إنجاز اليوم' : "Today's Focus"}
-              subtitle={isAr ? 'محفوظ تلقائياً' : 'Tracked automatically'}
-              icon={Flame}
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-brand-100 bg-white p-3.5 dark:border-brand-500/20 dark:bg-ink-900">
-                <p className="text-xs text-ink-500 dark:text-ink-400">{isAr ? 'الجلسات' : 'Sessions'}</p>
-                <p className="mt-1 text-2xl font-extrabold text-brand-600 dark:text-brand-300">{stats.sessions}</p>
+        {/* Right column */}
+        <div className="flex flex-col gap-5">
+          <section className="rounded-2xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'نشاط التركيز' : 'Focus activity'}</h3>
+                <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{isAr ? 'اليوم · بيتسجل تلقائياً' : 'Today · tracked automatically'}</p>
               </div>
-              <div className="rounded-2xl border border-brand-100 bg-white p-3.5 dark:border-brand-500/20 dark:bg-ink-900">
-                <p className="text-xs text-ink-500 dark:text-ink-400">{isAr ? 'الدقائق' : 'Focus Time'}</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink-900 dark:text-white">{formatMinutes(stats.minutes)}</p>
-              </div>
+              <span className="rounded-md bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">{isAr ? `${stats.sessions} جلسات` : `${stats.sessions} ${stats.sessions === 1 ? 'session' : 'sessions'}`}</span>
             </div>
-            <p className="mt-4 flex items-start gap-2 rounded-xl bg-white/80 p-3 text-xs text-ink-600 dark:bg-ink-850 dark:text-ink-300">
-              <Sparkles className="mt-0.5 size-4 shrink-0 text-brand-500" />
+            <p className="mt-4 text-[30px] font-bold leading-none tracking-tight text-ink-900 dark:text-white">{formatMinutes(stats.minutes)}</p>
+            <p className="mt-1.5 text-xs text-ink-500 dark:text-ink-400">{isAr ? 'إجمالي وقت التركيز النهارده' : 'Total focus time today'}</p>
+            <div className="mt-4">
+              <div className="mb-1.5 flex justify-between text-[11px] text-ink-600 dark:text-ink-400">
+                <span>{isAr ? 'هدف اليوم' : 'Daily goal'}</span>
+                <span>{stats.sessions}/{dailyGoal}</span>
+              </div>
+              <ProgressBar value={(stats.sessions / Math.max(1, dailyGoal)) * 100} size="sm" label={isAr ? 'هدف اليوم' : 'Daily goal'} />
+            </div>
+            <p className="mt-4 flex items-start gap-2 border-t border-ink-100 pt-3 text-xs text-ink-600 dark:border-ink-800 dark:text-ink-300">
+              <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand-500" />
               <span>{quote}</span>
             </p>
-          </Card>
+          </section>
 
-          {/* Pick a Task to Focus On */}
-          <Card>
-            <CardHeader
-              title={isAr ? 'ربط بمهمة' : 'Focus on a Task'}
-              subtitle={isAr ? 'اختر مهمة للتركيز عليها' : 'Link an open task to this timer'}
-              icon={ListTodo}
-              action={
-                activeTask && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTask(null)}
-                    className="text-xs font-semibold text-ink-400 hover:text-ink-700 dark:hover:text-ink-200"
-                  >
-                    {isAr ? 'مسح' : 'Clear'}
-                  </button>
-                )
-              }
-            />
-            {openTasks.length === 0 ? (
-              <p className="py-4 text-center text-xs text-ink-400">
-                {isAr ? 'لا توجد مهام مفتوحة حالياً.' : 'No open tasks to link right now.'}
-              </p>
-            ) : (
-              <ul className="max-h-72 space-y-2 overflow-y-auto pe-1">
-                {openTasks.map((tk) => {
-                  const selected = activeTask?.id === tk.id;
-                  const tkMetrics = computeTaskFocusMetrics(
-                    tk,
-                    selected ? liveTaskFocusSeconds : 0,
-                    selected ? unfinalizedSessionSeconds : 0,
-                  );
-                  return (
-                    <li key={tk.id}>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTask(selected ? null : tk)}
-                        className={cn(
-                          'flex w-full items-center justify-between gap-2 rounded-xl border p-2.5 text-start transition',
-                          selected
-                            ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/15'
-                            : 'border-ink-100 hover:border-brand-200 dark:border-ink-800 dark:hover:border-brand-500/30',
-                        )}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-ink-900 dark:text-white">{tk.title}</p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-400">
-                            <span>{spaceMap.get(tk.workspace_id) || 'Space'}</span>
-                            {tk.status === 'in_progress' && (
-                              <span className="font-medium text-sky-600 dark:text-sky-300">
-                                · {isAr ? 'قيد التنفيذ' : 'In progress'}
-                              </span>
-                            )}
-                            {tkMetrics.hasEstimate && (
-                              <span className="inline-flex items-center gap-0.5">
-                                <Clock className="size-3" /> {formatFocusDuration(tkMetrics.remainingSeconds, lang)}
-                              </span>
-                            )}
-                            {tkMetrics.totalSpentSeconds > 0 && (
-                              <span className={cn(
-                                'font-medium',
-                                tkMetrics.exceeded
-                                  ? 'text-peach-600 dark:text-peach-300'
-                                  : 'text-brand-600 dark:text-brand-300',
-                              )}>
-                                · {formatFocusDuration(tkMetrics.totalSpentSeconds, lang)} {isAr ? 'منفذ' : 'spent'}
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <PriorityBadge priority={tk.priority} compact />
-                          {selected && <CheckCircle2 className="size-4 text-brand-500" />}
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
+          <section className="rounded-2xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
+            <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'إعداد الجلسة' : 'Session setup'}</h3>
+            <ul className="mt-3 divide-y divide-ink-100 text-[13px] dark:divide-ink-800">
+              {[
+                { icon: Clock, label: isAr ? 'مدة التركيز' : 'Focus duration', value: `${Math.round(durationSec / 60)} ${isAr ? 'دقيقة' : 'min'}` },
+                { icon: Target, label: isAr ? 'الهدف اليومي' : 'Daily goal', value: `${dailyGoal} ${isAr ? 'جلسات' : 'sessions'}` },
+                { icon: phase === 'focus' ? Flame : Coffee, label: isAr ? 'المرحلة الحالية' : 'Current phase', value: phase === 'focus' ? (isAr ? 'تركيز' : 'Focus') : (isAr ? 'استراحة' : 'Break') },
+              ].map(({ icon: Icon, label, value }) => (
+                <li key={label} className="flex items-center gap-3 py-3">
+                  <Icon className="size-4 text-brand-600 dark:text-brand-300" />
+                  <span className="flex-1 text-ink-900 dark:text-white">{label}</span>
+                  <span className="text-ink-700 dark:text-ink-300">{value}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
+
+      {/* Task picker (Figma: "Session history" table style) */}
+      <section className="rounded-2xl border border-ink-200 bg-white px-4 pt-4 pb-2 dark:border-ink-800 dark:bg-ink-900">
+        <div className="flex items-center justify-between gap-3 border-b border-ink-100 pb-3 dark:border-ink-800">
+          <div>
+            <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'ركّز على مهمة' : 'Focus on a task'}</h3>
+            <p className="text-xs text-ink-500 dark:text-ink-400">{isAr ? 'اختار مهمة مفتوحة عشان تربطها بالمؤقت' : 'Link an open task to this timer'}</p>
+          </div>
+          {activeTask && (
+            <button type="button" onClick={() => setActiveTask(null)} className="rounded-md bg-ink-100 px-2.5 py-1 text-xs font-medium text-ink-700 hover:bg-ink-200 dark:bg-ink-800 dark:text-ink-200">
+              {isAr ? 'مسح' : 'Clear'}
+            </button>
+          )}
+        </div>
+        {openTasks.length === 0 ? (
+          <p className="py-8 text-center text-xs text-ink-400">{isAr ? 'لا توجد مهام مفتوحة حالياً.' : 'No open tasks to link right now.'}</p>
+        ) : (
+          <ul className="max-h-80 divide-y divide-ink-100 overflow-y-auto dark:divide-ink-800">
+            {openTasks.map((tk) => {
+              const selected = activeTask?.id === tk.id;
+              const tkMetrics = computeTaskFocusMetrics(tk, selected ? liveTaskFocusSeconds : 0, selected ? unfinalizedSessionSeconds : 0);
+              const space = spaceById.get(tk.workspace_id);
+              const accent = getAccent(space?.color);
+              return (
+                <li key={tk.id}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTask(selected ? null : tk)}
+                    aria-pressed={selected}
+                    className={cn('flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-start transition hover:bg-ink-50 dark:hover:bg-ink-850', selected && 'bg-brand-50/60 dark:bg-brand-500/10')}
+                  >
+                    <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg', selected ? 'bg-brand-600 text-white' : cn(accent.soft, accent.text))}>
+                      {selected ? <CheckCircle2 className="size-4" /> : <Target className="size-3.5" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink-900 dark:text-white">{tk.title}</span>
+                    <span className="hidden w-40 truncate text-xs text-ink-600 md:block dark:text-ink-400">
+                      {tk.status === 'in_progress' ? (isAr ? 'قيد التنفيذ' : 'In progress') : (isAr ? 'لم تبدأ' : 'To do')}
+                      {tkMetrics.totalSpentSeconds > 0 && ` · ${formatFocusDuration(tkMetrics.totalSpentSeconds, lang)} ${isAr ? 'منفذ' : 'spent'}`}
+                    </span>
+                    {space && <span className={cn('hidden max-w-28 truncate rounded-md px-2 py-0.5 text-[11px] font-medium sm:block', accent.soft, accent.text)}>{space.name || spaceMap.get(tk.workspace_id)}</span>}
+                    <span className="w-20 text-end text-xs font-medium text-ink-800 dark:text-ink-200">
+                      {tkMetrics.hasEstimate ? formatFocusDuration(tkMetrics.remainingSeconds, lang) : <PriorityBadge priority={tk.priority} compact />}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

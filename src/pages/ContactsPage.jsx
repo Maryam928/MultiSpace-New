@@ -261,7 +261,7 @@ export default function ContactsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('contacts.title')} description={t('contacts.description')} />
+      <PageHeader eyebrow={t('chat.eyebrow')} title={t('contacts.title')} description={t('contacts.description')} />
 
       {profilesLoading && relatedUserIds.length > 0 && (
         <LoadingRows label={t('contacts.profiles.loading')} />

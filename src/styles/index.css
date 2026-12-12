@@ -14,18 +14,21 @@
 */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 0.875rem;
 
   --color-brand-50: #f5f3ff;
   --color-brand-100: #ede9fe;
   --color-brand-200: #ddd6fe;
   --color-brand-300: #c4b5fd;
-  --color-brand-400: #a78bfa;
-  --color-brand-500: #8b5cf6;
-  --color-brand-600: #7c3aed;
-  --color-brand-700: #6d28d9;
-  --color-brand-800: #5b21b6;
-  --color-brand-900: #4c1d95;
-  --color-brand-950: #2e1065;
+  --color-brand-400: #8a75e2;
+  --color-brand-500: #6246cf;
+  --color-brand-600: #563abd;
+  --color-brand-700: #4b32a6;
+  --color-brand-800: #3d2a84;
+  --color-brand-900: #302166;
+  --color-brand-950: #211747;
 
   --color-sky-50: #f0f7ff;
   --color-sky-100: #dfeeff;
@@ -67,29 +70,36 @@
   --color-lavender-700: #7049b0;
   --color-lavender-900: #42306a;
 
-  --color-ink-25: #fcfcfe;
-  --color-ink-50: #f7f7fb;
-  --color-ink-100: #efeff5;
-  --color-ink-200: #e3e3ec;
-  --color-ink-300: #cbcbd8;
-  --color-ink-400: #9b9bb0;
-  --color-ink-500: #6f6f86;
-  --color-ink-600: #535369;
-  --color-ink-700: #3c3c50;
-  --color-ink-800: #26263a;
-  --color-ink-850: #1d1d2e;
-  --color-ink-900: #161625;
-  --color-ink-950: #0e0e19;
+  --color-ink-25: #ffffff;
+  --color-ink-50: #f8f7fb;
+  --color-ink-100: #f1eff6;
+  --color-ink-200: #e9e5f0;
+  --color-ink-300: #d5cfdf;
+  --color-ink-400: #938ba1;
+  --color-ink-500: #655e73;
+  --color-ink-600: #514a60;
+  --color-ink-700: #393345;
+  --color-ink-800: #2b2635;
+  --color-ink-850: #24202d;
+  --color-ink-900: #211d2b;
+  --color-ink-950: #17141f;
 
-  --shadow-soft: 0 1px 2px rgb(22 22 37 / 0.04), 0 4px 16px -4px rgb(22 22 37 / 0.08);
-  --shadow-lift: 0 2px 4px rgb(22 22 37 / 0.05), 0 12px 32px -8px rgb(76 29 149 / 0.18);
-  --shadow-glow: 0 8px 24px -6px rgb(124 58 237 / 0.45);
+  --shadow-soft: 0 1px 2px rgb(22 22 37 / 0.035), 0 6px 20px -8px rgb(22 22 37 / 0.12);
+  --shadow-lift: 0 4px 8px -4px rgb(22 22 37 / 0.08), 0 18px 42px -16px rgb(76 29 149 / 0.24);
+  --shadow-glow: 0 8px 22px -8px rgb(124 58 237 / 0.38);
 
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-pop-in: pop-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
   --animate-slide-in: slide-in 220ms ease-out;
   --animate-rise-in: rise-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-float-slow: float-slow 7s ease-in-out infinite;
+
+  /* Motion tokens: one easing family + three speeds used across the app. */
+  --ease-ms-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ms-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-ms-fast: 160ms;
+  --duration-ms-base: 240ms;
+  --duration-ms-slow: 340ms;
 }
 
 @keyframes fade-in {
@@ -116,6 +126,584 @@
 [dir="rtl"] {
   --transform-direction: -1;
 }
+
+/* ───────────────────────── MultiSpace motion system ─────────────────────────
+   Shared, transform/opacity-only animations. Every keyframe that moves an element
+   ends on `transform: none` so finished animations never create a containing block
+   (that would trap `position: fixed` popovers). Reduced motion is handled by the
+   global prefers-reduced-motion rule at the end of this file. */
+@keyframes ms-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ms-item-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ms-scale-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ms-scale-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(6px) scale(0.97); }
+}
+@keyframes ms-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes ms-slide-down {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ms-toast-in {
+  from { opacity: 0; transform: translateX(calc(16px * var(--ms-dir, 1))) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ms-toast-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(calc(16px * var(--ms-dir, 1))) scale(0.98); }
+}
+@keyframes ms-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ms-pop {
+  0% { transform: scale(0.6); opacity: 0.4; }
+  60% { transform: scale(1.14); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ms-digit-in {
+  from { opacity: 0.25; transform: translateY(-18%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ms-badge-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand-500) 45%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}
+@keyframes ms-float-subtle {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-3px); }
+}
+@keyframes ms-success-ring {
+  0% { opacity: 0.7; transform: scale(0.96); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+:root { --ms-dir: 1; }
+[dir="rtl"] { --ms-dir: -1; }
+
+@layer components {
+  /* Route content entrance (fade + subtle rise). */
+  .ms-page { animation: ms-page-in var(--duration-ms-slow) var(--ease-ms-out) backwards; }
+  /* One item appearing (new task, new message, search result). */
+  .ms-item-in { animation: ms-item-in var(--duration-ms-base) var(--ease-ms-out) backwards; }
+  /* Entrance animations use fill-mode `backwards`: once finished they hand control back
+     to normal styles, so hover transforms (.ms-lift) keep working. */
+  /* Children appear one after another (caps at 8 steps so long lists don't lag). */
+  .ms-stagger > * { animation: ms-item-in var(--duration-ms-slow) var(--ease-ms-out) backwards; }
+  .ms-stagger > :nth-child(2) { animation-delay: 40ms; }
+  .ms-stagger > :nth-child(3) { animation-delay: 80ms; }
+  .ms-stagger > :nth-child(4) { animation-delay: 120ms; }
+  .ms-stagger > :nth-child(5) { animation-delay: 160ms; }
+  .ms-stagger > :nth-child(6) { animation-delay: 200ms; }
+  .ms-stagger > :nth-child(7) { animation-delay: 240ms; }
+  .ms-stagger > :nth-child(n + 8) { animation-delay: 280ms; }
+  /* Gentle hover lift for clickable cards. */
+  .ms-lift {
+    transition: transform var(--duration-ms-base) var(--ease-ms-out), box-shadow var(--duration-ms-base) var(--ease-ms-out), border-color var(--duration-ms-fast) ease;
+  }
+  .ms-lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-soft); }
+  .ms-lift:active { transform: translateY(0); }
+  /* Connected-app cards: lift plus a soft brand glow. */
+  .ms-glow:hover { box-shadow: 0 10px 28px -16px color-mix(in srgb, var(--color-brand-500) 55%, transparent); }
+  /* Icon nudge inside a hovered .group. */
+  .ms-icon { transition: transform var(--duration-ms-base) var(--ease-ms-out); }
+  .group:hover .ms-icon { transform: translateY(-1px) scale(1.06); }
+  /* Progress fill from the start edge on first paint. */
+  .ms-fill { transform-origin: left center; animation: ms-grow-x 700ms var(--ease-ms-out) backwards; }
+  [dir="rtl"] .ms-fill { transform-origin: right center; }
+  /* Popovers / dropdown menus. */
+  .ms-dropdown { animation: ms-slide-down var(--duration-ms-fast) var(--ease-ms-out) backwards; }
+  /* Dialog panel + backdrop, with matching exits. */
+  .ms-modal-in { animation: ms-scale-in var(--duration-ms-base) var(--ease-ms-out) backwards; }
+  .ms-modal-out { animation: ms-scale-out var(--duration-ms-fast) ease-in both; }
+  .ms-backdrop-out { animation: ms-fade-out var(--duration-ms-fast) ease-in both; }
+  /* Toasts. */
+  .ms-toast-in { animation: ms-toast-in var(--duration-ms-slow) var(--ease-ms-out) backwards; }
+  .ms-toast-out { animation: ms-toast-out var(--duration-ms-base) ease-in both; }
+  /* State-change pop (checkbox ticked, play/pause swap). */
+  .ms-pop { animation: ms-pop var(--duration-ms-slow) var(--ease-ms-out) backwards; }
+  /* A digit that just changed. */
+  .ms-digit { display: inline-block; animation: ms-digit-in var(--duration-ms-fast) var(--ease-ms-out) backwards; }
+  /* Unread badge: appears with a pop and pulses a few times, then rests. */
+  .ms-badge { animation: ms-pop var(--duration-ms-base) var(--ease-ms-out) backwards, ms-badge-pulse 1.6s ease-out 300ms 3; }
+  /* Empty-state illustration: barely-there float. */
+  .ms-float { animation: ms-float-subtle 5s ease-in-out infinite; }
+  /* Tabs with an animated underline indicator. */
+  .ms-tab { position: relative; }
+  .ms-tab::after {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--color-brand-600);
+    content: "";
+    transform: scaleX(0);
+    transition: transform var(--duration-ms-base) var(--ease-ms-out);
+  }
+  .dark .ms-tab::after { background: var(--color-brand-300); }
+  .ms-tab.is-active::after, .ms-tab[aria-selected="true"]::after { transform: scaleX(1); }
+}
+
+/* ───────────── MultiSpace "spaces" logo (4 squares → connected formation) ─────────────
+   Squares are drawn at their final 2×2 spots; the "stacked" state translates each one
+   into a pile at the centre. Units are SVG user units (transform-box: view-box). */
+.ms-logo { overflow: visible; }
+.ms-logo__sq { transform-box: view-box; }
+.ms-logo__sq--a { fill: var(--color-brand-600); }
+.ms-logo__sq--b { fill: var(--color-brand-400); }
+.ms-logo__sq--c { fill: var(--color-brand-500); }
+.ms-logo__sq--d { fill: var(--color-brand-300); }
+.ms-logo__link {
+  fill: none;
+  stroke: var(--color-brand-300);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+.dark .ms-logo__sq--d { fill: var(--color-brand-200); }
+/* "Space" in the wordmark: a gradient built only from brand 500/700 (the shades every
+   theme palette overrides), so it follows the active palette and light/dark. */
+.ms-wordmark-accent {
+  background-image: linear-gradient(100deg, var(--color-brand-700) 0%, var(--color-brand-500) 50%, color-mix(in srgb, var(--color-brand-500) 70%, #ffffff) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.dark .ms-wordmark-accent {
+  background-image: linear-gradient(100deg, color-mix(in srgb, var(--color-brand-500) 60%, #ffffff) 0%, color-mix(in srgb, var(--color-brand-500) 35%, #ffffff) 100%);
+}
+.ms-wordmark-accent--ondark,
+.dark .ms-wordmark-accent--ondark {
+  background-image: linear-gradient(100deg, #ffffff 0%, color-mix(in srgb, var(--color-brand-500) 30%, #ffffff) 100%);
+}
+/* Mono: small loaders take the color of their context (currentColor). */
+.ms-logo--mono .ms-logo__sq--a { fill: currentColor; }
+.ms-logo--mono .ms-logo__sq--b { fill: currentColor; opacity: 0.7; }
+.ms-logo--mono .ms-logo__sq--c { fill: currentColor; opacity: 0.85; }
+.ms-logo--mono .ms-logo__sq--d { fill: currentColor; opacity: 0.5; }
+.ms-logo--mono .ms-logo__link { stroke: currentColor; stroke-width: 4; opacity: 0.45; }
+/* On purple/dark brand surfaces (auth side panel). */
+.ms-logo--ondark .ms-logo__sq--a { fill: #ffffff; }
+.ms-logo--ondark .ms-logo__sq--b { fill: rgb(255 255 255 / 0.78); }
+.ms-logo--ondark .ms-logo__sq--c { fill: rgb(255 255 255 / 0.9); }
+.ms-logo--ondark .ms-logo__sq--d { fill: rgb(255 255 255 / 0.62); }
+.ms-logo--ondark .ms-logo__link { stroke: rgb(255 255 255 / 0.55); }
+.dark .ms-logo__link { stroke: var(--color-brand-400); }
+
+@keyframes ms-logo-a { 0%, 14% { transform: translate(13px, 7px); } 40%, 84% { transform: none; } 100% { transform: translate(13px, 7px); } }
+@keyframes ms-logo-b { 0%, 14% { transform: translate(-13px, 11px); } 40%, 84% { transform: none; } 100% { transform: translate(-13px, 11px); } }
+@keyframes ms-logo-c { 0%, 14% { transform: translate(-13px, -11px); } 40%, 84% { transform: none; } 100% { transform: translate(-13px, -11px); } }
+@keyframes ms-logo-d { 0%, 14% { transform: translate(13px, -7px); } 40%, 84% { transform: none; } 100% { transform: translate(13px, -7px); } }
+@keyframes ms-logo-link {
+  0%, 42% { stroke-dashoffset: 100; opacity: 1; }
+  64%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  90%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes ms-logo-a-in { from { transform: translate(13px, 7px); } to { transform: none; } }
+@keyframes ms-logo-b-in { from { transform: translate(-13px, 11px); } to { transform: none; } }
+@keyframes ms-logo-c-in { from { transform: translate(-13px, -11px); } to { transform: none; } }
+@keyframes ms-logo-d-in { from { transform: translate(13px, -7px); } to { transform: none; } }
+@keyframes ms-logo-link-in { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+
+/* Loading indicator: stack → spread → connect → regroup, forever. */
+.ms-logo--loop .ms-logo__sq { animation: 2.8s var(--ease-ms-in-out) infinite; }
+.ms-logo--loop .ms-logo__sq--a { animation-name: ms-logo-a; }
+.ms-logo--loop .ms-logo__sq--b { animation-name: ms-logo-b; animation-delay: 50ms; }
+.ms-logo--loop .ms-logo__sq--c { animation-name: ms-logo-c; animation-delay: 100ms; }
+.ms-logo--loop .ms-logo__sq--d { animation-name: ms-logo-d; animation-delay: 150ms; }
+.ms-logo--loop .ms-logo__link { animation: ms-logo-link 2.8s var(--ease-ms-in-out) infinite; }
+
+/* Intro: plays once and rests on the connected formation. */
+.ms-logo--intro .ms-logo__sq { animation: 700ms var(--ease-ms-out) 250ms backwards; }
+.ms-logo--intro .ms-logo__sq--a { animation-name: ms-logo-a-in; }
+.ms-logo--intro .ms-logo__sq--b { animation-name: ms-logo-b-in; animation-delay: 310ms; }
+.ms-logo--intro .ms-logo__sq--c { animation-name: ms-logo-c-in; animation-delay: 370ms; }
+.ms-logo--intro .ms-logo__sq--d { animation-name: ms-logo-d-in; animation-delay: 430ms; }
+.ms-logo--intro .ms-logo__link { animation: ms-logo-link-in 500ms var(--ease-ms-out) 1000ms backwards; }
+
+/* Brand (site logo): still by default so it never reads as a loader.
+   Hover (on the logo link, `.group`) → the squares open up a little and the line connects them.
+   Inside a space → that space's square lights up in its color, the others go pale. */
+.ms-logo--brand .ms-logo__sq {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--duration-ms-slow) var(--ease-ms-out), fill var(--duration-ms-slow) ease, opacity var(--duration-ms-base) ease;
+}
+.ms-logo--brand .ms-logo__link { opacity: 0; transition: opacity var(--duration-ms-slow) ease; }
+.group:hover .ms-logo--brand .ms-logo__link,
+.group:focus-visible .ms-logo--brand .ms-logo__link { opacity: 1; }
+.group:hover .ms-logo--brand .ms-logo__sq--a, .group:focus-visible .ms-logo--brand .ms-logo__sq--a { transform: translate(-3px, -3px); }
+.group:hover .ms-logo--brand .ms-logo__sq--b, .group:focus-visible .ms-logo--brand .ms-logo__sq--b { transform: translate(3px, -3px); }
+.group:hover .ms-logo--brand .ms-logo__sq--c, .group:focus-visible .ms-logo--brand .ms-logo__sq--c { transform: translate(3px, 3px); }
+.group:hover .ms-logo--brand .ms-logo__sq--d, .group:focus-visible .ms-logo--brand .ms-logo__sq--d { transform: translate(-3px, 3px); }
+.ms-logo--has-active .ms-logo__sq:not(.is-active) { fill: var(--color-brand-200); }
+.dark .ms-logo--has-active .ms-logo__sq:not(.is-active) { fill: color-mix(in srgb, var(--color-brand-400) 55%, var(--color-ink-900)); }
+.ms-logo--ondark.ms-logo--has-active .ms-logo__sq:not(.is-active) { fill: rgb(255 255 255 / 0.35); }
+.ms-logo__sq.is-active { animation: ms-logo-light 420ms var(--ease-ms-out) backwards; }
+@keyframes ms-logo-light {
+  0% { opacity: 0.4; scale: 1.18; }
+  100% { opacity: 1; scale: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-logo .ms-logo__sq, .ms-logo .ms-logo__link { animation: none !important; }
+}
+
+/* ───────────── My Journey ─────────────
+   Warm beige + lavender surfaces with purple accents; states read at a glance:
+   completed = calm green, current = brand with a soft glow, upcoming = muted. */
+.journey-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--color-brand-500) 12%, transparent) 0%, transparent 55%),
+    linear-gradient(135deg, #fbf7f1 0%, #f7f2fb 60%, color-mix(in srgb, var(--color-brand-500) 7%, #ffffff) 100%);
+}
+.dark .journey-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--color-brand-500) 22%, transparent) 0%, transparent 55%),
+    linear-gradient(135deg, var(--color-ink-900) 0%, color-mix(in srgb, var(--color-brand-500) 10%, var(--color-ink-900)) 100%);
+}
+.journey-script { font-family: "Playfair Display", Georgia, serif; font-style: italic; font-weight: 500; color: var(--color-brand-600); }
+.dark .journey-script { color: var(--color-brand-300); }
+.journey-checkin { background: linear-gradient(160deg, #fbf7f1 0%, color-mix(in srgb, var(--color-brand-500) 6%, #ffffff) 100%); }
+.dark .journey-checkin { background: color-mix(in srgb, var(--color-brand-500) 8%, var(--color-ink-900)); }
+.journey-ring { animation: journey-ring-in 1s var(--ease-ms-out) backwards; }
+@keyframes journey-ring-in { from { stroke-dashoffset: var(--ring-c); } }
+
+.journey-step .journey-node { background: var(--color-ink-25); color: var(--color-ink-400); border: 2px solid var(--color-ink-200); transition: background-color .3s ease, color .3s ease, box-shadow .3s ease; }
+.journey-step .journey-line { background: var(--color-ink-200); }
+.journey-step .journey-card { border-color: var(--color-ink-200); background: var(--color-ink-25); transition: background-color .35s ease, border-color .35s ease, box-shadow .35s ease; }
+.journey-step .journey-badge { background: var(--color-ink-100); color: var(--color-ink-600); }
+.journey-step .journey-fill { background: var(--color-ink-300); }
+
+.journey-step.is-completed .journey-node { background: #2f9a78; border-color: #2f9a78; color: #fff; }
+.journey-step.is-completed .journey-card { border-color: color-mix(in srgb, #2f9a78 28%, var(--color-ink-200)); background: color-mix(in srgb, #2f9a78 4%, var(--color-ink-25)); }
+.journey-step.is-completed .journey-line { background: linear-gradient(to bottom, #2f9a78, color-mix(in srgb, #2f9a78 35%, var(--color-ink-200))); }
+.journey-step.is-completed .journey-badge { background: #e8f5ef; color: #1d6b54; }
+.journey-step.is-completed .journey-fill { background: #2f9a78; }
+
+.journey-step.is-in_progress .journey-node { background: var(--color-brand-600); border-color: var(--color-brand-600); color: #fff; }
+.journey-step.is-in_progress .journey-badge { background: var(--color-brand-50); color: var(--color-brand-700); }
+.journey-step.is-in_progress .journey-fill { background: var(--color-brand-500); }
+
+.journey-step.is-current .journey-node {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-brand-500) 18%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-brand-600) 70%, transparent);
+}
+.journey-step.is-current .journey-card {
+  border-color: color-mix(in srgb, var(--color-brand-500) 40%, var(--color-ink-200));
+  box-shadow: 0 12px 32px -22px color-mix(in srgb, var(--color-brand-600) 80%, transparent);
+}
+.journey-step.is-current.is-not_started .journey-node { color: var(--color-brand-600); border-color: var(--color-brand-400); }
+
+.journey-step.is-not_started:not(.is-current) .journey-card { background: color-mix(in srgb, var(--color-ink-50) 70%, var(--color-ink-25)); }
+.journey-step.is-not_started:not(.is-current) .journey-card p.font-semibold { color: var(--color-ink-600); }
+
+.dark .journey-step .journey-node { background: var(--color-ink-900); border-color: var(--color-ink-700); color: var(--color-ink-500); }
+.dark .journey-step .journey-line { background: var(--color-ink-800); }
+.dark .journey-step .journey-card { border-color: var(--color-ink-800); background: var(--color-ink-900); }
+.dark .journey-step .journey-badge { background: var(--color-ink-800); color: var(--color-ink-300); }
+.dark .journey-step .journey-fill { background: var(--color-ink-600); }
+.dark .journey-step.is-completed .journey-node { background: #2f9a78; border-color: #2f9a78; color: #fff; }
+.dark .journey-step.is-completed .journey-card { border-color: color-mix(in srgb, #2f9a78 36%, var(--color-ink-800)); background: color-mix(in srgb, #2f9a78 7%, var(--color-ink-900)); }
+.dark .journey-step.is-completed .journey-line { background: linear-gradient(to bottom, #2f9a78, var(--color-ink-800)); }
+.dark .journey-step.is-completed .journey-badge { background: rgb(47 154 120 / 0.18); color: var(--color-mint-200); }
+.dark .journey-step.is-completed .journey-fill { background: #2f9a78; }
+.dark .journey-step.is-in_progress .journey-node { background: var(--color-brand-500); border-color: var(--color-brand-500); color: #fff; }
+.dark .journey-step.is-in_progress .journey-badge { background: color-mix(in srgb, var(--color-brand-500) 22%, transparent); color: var(--color-brand-200); }
+.dark .journey-step.is-in_progress .journey-fill { background: var(--color-brand-400); }
+.dark .journey-step.is-current .journey-card { border-color: color-mix(in srgb, var(--color-brand-400) 45%, var(--color-ink-800)); }
+.dark .journey-step.is-not_started:not(.is-current) .journey-card { background: color-mix(in srgb, var(--color-ink-950) 40%, var(--color-ink-900)); }
+.dark .journey-step.is-not_started:not(.is-current) .journey-card p.font-semibold { color: var(--color-ink-300); }
+.journey-range { accent-color: var(--color-brand-600); }
+
+/* Theme switch: colors cross-fade briefly (class added by ThemeContext only while switching). */
+html.ms-theme-switching,
+html.ms-theme-switching *,
+html.ms-theme-switching *::before,
+html.ms-theme-switching *::after {
+  transition: background-color 280ms ease, border-color 280ms ease, color 280ms ease, fill 280ms ease, stroke 280ms ease, box-shadow 280ms ease !important;
+}
+
+
+/* Shared MultiSpace product frame. Auth screens remain outside this shell. */
+.app-shell--product {
+  background: var(--color-ink-50);
+  color: var(--color-ink-800);
+}
+.app-shell--product > .app-shell__sidebar {
+  border-color: var(--color-ink-200);
+  background: var(--color-ink-25);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.app-shell--product > .app-shell__sidebar .nav-item {
+  transition: background-color var(--duration-ms-base) var(--ease-ms-out), color var(--duration-ms-fast) ease;
+}
+.app-shell--product > .app-shell__sidebar .nav-item svg {
+  transition: transform var(--duration-ms-base) var(--ease-ms-out);
+}
+.app-shell--product > .app-shell__sidebar .nav-item:hover svg { transform: translateX(calc(2px * var(--ms-dir))); }
+.app-shell--product > .app-shell__sidebar nav a.nav-item[aria-current="page"] {
+  position: relative;
+  background: color-mix(in srgb, var(--color-brand-500) 12%, var(--color-ink-25));
+  color: var(--color-brand-700);
+  box-shadow: none;
+}
+.app-shell--product .app-shell__toolbar {
+  border-color: var(--color-ink-200);
+  background: color-mix(in srgb, var(--color-ink-25) 82%, transparent);
+  box-shadow: none;
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
+.app-shell--product main {
+  min-height: calc(100vh - 72px);
+}
+.dashboard-hero {
+  background: linear-gradient(112deg, var(--ms-hero-start, #211d2b) 0%, var(--ms-hero-mid, #39265f) 55%, var(--ms-hero-end, #6246cf) 100%);
+}
+.dashboard-hero-name {
+  color: #e2cbff;
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+}
+.dashboard-orbit {
+  inset-inline-end: 0;
+}
+.dashboard-stat {
+  height: 86px;
+  gap: 10px;
+  border-radius: 13px !important;
+  padding: 12px !important;
+  box-shadow: none !important;
+}
+.dashboard-stat > span {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  border-radius: 8px;
+}
+.dashboard-stat > span svg {
+  width: 16px;
+  height: 16px;
+}
+.dashboard-stat > div > p:first-child {
+  font-size: 11px;
+}
+.dashboard-stat > div > p:nth-child(2) {
+  margin-top: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.dashboard-stat > div > p:nth-child(3) {
+  margin-top: 6px;
+  font-size: 10.5px;
+}
+.dashboard-stat--positive > div > p:nth-child(3) {
+  color: #247761;
+}
+.dark .dashboard-stat--positive > div > p:nth-child(3) {
+  color: var(--color-mint-300);
+}
+.dashboard-support-card {
+  padding: 16px !important;
+  border-radius: 13px !important;
+  box-shadow: none !important;
+}
+.dashboard-support-card > div:first-child {
+  margin-bottom: 10px;
+}
+.focus-timer-card {
+  border-color: rgb(255 255 255 / 0.12);
+  /* Follows the chosen color theme (brand) and light/dark mode. */
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--color-brand-400) 55%, transparent) 0%, transparent 60%),
+    linear-gradient(160deg, var(--color-brand-700) 0%, var(--color-brand-800) 55%, var(--color-brand-950) 100%);
+  color: #f8f7fb;
+  box-shadow: none;
+}
+.dark .focus-timer-card {
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--color-brand-500) 30%, transparent) 0%, transparent 60%),
+    linear-gradient(160deg, color-mix(in srgb, var(--color-brand-800) 60%, #14121a) 0%, color-mix(in srgb, var(--color-brand-900) 45%, #121017) 55%, #0f0d14 100%);
+}
+.focus-timer-card .text-ink-900,
+.focus-timer-card .text-ink-800,
+.focus-timer-card .text-ink-700 {
+  color: #f8f7fb;
+}
+.focus-timer-card .text-ink-600,
+.focus-timer-card .text-ink-500,
+.focus-timer-card .text-ink-400 {
+  color: #c8c3d2;
+}
+.focus-timer-card .focus-timer-track {
+  color: rgb(255 255 255 / 0.16);
+}
+.focus-timer-card .bg-ink-100 {
+  background-color: rgb(255 255 255 / 0.1);
+  color: #e8e4f0;
+}
+.focus-timer-card .hover\:bg-ink-200:hover {
+  background-color: rgb(255 255 255 / 0.16);
+}
+.focus-timer-card .border-ink-100,
+.focus-timer-card .border-ink-200 {
+  border-color: rgb(255 255 255 / 0.14);
+}
+.focus-timer-card .bg-white\/80,
+.focus-timer-card .bg-white\/90 {
+  background-color: rgb(255 255 255 / 0.08);
+}
+.focus-timer-card .bg-ink-50\/70 {
+  border-color: rgb(255 255 255 / 0.13);
+  background-color: rgb(255 255 255 / 0.06);
+}
+.focus-timer-card .bg-brand-50\/50 {
+  background-color: color-mix(in srgb, var(--color-brand-500) 12%, transparent);
+}
+.focus-timer-card input {
+  border-color: rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+.focus-timer-card input::placeholder {
+  color: #c8c3d2;
+}
+.dark .app-shell--product {
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+}
+.dark .app-shell--product > .app-shell__sidebar,
+.dark .app-shell--product .app-shell__toolbar {
+  border-color: color-mix(in srgb, var(--color-ink-800) 84%, transparent);
+  background: var(--color-ink-900);
+  box-shadow: none;
+}
+.dark .app-shell--product .app-shell__toolbar {
+  background: color-mix(in srgb, var(--color-ink-900) 80%, transparent);
+}
+.dark .app-shell--product > .app-shell__sidebar nav a.nav-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--color-brand-500) 20%, var(--color-ink-900));
+  color: var(--color-brand-300);
+}
+@media (max-width: 639px) {
+  .app-shell--product main {
+    padding: 16px 16px 96px;
+  }
+  .app-shell--product .app-shell__toolbar > div {
+    height: 56px;
+    padding-inline: 14px;
+  }
+}
+
+/* Floating, rounded frame (sidebar + top bar sit on the canvas as separate panels). */
+.app-shell--product .app-shell__toolbar {
+  position: sticky;
+  top: 8px;
+  margin: 8px 8px 0;
+  border-width: 1px;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(22 22 37 / 0.03), 0 8px 24px -16px rgb(22 22 37 / 0.12);
+}
+@media (min-width: 1024px) {
+  .app-shell--product > .app-shell__sidebar {
+    inset-block: 12px;
+    inset-inline-start: 12px;
+    border-width: 1px;
+    border-radius: 20px;
+    box-shadow: 0 1px 2px rgb(22 22 37 / 0.03), 0 8px 24px -16px rgb(22 22 37 / 0.12);
+  }
+  .app-shell--product .app-shell__toolbar {
+    top: 12px;
+    margin-block-start: 12px;
+    margin-inline: 0 12px;
+    border-radius: 18px;
+  }
+}
+
+.dashboard-page {
+  --page-gap: 20px;
+}
+.dashboard-page > * + * {
+  margin-block-start: var(--page-gap);
+}
+.dashboard-page .dashboard-hero {
+  min-height: 172px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+@media (max-width: 639px) {
+  .dashboard-page .dashboard-hero { min-height: 230px; }
+  .dashboard-page .dashboard-hero > div { max-width: 290px; }
+  .dashboard-page .dashboard-orbit { inset-inline-end: -6rem; inset-block-start: 3.5rem; opacity: 0.58; }
+}
+.dashboard-page .dashboard-stat {
+  height: 86px;
+  border-radius: 12px !important;
+}
+.dashboard-page .dashboard-support-card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+.dashboard-page .dashboard-support-card {
+  padding: 16px !important;
+}
+.app-shell__mobile-nav {
+  box-shadow: 0 -4px 18px rgb(35 24 55 / 0.06);
+  padding-bottom: max(env(safe-area-inset-bottom), 8px);
+}
+.dark .app-shell__mobile-nav {
+  box-shadow: 0 -4px 18px rgb(0 0 0 / 0.22);
+}
+
+.mobile-brand > a { padding-inline: 0; }
+@media (max-width: 359px) { .mobile-brand { display: none; } }
+
+/* Palette-specific accents for the eight MultiSpace editions. */
+html[data-theme-preset="lavender-haze"] { --ms-hero-start: #211d2b; --ms-hero-mid: #39265f; --ms-hero-end: #6246cf; }
+html[data-theme-preset="ocean-breeze"] { --ms-hero-start: #10283e; --ms-hero-mid: #10547a; --ms-hero-end: #1688b2; }
+html[data-theme-preset="mint-breeze"] { --ms-hero-start: #17392f; --ms-hero-mid: #23604a; --ms-hero-end: #43835a; }
+html[data-theme-preset="peach-glow"] { --ms-hero-start: #462820; --ms-hero-mid: #82462f; --ms-hero-end: #b45e42; }
+html[data-theme-preset="cyber-midnight"] { --ms-hero-start: #211d2b; --ms-hero-mid: #39265f; --ms-hero-end: #6246cf; }
+html[data-theme-preset="monochrome-luxury"] { --ms-hero-start: #252525; --ms-hero-mid: #4a4a4a; --ms-hero-end: #656565; }
+html[data-theme-preset="sakura-bloom"] { --ms-hero-start: #52243d; --ms-hero-mid: #87375c; --ms-hero-end: #b94c80; }
+html[data-theme-preset="aurora"] { --ms-hero-start: #15383a; --ms-hero-mid: #254c73; --ms-hero-end: #147c78; }
+html[data-theme-preset="lavender-haze"] { --color-brand-500: #6246cf; --color-brand-600: #563abd; --color-brand-700: #4b32a6; }
+html[data-theme-preset="ocean-breeze"] { --color-brand-500: #1676a8; --color-brand-600: #10658f; --color-brand-700: #105376; }
+html[data-theme-preset="mint-breeze"] { --color-brand-500: #39794f; --color-brand-600: #2f6843; --color-brand-700: #275638; }
+html[data-theme-preset="peach-glow"] { --color-brand-500: #a84e33; --color-brand-600: #913f2a; --color-brand-700: #773522; }
+html[data-theme-preset="cyber-midnight"] { --color-brand-500: #4158b7; --color-brand-600: #34499e; --color-brand-700: #2c3d85; }
+html[data-theme-preset="monochrome-luxury"] { --color-brand-500: #55545a; --color-brand-600: #444349; --color-brand-700: #343338; }
+html[data-theme-preset="sakura-bloom"] { --color-brand-500: #b74376; --color-brand-600: #9b3563; --color-brand-700: #802c53; }
+html[data-theme-preset="aurora"] { --color-brand-500: #147c78; --color-brand-600: #116964; --color-brand-700: #0e5753; }
+html[data-theme-preset="cyber-midnight"]:not(.dark) { --color-ink-50: #f4f6fc; --color-ink-100: #e9eef9; --color-ink-200: #d8e0f1; }
+html[data-theme-preset="monochrome-luxury"]:not(.dark) { --color-ink-50: #f7f7f7; --color-ink-100: #eeeeef; --color-ink-200: #dedee0; }
+html[data-theme-preset="aurora"]:not(.dark) { --color-ink-50: #f0f9f7; --color-ink-100: #e1f0ed; --color-ink-200: #cce5df; }
+html[data-theme-preset="sakura-bloom"]:not(.dark) { --color-ink-50: #fff7fa; --color-ink-100: #fbedf2; --color-ink-200: #f3dce6; }
+html[data-theme-preset="mint-breeze"]:not(.dark) { --color-ink-50: #f5f8f3; --color-ink-100: #eaf1e6; --color-ink-200: #d8e5d4; }
+.dashboard-orbit { filter: saturate(0.92); }
+html[data-theme-preset="ocean-breeze"] .dashboard-orbit { filter: hue-rotate(62deg) saturate(0.85); }
+html[data-theme-preset="mint-breeze"] .dashboard-orbit { filter: hue-rotate(105deg) saturate(0.7); }
+html[data-theme-preset="peach-glow"] .dashboard-orbit { filter: hue-rotate(155deg) saturate(0.68); }
+html[data-theme-preset="cyber-midnight"] .dashboard-orbit { filter: hue-rotate(35deg) saturate(0.78); }
+html[data-theme-preset="monochrome-luxury"] .dashboard-orbit { filter: grayscale(1); }
+html[data-theme-preset="sakura-bloom"] .dashboard-orbit { filter: hue-rotate(-42deg) saturate(0.8); }
+html[data-theme-preset="aurora"] .dashboard-orbit { filter: hue-rotate(120deg) saturate(0.8); }
 
 @layer base {
   html {
@@ -286,59 +874,33 @@
     --shadow-glow: 0 8px 24px -6px rgb(71 85 105 / 0.4);
   }
 
-  /* Aesthetic Theme Presets (Background & Surface Overrides) */
-  html.dark[data-theme-preset="cyber-midnight"] {
-    --color-ink-950: #06070b;
-    --color-ink-900: #0b0d17;
-    --color-ink-850: #121526;
-    --color-ink-800: #1a1e35;
-  }
-  html.dark[data-theme-preset="nordic-frost"] {
-    --color-ink-950: #080d1a;
-    --color-ink-900: #0f172a;
-    --color-ink-850: #17233e;
-    --color-ink-800: #202e4d;
-  }
-  html.dark[data-theme-preset="emerald-matrix"] {
-    --color-ink-950: #020d09;
-    --color-ink-900: #061a14;
-    --color-ink-850: #0c2720;
-    --color-ink-800: #14382f;
-  }
-  html.dark[data-theme-preset="sunset-aura"] {
-    --color-ink-950: #0f0517;
-    --color-ink-900: #180b24;
-    --color-ink-850: #231135;
-    --color-ink-800: #31184a;
-  }
-  html.dark[data-theme-preset="ocean-abyss"] {
-    --color-ink-950: #040d1a;
-    --color-ink-900: #08172e;
-    --color-ink-850: #0f2242;
-    --color-ink-800: #18315c;
-  }
-  html.dark[data-theme-preset="solar-amber"] {
-    --color-ink-950: #0f0a04;
-    --color-ink-900: #1c1408;
-    --color-ink-850: #2a1e0d;
-    --color-ink-800: #3b2b14;
-  }
-  html.dark[data-theme-preset="dracula-tech"] {
-    --color-ink-950: #0f0c17;
-    --color-ink-900: #1a1625;
-    --color-ink-850: #241f33;
-    --color-ink-800: #302a45;
+  /* Dark themes keep neutral charcoal surfaces; accents come from data-accent. */
+  html.dark {
+    --color-ink-950: #101115;
+    --color-ink-900: #181a20;
+    --color-ink-850: #21242c;
+    --color-ink-800: #30343e;
   }
   html.dark[data-theme-preset="monochrome-luxury"] {
-    --color-ink-950: #080808;
-    --color-ink-900: #101010;
-    --color-ink-850: #181818;
-    --color-ink-800: #222222;
+    --color-ink-950: #0b0c0f;
+    --color-ink-900: #14161a;
+    --color-ink-850: #1e2025;
+    --color-ink-800: #2b2e34;
   }
   html[data-theme-preset="nordic-paper"]:not(.dark) {
     --color-ink-50: #faf8f5;
     --color-ink-100: #f3efe8;
     --color-ink-200: #e7e0d5;
+  }
+  html[data-theme-preset="ocean-breeze"]:not(.dark) {
+    --color-ink-50: #f3f7fd;
+    --color-ink-100: #e5eef9;
+    --color-ink-200: #d2e0f2;
+  }
+  html[data-theme-preset="peach-glow"]:not(.dark) {
+    --color-ink-50: #fff7f3;
+    --color-ink-100: #ffede5;
+    --color-ink-200: #f8d9cb;
   }
   /* Light presets: tinted page background (50), soft fills (100) and borders (200). */
   html[data-theme-preset="sakura-bloom"]:not(.dark) {
@@ -366,38 +928,6 @@
     --color-ink-100: #edebe0;
     --color-ink-200: #dedbc9;
   }
-  /* Dark presets: page (950), surfaces (900/850) and borders (800). */
-  html.dark[data-theme-preset="midnight-lagoon"] {
-    --color-ink-950: #031014;
-    --color-ink-900: #06191e;
-    --color-ink-850: #0b252c;
-    --color-ink-800: #12333c;
-  }
-  html.dark[data-theme-preset="royal-navy"] {
-    --color-ink-950: #070a18;
-    --color-ink-900: #0c1124;
-    --color-ink-850: #141b34;
-    --color-ink-800: #1e2747;
-  }
-  html.dark[data-theme-preset="ember-night"] {
-    --color-ink-950: #120807;
-    --color-ink-900: #1b0d0b;
-    --color-ink-850: #271411;
-    --color-ink-800: #351c18;
-  }
-  html.dark[data-theme-preset="forest-moss"] {
-    --color-ink-950: #0a0d06;
-    --color-ink-900: #11160b;
-    --color-ink-850: #1a2112;
-    --color-ink-800: #242e1a;
-  }
-  html.dark[data-theme-preset="aurora"] {
-    --color-ink-950: #070b18;
-    --color-ink-900: #0d1326;
-    --color-ink-850: #141c36;
-    --color-ink-800: #1d2848;
-  }
-
   /* Charts, code blocks and URLs always render LTR regardless of page direction */
   .dir-ltr {
     direction: ltr;
@@ -423,6 +953,18 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
+  .ms-lift:hover, .group:hover .ms-icon { transform: none; }
 }
+
+/* Space card pictures (SpaceScene.jsx): background tints follow light/dark mode. */
+.space-scene .sc-top { stop-color: var(--sc-top-l); }
+.space-scene .sc-bottom { stop-color: var(--sc-bottom-l); }
+.space-scene .sc-horizon { fill: var(--sc-horizon-l); }
+.dark .space-scene .sc-top { stop-color: var(--sc-top); }
+.dark .space-scene .sc-bottom { stop-color: var(--sc-bottom); }
+.dark .space-scene .sc-horizon { fill: var(--sc-horizon); }

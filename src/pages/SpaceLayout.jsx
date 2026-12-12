@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
-import { Pencil, ChevronRight, Layers, Trash2, Lock, Users, PauseCircle, PlayCircle, AlertCircle } from 'lucide-react';
+import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Pencil, Layers, Trash2, Lock, Users, PauseCircle, PlayCircle, AlertCircle } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import { SoonPill } from '../components/ui/Button';
@@ -26,6 +26,7 @@ export default function SpaceLayout() {
   const { comingSoon } = useToast();
   const { t, lang } = useT();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -44,7 +45,7 @@ export default function SpaceLayout() {
 
   if (loading && !workspace) {
     return (
-      <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-3xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
+      <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
         <Spinner className="size-8 text-brand-500" />
         <p className="text-sm font-medium">{t('common.openingSpace')}</p>
       </div>
@@ -86,33 +87,34 @@ export default function SpaceLayout() {
     return res;
   };
 
+  // Space tabs (overview, tasks, files…) each get a soft entrance when switched.
+  const activeTabKey = location.pathname.split('/').filter(Boolean)[3] || 'overview';
+
   return (
     <div>
       {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-400">
-        <Link to="/app/spaces" className="transition hover:text-brand-600 dark:hover:text-brand-300">
-          {t('spaces.backToSpaces')}
+      <nav aria-label="Breadcrumb" className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">
+        <Link to="/app/spaces" className="transition hover:text-brand-800 dark:hover:text-brand-200">
+          {t('nav.spaces')}
         </Link>
-        <ChevronRight className="size-4 rtl:rotate-180" />
-        <span className="font-semibold text-ink-800 dark:text-ink-100">{workspace.name}</span>
+        <span aria-hidden="true">/</span>
+        <span className="truncate">{workspace.name}</span>
       </nav>
 
       {/* Space Hero Header */}
       <header
         className={cn(
-          'relative mb-6 overflow-hidden rounded-[2rem] border border-ink-200/70 bg-white p-6 shadow-soft transition-all duration-300 dark:border-ink-800 dark:bg-ink-900',
-          isSuspended && 'opacity-75 grayscale-[30%] border-dashed border-amber-300 dark:border-amber-500/40',
+          'relative mb-6',
+          isSuspended && 'opacity-75 grayscale-[30%]',
         )}
       >
-        <div className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r', isSuspended ? 'from-amber-400 to-amber-600' : accent.gradient)} />
-        <div className={cn('pointer-events-none absolute -end-12 -top-16 size-56 rounded-full blur-3xl', accent.soft)} />
 
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <WorkspaceIcon workspace={workspace} size="lg" />
+            <WorkspaceIcon workspace={workspace} size="md" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-ink-900 dark:text-white">
+                <h1 className="text-[26px] leading-tight font-bold tracking-tight text-ink-900 sm:text-[28px] dark:text-white">
                   {workspace.name}
                 </h1>
                 <Badge className={cn(accent.soft, accent.text)}>{workspace.type}</Badge>
@@ -129,7 +131,7 @@ export default function SpaceLayout() {
                   </Badge>
                 )}
               </div>
-              <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">
+              <p className="mt-1 text-[13px] text-ink-500 dark:text-ink-400">
                 {workspace.description || t('common.noDescription')}
               </p>
             </div>
@@ -163,7 +165,6 @@ export default function SpaceLayout() {
               icon={Lock}
               variant="secondary"
               onClick={() => setIsolationOpen(true)}
-              className="shadow-soft"
               disabled={isSuspended}
             >
               {lang === 'ar' ? 'وضع العزل' : 'Isolate Space'}
@@ -195,7 +196,7 @@ export default function SpaceLayout() {
         {/* Navigation Tabs */}
         <nav
           aria-label={`${workspace.name} sections`}
-          className="relative -mx-2 mt-6 flex gap-1 overflow-x-auto px-2 pb-1"
+          className="relative mt-5 flex gap-6 overflow-x-auto border-b border-ink-200 [scrollbar-width:none] dark:border-ink-800"
         >
           {tabs.map((tab) =>
             tab.soon ? (
@@ -203,7 +204,7 @@ export default function SpaceLayout() {
                 key={tab.path}
                 type="button"
                 onClick={() => comingSoon(t(tab.key) || tab.label, PHASES[tab.soon])}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold whitespace-nowrap text-ink-400 transition hover:bg-ink-100 dark:hover:bg-ink-800"
+                className="ms-tab inline-flex items-center gap-1.5 pb-3 text-[13px] font-medium whitespace-nowrap text-ink-400 transition-colors"
               >
                 {t(tab.key) || tab.label} <SoonPill />
               </button>
@@ -214,10 +215,10 @@ export default function SpaceLayout() {
                 end={!tab.path}
                 className={({ isActive }) =>
                   cn(
-                    'rounded-xl px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition',
+                    'ms-tab pb-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-200',
                     isActive
-                      ? 'bg-ink-900 text-white shadow-soft dark:bg-white dark:text-ink-900'
-                      : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white',
+                      ? 'is-active text-brand-700 dark:text-brand-200'
+                      : 'text-ink-700 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white',
                   )
                 }
               >
@@ -258,7 +259,9 @@ export default function SpaceLayout() {
       )}
 
       {/* Active Tab Content */}
-      <Outlet />
+      <div key={activeTabKey} className="ms-page">
+        <Outlet />
+      </div>
 
       {/* Edit Modal */}
       <SpaceModal

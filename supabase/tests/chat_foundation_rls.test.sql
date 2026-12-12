@@ -2,8 +2,7 @@
 -- MultiSpace · Chat foundation RLS / integrity test
 -- -----------------------------------------------------------------------------
 -- Requires migration 20261202120000_chat_foundation.sql.
--- Runs in ONE transaction and ALWAYS ends with an exception, so every test
--- user, profile, request, conversation and message is rolled back.
+-- Runs in ONE transaction; pgTAP reports assertions and rollback removes fixtures.
 --
 -- SAFETY: Run ONLY against a disposable, isolated PostgreSQL test database.
 --   NEVER run this file in the live/production Supabase project or in the
@@ -11,12 +10,7 @@
 --   Do not run it through a CLI that is linked to the live project.
 --
 -- TRANSACTION / EXPECTED RESULT
---   The final intentional RAISE EXCEPTION aborts the test transaction so all
---   fixture data is rolled back. Therefore the success message is displayed
---   as an SQL error by design. A failure message beginning with
---   "CHAT FOUNDATION TESTS FAILED:" indicates an assertion failure.
---
--- SUCCESS MESSAGE: "ALL CHAT FOUNDATION TESTS PASSED (rolled back, nothing saved)".
+--   pgTAP reports each assertion; the final ROLLBACK removes all fixtures.
 --
 -- TWO-SESSION CONCURRENCY CHECK (manual, isolated database only)
 --   Prepare two fresh test user pairs with accepted contact_requests and no
@@ -44,6 +38,11 @@
 --     and its accepted request is canceled. Do not run against a linked/live DB.
 -- =============================================================================
 
+begin;
+select plan(50);
+create temporary table chat_foundation_assertions (ordinal int not null, passed boolean not null, description text not null) on commit drop;
+grant select, insert on chat_foundation_assertions to authenticated, anon;
+
 do $$
 declare
   a  uuid := gen_random_uuid();   -- first user
@@ -67,7 +66,6 @@ declare
   v_read_b2 timestamptz;
   a_is_pa   boolean;
   n int;
-  failures text := '';
 begin
   -- ── Fixtures (as the migration owner) ─────────────────────────────────────
   insert into auth.users (id, instance_id, aud, role, email)
@@ -114,9 +112,9 @@ begin
     true
   );
   execute 'set local role authenticated';
-  if not public.are_contacts(a, b) then
-    failures := failures || '[A/B accepted request did not create a contact] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (not public.are_contacts(a, b)), 'A and B become contacts after acceptance'
+  from pg_temp.chat_foundation_assertions;
   execute 'reset role';
 
   -- ── B and C become contacts (A is not a party) ─────────────────────────────
@@ -148,9 +146,9 @@ begin
 
   cr_ac := public.send_contact_request(c, 'First request');
   v_request := public.send_contact_request(c, 'Duplicate request');
-  if v_request <> cr_ac then
-    failures := failures || '[duplicate pending request created a second row] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_request <> cr_ac), 'duplicate pending requests reuse the same row'
+  from pg_temp.chat_foundation_assertions;
 
   -- A reverse-direction request must resolve to the same active pair.
   perform set_config(
@@ -159,9 +157,9 @@ begin
     true
   );
   v_request := public.send_contact_request(a, 'Reverse request');
-  if v_request <> cr_ac then
-    failures := failures || '[reverse request created a conflicting row] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_request <> cr_ac), 'reverse-direction request reuses the pending row'
+  from pg_temp.chat_foundation_assertions;
   execute 'reset role';
 
   -- Back to A for the self-request and already-contacts checks.
@@ -174,20 +172,30 @@ begin
 
   begin
     perform public.send_contact_request(a, 'Self');
-    failures := failures || '[self contact request RPC accepted] ';
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'self request was not rejected'
+    from pg_temp.chat_foundation_assertions;
   exception when others then
     if sqlerrm not like '%yourself%' then
       raise;
     end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'self contact request is rejected'
+      from pg_temp.chat_foundation_assertions;
   end;
 
   begin
     perform public.send_contact_request(b, 'Already contacts');
-    failures := failures || '[duplicate accepted contact request accepted] ';
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'request to an existing contact was not rejected'
+    from pg_temp.chat_foundation_assertions;
   exception when others then
     if sqlerrm not like '%Already contacts%' then
       raise;
     end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'request to an existing contact is rejected'
+      from pg_temp.chat_foundation_assertions;
   end;
 
   -- Direct state changes are not granted; RPCs are the only write path.
@@ -195,14 +203,24 @@ begin
     update public.contact_requests
        set status = 'accepted'
      where id = cr_ab;
-    failures := failures || '[A updated a contact request directly] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A cannot update contact request state directly'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'A cannot update contact request state directly'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   begin
     delete from public.contact_requests where id = cr_ab;
-    failures := failures || '[A deleted a contact request directly] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A cannot delete a contact request directly'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'A cannot delete a contact request directly'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   execute 'reset role';
@@ -213,9 +231,9 @@ begin
   where status in ('pending', 'accepted')
     and least(from_user, to_user) = least(a, c)
     and greatest(from_user, to_user) = greatest(a, c);
-  if n <> 1 then
-    failures := failures || format('[A/C has %s active requests, expected 1] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'exactly one active A/C request exists'
+  from pg_temp.chat_foundation_assertions;
 
   -- ── Rejected request cannot establish contact ──────────────────────────────
   perform set_config(
@@ -234,25 +252,30 @@ begin
   );
   execute 'set local role authenticated';
 
-  if public.are_contacts(a, c) then
-    failures := failures || '[rejected request produced a contact] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (public.are_contacts(a, c)), 'rejected request does not create a contact'
+  from pg_temp.chat_foundation_assertions;
 
   begin
     perform public.start_direct_conversation(c);
-    failures := failures || '[rejected request started a conversation] ';
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'rejected request started a conversation'
+    from pg_temp.chat_foundation_assertions;
   exception when others then
     if sqlerrm not like '%contact relationship%' then
       raise;
     end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'rejected request cannot start a conversation'
+      from pg_temp.chat_foundation_assertions;
   end;
   select count(*) into n
   from public.conversations
   where least(participant_a, participant_b) = least(a, c)
     and greatest(participant_a, participant_b) = greatest(a, c);
-  if n <> 0 then
-    failures := failures || '[rejected request left a conversation row] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'rejected request leaves no conversation'
+  from pg_temp.chat_foundation_assertions;
   execute 'reset role';
 
   -- ── Canceled accepted request cannot establish contact ─────────────────────
@@ -282,25 +305,30 @@ begin
   execute 'set local role authenticated';
   perform public.cancel_contact_request(cr_ac2);
 
-  if public.are_contacts(a, c) then
-    failures := failures || '[canceled accepted request still produced a contact] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (public.are_contacts(a, c)), 'canceled request removes the contact'
+  from pg_temp.chat_foundation_assertions;
 
   begin
     perform public.start_direct_conversation(c);
-    failures := failures || '[canceled contact started a conversation] ';
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'canceled contact started a conversation'
+    from pg_temp.chat_foundation_assertions;
   exception when others then
     if sqlerrm not like '%contact relationship%' then
       raise;
     end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'canceled request cannot start a conversation'
+      from pg_temp.chat_foundation_assertions;
   end;
   select count(*) into n
   from public.conversations
   where least(participant_a, participant_b) = least(a, c)
     and greatest(participant_a, participant_b) = greatest(a, c);
-  if n <> 0 then
-    failures := failures || '[removed contact left a conversation row] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'canceled contact leaves no conversation'
+  from pg_temp.chat_foundation_assertions;
   execute 'reset role';
 
   -- ── Conversations and duplicate prevention ─────────────────────────────────
@@ -326,9 +354,9 @@ begin
   );
   execute 'set local role authenticated';
   conv_tmp := public.start_direct_conversation(a);
-  if conv_tmp <> conv_ab then
-    failures := failures || '[reverse start_direct_conversation created a new row] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (conv_tmp <> conv_ab), 'reverse start reuses the existing conversation'
+  from pg_temp.chat_foundation_assertions;
   conv_bc := public.start_direct_conversation(c);
 
   -- Authenticated clients cannot bypass start_direct_conversation with a
@@ -336,8 +364,13 @@ begin
   begin
     insert into public.conversations (participant_a, participant_b, created_by)
     values (least(a, b), greatest(a, b), b);
-    failures := failures || '[authenticated direct conversation insert succeeded] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'authenticated direct conversation insert succeeded'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'authenticated direct conversation insert succeeded'
+    from pg_temp.chat_foundation_assertions;
   end;
   execute 'reset role';
 
@@ -346,14 +379,19 @@ begin
   begin
     insert into public.conversations (participant_a, participant_b, created_by)
     values (least(a, b), greatest(a, b), a);
-    failures := failures || '[duplicate conversation insert accepted] ';
-  exception when unique_violation then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'duplicate conversation insert was accepted'
+    from pg_temp.chat_foundation_assertions;
+  exception when unique_violation then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'duplicate conversation insert was accepted'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   select count(*) into n from public.conversations;
-  if n <> 2 then
-    failures := failures || format('[%s conversations exist, expected 2] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 2), 'exactly two conversations exist'
+  from pg_temp.chat_foundation_assertions;
 
   -- ── Messages and read state ────────────────────────────────────────────────
   perform set_config(
@@ -387,57 +425,85 @@ begin
 
   -- A cannot read B/C's private request.
   select count(*) into n from public.contact_requests where id = cr_bc;
-  if n <> 0 then
-    failures := failures || '[A read B/C private contact request] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'A cannot read B/C private contact request'
+  from pg_temp.chat_foundation_assertions;
 
   -- A cannot read the B/C conversation or its messages.
   select count(*) into n from public.conversations where id = conv_bc;
-  if n <> 0 then
-    failures := failures || '[A read unrelated conversation] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'A cannot read unrelated conversation'
+  from pg_temp.chat_foundation_assertions;
   select count(*) into n from public.messages where conversation_id = conv_bc;
-  if n <> 0 then
-    failures := failures || '[A read unrelated messages] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'A cannot read unrelated messages'
+  from pg_temp.chat_foundation_assertions;
 
   -- A cannot create a message as B, or inject into a conversation A is not in.
   begin
     insert into public.messages (conversation_id, sender_id, body)
     values (conv_ab, b, 'forged sender');
-    failures := failures || '[A inserted a message as B] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A cannot insert a message as B'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'A cannot insert a message as B'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   begin
     insert into public.messages (conversation_id, sender_id, body)
     values (conv_bc, a, 'intruder');
-    failures := failures || '[A inserted into an unrelated conversation] ';
-  exception when insufficient_privilege then null;
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A inserted into an unrelated conversation'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'A cannot insert into unrelated conversation'
+      from pg_temp.chat_foundation_assertions;
   when others then
     if sqlerrm not like '%Sender is not a conversation participant%' then
       raise;
     end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'A cannot insert into unrelated conversation'
+      from pg_temp.chat_foundation_assertions;
   end;
 
   -- A cannot rewrite ownership or delete messages.
   begin
     update public.messages set sender_id = b where conversation_id = conv_ab;
-    failures := failures || '[A updated message ownership] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A cannot update message ownership'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'A cannot update message ownership'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   begin
     delete from public.messages where conversation_id = conv_ab;
-    failures := failures || '[A deleted messages directly] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A cannot delete messages directly'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'A cannot delete messages directly'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   -- Direct conversation mutation is not granted either.
   begin
     update public.conversations set participant_a = c where id = conv_ab;
-    failures := failures || '[A updated conversation participants] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A cannot update conversation participants directly'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'A cannot update conversation participants directly'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   -- A marks only A/B read. B's read position and B/C must stay untouched.
@@ -456,15 +522,15 @@ begin
   from public.conversations
   where id = conv_bc;
 
-  if v_read_a <= 'epoch'::timestamptz then
-    failures := failures || '[A read position was not updated] ';
-  end if;
-  if v_read_b <> 'epoch'::timestamptz then
-    failures := failures || '[A changed B''s read position] ';
-  end if;
-  if v_read_a2 <> 'epoch'::timestamptz or v_read_b2 <> 'epoch'::timestamptz then
-    failures := failures || '[reading A/B marked B/C as read] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_read_a <= 'epoch'::timestamptz), 'A read position is updated'
+  from pg_temp.chat_foundation_assertions;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_read_b <> 'epoch'::timestamptz), 'A changed B''s read position'
+  from pg_temp.chat_foundation_assertions;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_read_a2 <> 'epoch'::timestamptz or v_read_b2 <> 'epoch'::timestamptz), 'reading A/B leaves B/C unread'
+  from pg_temp.chat_foundation_assertions;
 
   -- B marks A/B read. A's position must remain unchanged.
   perform set_config(
@@ -483,12 +549,12 @@ begin
   from public.conversations
   where id = conv_ab;
 
-  if v_read_b2 <= 'epoch'::timestamptz then
-    failures := failures || '[B read position was not updated] ';
-  end if;
-  if v_read_a2 <> v_read_a then
-    failures := failures || '[B changed A''s read position] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_read_b2 <= 'epoch'::timestamptz), 'B read position is updated'
+  from pg_temp.chat_foundation_assertions;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_read_a2 <> v_read_a), 'B changed A''s read position'
+  from pg_temp.chat_foundation_assertions;
 
   -- A's successful read position precedes a subsequent insert. The trigger
   -- must assign insert time after taking the conversation lock, even if a
@@ -499,9 +565,9 @@ begin
   from public.messages
   where conversation_id = conv_ab
     and body = 'post-read timestamp regression';
-  if v_read_a2 <= v_read_a then
-    failures := failures || '[post-read message timestamp was backdated] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (v_read_a2 <= v_read_a), 'post-read message timestamp is newer than A read position'
+  from pg_temp.chat_foundation_assertions;
 
   -- ── Third user cannot access A/B ───────────────────────────────────────────
   perform set_config(
@@ -512,24 +578,32 @@ begin
   execute 'set local role authenticated';
 
   select count(*) into n from public.conversations where id = conv_ab;
-  if n <> 0 then
-    failures := failures || '[C read A/B conversation] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'C cannot read A/B conversation'
+  from pg_temp.chat_foundation_assertions;
 
   select count(*) into n from public.messages where conversation_id = conv_ab;
-  if n <> 0 then
-    failures := failures || '[C read A/B messages] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'C cannot read A/B messages'
+  from pg_temp.chat_foundation_assertions;
 
   begin
     insert into public.messages (conversation_id, sender_id, body)
     values (conv_ab, c, 'third user');
-    failures := failures || '[C inserted into A/B conversation] ';
-  exception when insufficient_privilege then null;
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'C inserted into A/B conversation'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'C cannot insert into A/B conversation'
+      from pg_temp.chat_foundation_assertions;
   when others then
     if sqlerrm not like '%Sender is not a conversation participant%' then
       raise;
     end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'C cannot insert into A/B conversation'
+      from pg_temp.chat_foundation_assertions;
   end;
 
   -- Removing a contact keeps history readable while blocking sends for both
@@ -540,16 +614,24 @@ begin
     true
   );
   execute 'set local role authenticated';
-  if not public.remove_contact(b) then
-    failures := failures || '[A could not remove the accepted contact] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (not public.remove_contact(b)), 'A can remove the accepted contact'
+  from pg_temp.chat_foundation_assertions;
   begin
     insert into public.messages (conversation_id, sender_id, body)
     values (conv_ab, a, 'blocked after removal');
-    failures := failures || '[A sent a message after contact removal] ';
-  exception when insufficient_privilege then null;
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'A sent a message after contact removal'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'A cannot send after contact removal'
+      from pg_temp.chat_foundation_assertions;
   when others then
     if sqlerrm not like '%active contact relationship%' then raise; end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'A cannot send after contact removal'
+      from pg_temp.chat_foundation_assertions;
   end;
   -- Simulate a privileged alternate insert path too: the trigger must reject
   -- stale contacts even when RLS is bypassed by the table owner.
@@ -557,14 +639,19 @@ begin
   begin
     insert into public.messages (conversation_id, sender_id, body)
     values (conv_ab, a, 'privileged bypass after removal');
-    failures := failures || '[privileged insert bypassed contact removal] ';
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'privileged insert bypassed contact removal'
+    from pg_temp.chat_foundation_assertions;
   exception when others then
     if sqlerrm not like '%active contact relationship%' then raise; end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'trigger blocks privileged send after contact removal'
+      from pg_temp.chat_foundation_assertions;
   end;
   select count(*) into n from public.messages where conversation_id = conv_ab;
-  if n <> 3 then
-    failures := failures || format('[A lost message history after removal: %s rows] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 3), 'A retains all 3 messages after contact removal'
+  from pg_temp.chat_foundation_assertions;
   execute 'reset role';
 
   perform set_config(
@@ -574,16 +661,24 @@ begin
   );
   execute 'set local role authenticated';
   select count(*) into n from public.messages where conversation_id = conv_ab;
-  if n <> 3 then
-    failures := failures || format('[B lost message history after removal: %s rows] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 3), 'B retains all 3 messages after contact removal'
+  from pg_temp.chat_foundation_assertions;
   begin
     insert into public.messages (conversation_id, sender_id, body)
     values (conv_ab, b, 'blocked after removal');
-    failures := failures || '[B sent a message after contact removal] ';
-  exception when insufficient_privilege then null;
+        insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'B sent a message after contact removal'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'B cannot send after contact removal'
+      from pg_temp.chat_foundation_assertions;
   when others then
     if sqlerrm not like '%active contact relationship%' then raise; end if;
+            insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+      select coalesce(max(ordinal), 0) + 1, true, 'B cannot send after contact removal'
+      from pg_temp.chat_foundation_assertions;
   end;
   execute 'reset role';
 
@@ -612,9 +707,9 @@ begin
   );
   execute 'set local role authenticated';
   conv_tmp := public.start_direct_conversation(b);
-  if conv_tmp <> conv_ab then
-    failures := failures || '[reacceptance created a different conversation] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (conv_tmp <> conv_ab), 'reacceptance reuses the original conversation'
+  from pg_temp.chat_foundation_assertions;
   insert into public.messages (conversation_id, sender_id, body)
   values (conv_ab, a, 'allowed after reacceptance');
   execute 'reset role';
@@ -630,14 +725,14 @@ begin
   execute 'reset role';
 
   select count(*) into n from public.messages where conversation_id = conv_ab;
-  if n <> 5 then
-    failures := failures || format('[reaccepted conversation has %s messages, expected 5] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 5), 'reaccepted conversation has five messages'
+  from pg_temp.chat_foundation_assertions;
 
   select count(*) into n from public.conversations;
-  if n <> 2 then
-    failures := failures || format('[reacceptance left %s conversations, expected 2] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 2), 'reacceptance leaves two conversations'
+  from pg_temp.chat_foundation_assertions;
 
   -- ── Discovery RPC ──────────────────────────────────────────────────────────
   perform set_config(
@@ -648,20 +743,20 @@ begin
   execute 'set local role authenticated';
 
   select count(*) into n from public.search_users('Bravo User');
-  if n <> 1 then
-    failures := failures || format('[search found %s exact matches, expected 1] ', n);
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 1), 'search finds one exact match'
+  from pg_temp.chat_foundation_assertions;
 
   select count(*) into n from public.search_users('Alpha User');
-  if n <> 0 then
-    failures := failures || '[search returned the current user] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'search excludes the current user'
+  from pg_temp.chat_foundation_assertions;
 
   -- 'Al' exists exactly but is under the 3-character minimum.
   select count(*) into n from public.search_users('Al');
-  if n <> 0 then
-    failures := failures || '[search accepted a query shorter than 3 characters] ';
-  end if;
+  insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+  select coalesce(max(ordinal), 0) + 1, not (n <> 0), 'search rejects a query shorter than three characters'
+  from pg_temp.chat_foundation_assertions;
 
   execute 'reset role';
 
@@ -675,29 +770,42 @@ begin
 
   begin
     select count(*) into n from public.contact_requests;
-    failures := failures || '[anon read contact_requests] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'anonymous users cannot read contact_requests'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'anonymous users cannot read contact_requests'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   begin
     select count(*) into n from public.conversations;
-    failures := failures || '[anon read conversations] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'anonymous users cannot read conversations'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'anonymous users cannot read conversations'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   begin
     select count(*) into n from public.messages;
-    failures := failures || '[anon read messages] ';
-  exception when insufficient_privilege then null;
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, false, 'anonymous users cannot read messages'
+    from pg_temp.chat_foundation_assertions;
+  exception when insufficient_privilege then
+    insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
+    select coalesce(max(ordinal), 0) + 1, true, 'anonymous users cannot read messages'
+    from pg_temp.chat_foundation_assertions;
   end;
 
   execute 'reset role';
 
-  -- ── Result ────────────────────────────────────────────────────────────────
-  if failures <> '' then
-    raise exception 'CHAT FOUNDATION TESTS FAILED: %', failures;
-  end if;
-
-  raise exception 'ALL CHAT FOUNDATION TESTS PASSED (rolled back, nothing saved)';
 end;
 $$;
+
+select ok(passed, description) from pg_temp.chat_foundation_assertions order by ordinal;
+select * from finish();
+rollback;

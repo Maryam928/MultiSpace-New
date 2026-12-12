@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Plus, ListTodo, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Plus, ListTodo, RefreshCw, Sparkles, Trash2, CheckCircle2 } from 'lucide-react';
+import CountUp from '../components/ui/CountUp';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -14,8 +16,9 @@ import TaskCalendar from '../features/tasks/components/TaskCalendar';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
+import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import TrashBinModal from '../features/files/components/TrashBinModal';
-import CpuScheduler from '../features/scheduler/components/CpuScheduler';
+import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
@@ -29,7 +32,6 @@ import {
   deleteTask,
   softDeleteTask,
   restoreTask,
-  getLocalTrashTasks,
   friendlyTaskError,
 } from '../services/tasks.service';
 
@@ -47,30 +49,45 @@ function sortTasks(list, sort) {
 
 /** Task Manager. Global at /app/tasks, or scoped to one space inside it. */
 export default function TasksPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const { workspaceId, workspace, scoped } = useSpaceScope();
   const { user } = useAuth();
   const { workspaces, getSpace, refreshWorkspaces } = useWorkspaces();
   const { toast } = useToast();
   const { t } = useT();
 
-  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'scheduler'
+  // ?view=schedule opens the Schedule tab (used by schedule notifications).
+  const [activeTab, setActiveTab] = useState(() =>
+    new URLSearchParams(location.search).get('view') === 'schedule' ? 'scheduler' : 'tasks',
+  ); // 'tasks' | 'scheduler'
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('view') === 'schedule') setActiveTab('scheduler');
+  }, [location.search]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [view, setView] = useState('list'); // 'list' | 'table' | 'board'
+  const [view, setView] = useState('board'); // 'board' | 'list' | 'table' | 'calendar'
   const [selected, setSelected] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [deletingTask, setDeletingTask] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
 
+  useEffect(() => {
+    if (!location.state?.quickAddTask) return;
+    setCreateOpen(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
+
   const fetchTasks = useCallback(async () => {
     if (!user?.id) return;
     setLoading(true);
     setError(null);
     try {
-      const trashIds = new Set(getLocalTrashTasks().map((t) => t.id));
+      await ensureHiddenLoaded(user.id);
+      const trashIds = getHiddenIds('task');
       const res = scoped && workspaceId
         ? await getTasksForWorkspace(workspaceId, user.id)
         : await getAllTasksForUser(user.id);
@@ -79,7 +96,7 @@ export default function TasksPage() {
         setError(res.error.message);
       } else {
         const raw = res.data || [];
-        setTasks(raw.filter((t) => !trashIds.has(t.id) && !t.deleted_at));
+        setTasks(raw.filter((t) => !trashIds.has(t.id)));
       }
     } catch (err) {
       setError(err.message || 'Failed to load tasks');
@@ -242,21 +259,15 @@ export default function TasksPage() {
   const actions = (
     <>
       <Button
-        variant={activeTab === 'scheduler' ? 'primary' : 'secondary'}
-        icon={Sparkles}
-        onClick={() => setActiveTab(activeTab === 'scheduler' ? 'tasks' : 'scheduler')}
-      >
-        {activeTab === 'scheduler' ? t('tasks.mode.tasksView') : t('tasks.mode.scheduler')}
-      </Button>
-      <Button
         variant="secondary"
         icon={Trash2}
         onClick={() => setTrashOpen(true)}
+        className="h-10"
       >
         {t('files.trash') || 'Trash'}
       </Button>
       {!isReadOnly && (
-        <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+        <Button icon={Plus} onClick={() => setCreateOpen(true)} className="h-10 px-4">
           {t('tasks.add')}
         </Button>
       )}
@@ -286,8 +297,22 @@ export default function TasksPage() {
         />
       )}
 
+      <section className="mb-4 grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
+        {[
+          { value: counts.todo, label: 'To do' },
+          { value: counts.in_progress, label: 'In progress' },
+          { value: counts.done, label: 'Completed' },
+          { value: counts.cancelled, label: 'Cancelled' },
+        ].map((item, i) => (
+          <div key={item.label} className={i > 0 ? 'px-4 py-1 md:border-s md:border-ink-200 md:dark:border-ink-800' : 'px-4 py-1'}>
+            <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
+            <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{item.label}</p>
+          </div>
+        ))}
+      </section>
+
       {/* Main Mode Switcher Pill */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-3 dark:border-ink-800">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <SegmentedControl
           label="Mode"
           className="max-w-full overflow-x-auto"
@@ -321,17 +346,16 @@ export default function TasksPage() {
 
       {/* Render View Depending on Active Tab */}
       {activeTab === 'scheduler' ? (
-        <CpuScheduler
-          spaceTasks={tasks}
-          workspaceName={scoped ? workspace?.name : ''}
+        <div className="space-y-6">
+        <SmartPlanner
+          tasks={tasks}
+          onTasksChange={setTasks}
           scoped={scoped}
-          workspace={workspace}
-          workspaceId={workspaceId}
-          getSpace={getSpace}
+          workspaceId={scoped ? workspaceId : null}
+          workspaceName={scoped ? workspace?.name : ''}
           onSelectTask={setSelected}
-          onBackToTasks={() => setActiveTab('tasks')}
-          onCreateTask={!isReadOnly ? () => setCreateOpen(true) : undefined}
         />
+        </div>
       ) : (
         <>
           <div className="mb-5">
@@ -353,7 +377,7 @@ export default function TasksPage() {
           </div>
 
           {loading ? (
-            <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+            <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
               <Spinner className="size-6 text-brand-500" />
               <span className="ms-2 text-sm text-ink-500">Loading tasks…</span>
             </div>
@@ -408,9 +432,16 @@ export default function TasksPage() {
             <KanbanBoard
               tasks={visible}
               onSelect={setSelected}
+              onAdd={!isReadOnly ? () => setCreateOpen(true) : undefined}
               showSpace={!scoped}
               getSpace={getSpace}
             />
+          )}
+          {!loading && visible.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white px-4 py-3 text-xs text-ink-700 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
+              <span className="inline-flex items-center gap-2"><CheckCircle2 className="size-4 text-[#247761]" />{counts.done} tasks completed</span>
+              <span>Showing {visible.length} tasks{scoped ? '' : ` across ${new Set(visible.map((task) => task.workspace_id)).size} spaces`}</span>
+            </div>
           )}
         </>
       )}

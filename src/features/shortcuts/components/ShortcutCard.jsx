@@ -138,26 +138,17 @@ export default function ShortcutCard({
       tabIndex={0}
       onKeyDown={(e) => e.key === 'Enter' && handleCardClick()}
       className={cn(
-        'group relative flex flex-col justify-between rounded-3xl border border-ink-200/80 bg-white p-5 text-start shadow-soft transition-all duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-lift cursor-pointer dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50',
+        'group ms-lift ms-glow relative flex flex-col justify-between rounded-xl border border-ink-200 bg-white p-4 text-start hover:border-brand-200 cursor-pointer dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50',
         notifsOpen && 'z-40',
       )}
     >
-      {/* Background Accent Glow (clipped inside its own rounded layer so popovers never clip) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-        <div
-          className={cn(
-            'absolute -end-8 -top-8 size-28 rounded-full blur-2xl opacity-50 transition-opacity group-hover:opacity-90',
-            accent.soft,
-          )}
-        />
-      </div>
 
       {/* Top Header Row */}
       <div className="relative flex items-center justify-between gap-3 w-full">
         {/* App Icon */}
         <span
           className={cn(
-            'grid size-12 shrink-0 place-items-center rounded-2xl bg-white shadow-soft ring-1 ring-ink-100 p-2.5 transition-transform group-hover:scale-105 dark:bg-ink-800 dark:ring-ink-700/60',
+            'grid size-11 shrink-0 place-items-center rounded-lg bg-ink-100/70 p-2.5 dark:bg-ink-800',
           )}
         >
           <BrandAppIcon
@@ -165,7 +156,7 @@ export default function ShortcutCard({
             name={shortcut.name}
             iconKey={shortcut.icon}
             fallbackIcon={Icon}
-            className="size-7"
+            className="size-6"
           />
         </span>
 
@@ -258,11 +249,11 @@ export default function ShortcutCard({
       {/* App Details Row */}
       <div className="relative mt-4 w-full min-w-0">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <p className="truncate font-bold text-sm text-ink-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300 transition-colors">
+          <p className="truncate text-lg font-semibold tracking-tight text-ink-900 group-hover:text-brand-700 dark:text-white dark:group-hover:text-brand-300 transition-colors">
             {shortcut.name}
           </p>
           {connectedLabel && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#e8f5ef] px-2 py-0.5 text-[10px] font-medium text-[#247761] transition-colors duration-300 dark:bg-mint-500/15 dark:text-mint-300">
               <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
               <span className="max-w-[9rem] truncate">{connectedLabel}</span>
             </span>
@@ -279,10 +270,10 @@ export default function ShortcutCard({
         </p>
 
         {/* Footer Badges */}
-        <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink-100 pt-3 text-xs dark:border-ink-800">
           <span
             className={cn(
-              'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium text-[11px]',
+              'inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[11px]',
               accent.soft,
               accent.text,
             )}

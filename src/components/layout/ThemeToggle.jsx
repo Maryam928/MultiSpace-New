@@ -4,8 +4,11 @@ import IconButton from '../ui/IconButton';
 import { useTheme } from '../../contexts/ThemeContext';
 import ThemeSelectorModal from './ThemeSelectorModal';
 
-/** Switches between light and dark, and opens Aesthetic Theme Presets selector. */
-export default function ThemeToggle() {
+/**
+ * Switches between light and dark, and opens the theme preset selector.
+ * `compact` shows only the light/dark switch (used in the top bar).
+ */
+export default function ThemeToggle({ compact = false }) {
   const { resolved, toggleTheme, preset, presets } = useTheme();
   const [modalOpen, setModalOpen] = useState(false);
   const currentPreset = presets.find((p) => p.id === preset);
@@ -13,7 +16,7 @@ export default function ThemeToggle() {
   return (
     <>
       <div className="flex items-center gap-1">
-        <div className="relative">
+        {!compact && <div className="relative">
           <IconButton
             icon={Palette}
             label="Themes & Styles"
@@ -26,7 +29,7 @@ export default function ThemeToggle() {
               style={{ backgroundColor: currentPreset.primaryColor }}
             />
           )}
-        </div>
+        </div>}
         <IconButton
           icon={resolved === 'dark' ? Sun : Moon}
           label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}

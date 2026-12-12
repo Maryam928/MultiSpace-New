@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CheckCheck, MessageCircle, Send, Share2, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, CheckCheck, ContactRound, MessageCircle, Send, Share2, Wifi, WifiOff } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Alert from '../components/ui/Alert';
 import Avatar from '../components/ui/Avatar';
@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import EmptyState from '../components/ui/EmptyState';
 import PageHeader from '../components/ui/PageHeader';
+import SearchInput from '../components/ui/SearchInput';
 import Spinner from '../components/ui/Spinner';
 import { useAuth } from '../contexts/AuthContext';
 import { useChatNotifications } from '../contexts/ChatNotificationsContext';
@@ -125,12 +126,19 @@ function fallbackName(profile, id, t) {
   return profile?.display_name || `${t('chat.unknownUser')} ${id?.slice(0, 8) || ''}`.trim();
 }
 
-function ConversationList({ conversations, selectedId, loading, error, onSelect, t, lang }) {
+function ConversationList({ conversations: allConversations, selectedId, loading, error, onSelect, t, lang }) {
   const locale = lang === 'ar' ? 'ar' : 'en';
+  const [filter, setFilter] = useState('');
+  const q = filter.trim().toLowerCase();
+  const conversations = q
+    ? allConversations.filter((c) => `${fallbackName(c.profile, c.otherUserId, t)} ${c.latestMessage?.body || ''}`.toLowerCase().includes(q))
+    : allConversations;
   return (
-    <div className="flex min-h-0 flex-col">
-      <div className="border-b border-ink-100 px-4 py-4 dark:border-ink-800">
-        <h2 className="text-base font-bold text-ink-900 dark:text-white">{t('chat.conversations')}</h2>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-3 px-4 pt-4 pb-2">
+        <h2 className="text-lg font-bold tracking-tight text-ink-900 dark:text-white">{t('chat.inbox')}</h2>
+        <SearchInput value={filter} onChange={setFilter} placeholder={t('chat.searchPlaceholder')} aria-label={t('chat.searchPlaceholder')} />
+        <p className="pt-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{t('chat.directMessages')}</p>
       </div>
       {error ? (
         <div className="p-4"><Alert tone="error">{t('chat.listError')}</Alert></div>
@@ -138,12 +146,12 @@ function ConversationList({ conversations, selectedId, loading, error, onSelect,
         <div className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-ink-500" role="status">
           <Spinner className="size-5 text-brand-500" />{t('chat.loading')}
         </div>
-      ) : conversations.length === 0 ? (
+      ) : allConversations.length === 0 ? (
         <div className="p-5">
           <EmptyState icon={MessageCircle} title={t('chat.empty')} description={t('chat.emptyDescription')} />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {conversations.map((conversation) => {
             const name = fallbackName(conversation.profile, conversation.otherUserId, t);
             const message = conversation.latestMessage;
@@ -154,7 +162,7 @@ function ConversationList({ conversations, selectedId, loading, error, onSelect,
                 onClick={() => onSelect(conversation.id)}
                 aria-current={conversation.id === selectedId ? 'page' : undefined}
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-xl p-3 text-start transition-colors',
+                  'flex w-full items-center gap-3 rounded-lg p-2.5 text-start transition-colors',
                   conversation.id === selectedId
                     ? 'bg-brand-50 dark:bg-brand-500/15'
                     : 'hover:bg-ink-50 dark:hover:bg-ink-800/70',
@@ -172,7 +180,7 @@ function ConversationList({ conversations, selectedId, loading, error, onSelect,
                     <span className="truncate text-xs text-ink-500 dark:text-ink-400">
                       {message?.body || t('chat.noMessages')}
                     </span>
-                    {conversation.unread && <span className="size-2.5 shrink-0 rounded-full bg-brand-500" aria-label={t('chat.unread')} />}
+                    {conversation.unread && <span className="ms-badge size-2.5 shrink-0 rounded-full bg-brand-500" aria-label={t('chat.unread')} />}
                   </span>
                 </span>
               </button>
@@ -711,10 +719,10 @@ export default function ChatPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('chat.title')} description={t('chat.description')} />
-      <Card className="overflow-hidden p-0">
-        <div className="grid h-[min(72vh,760px)] min-h-[420px] grid-cols-1 lg:grid-cols-[19rem_minmax(0,1fr)]">
-          <aside className={cn('min-h-0 border-e border-ink-100 dark:border-ink-800', showChat && 'hidden lg:flex lg:flex-col')}>
+      <PageHeader eyebrow={t('chat.eyebrow')} title={t('chat.title')} description={t('chat.description')} />
+      <Card padded={false} className="overflow-hidden">
+        <div className="grid h-[min(74vh,760px)] min-h-[420px] grid-cols-1 lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_15rem]">
+          <aside className={cn('flex min-h-0 flex-col border-e border-ink-200 dark:border-ink-800', showChat && 'hidden lg:flex')}>
             <ConversationList
               conversations={conversations}
               selectedId={conversationId}
@@ -739,13 +747,13 @@ export default function ChatPage() {
               <div className="p-5"><Alert tone="error">{t('chat.messagesError')}</Alert></div>
             ) : (
               <>
-                <header className="flex items-center gap-3 border-b border-ink-100 px-3 py-3 dark:border-ink-800 sm:px-5">
+                <header key={conversationId} className="ms-page flex items-center gap-3 border-b border-ink-200 px-3 py-3.5 dark:border-ink-800 sm:px-5">
                   <button type="button" className="rounded-lg p-2 text-ink-500 hover:bg-ink-100 dark:hover:bg-ink-800 lg:hidden" onClick={() => navigate('/app/chat')} aria-label={t('chat.back')}>
                     <ArrowLeft className="size-4 rtl:rotate-180" />
                   </button>
                   <Avatar name={displayName} src={conversation?.profile?.avatar_url || ''} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-sm font-bold text-ink-900 dark:text-white">{displayName}</h2>
+                    <h2 className="truncate text-base font-semibold text-ink-900 dark:text-white">{displayName}</h2>
                     <p className="text-xs text-ink-500 dark:text-ink-400">{t('chat.privateConversation')}</p>
                   </div>
                   {canSend === true && (
@@ -759,7 +767,7 @@ export default function ChatPage() {
                   </span>
                 </header>
 
-                <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 space-y-3 overflow-y-auto bg-ink-25/70 px-3 py-4 dark:bg-ink-950/30 sm:px-5">
+                <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 space-y-3 overflow-y-auto px-3 py-5 sm:px-5">
                   {spaceSharesLoading && messages.length === 0 && spaceShares.length === 0 && (
                     <div className="flex justify-center py-2" role="status"><Spinner className="size-4 text-brand-500" /></div>
                   )}
@@ -803,15 +811,15 @@ export default function ChatPage() {
                   ) : messages.map((message) => {
                     const mine = message.sender_id === userId;
                     return (
-                      <div key={message.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
+                      <div key={message.id} className={cn('ms-item-in flex', mine ? 'justify-end' : 'justify-start')}>
                         <div className={cn(
-                          'max-w-[88%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[75%]',
+                          'max-w-[88%] rounded-xl px-3.5 py-2.5 sm:max-w-[70%]',
                           mine
-                            ? 'rounded-ee-md bg-brand-600 text-white'
-                            : 'rounded-es-md border border-ink-100 bg-white text-ink-800 dark:border-ink-800 dark:bg-ink-850 dark:text-ink-100',
+                            ? 'bg-brand-500/12 text-ink-900 dark:bg-brand-500/25 dark:text-white'
+                            : 'bg-ink-100 text-ink-800 dark:bg-ink-850 dark:text-ink-100',
                         )}>
                           <p className="break-words whitespace-pre-wrap text-sm leading-relaxed">{message.body}</p>
-                          <div className={cn('mt-1 flex items-center justify-end gap-1.5 text-[10px]', mine ? 'text-white/70' : 'text-ink-400')}>
+                          <div className={cn('mt-1 flex items-center justify-end gap-1.5 text-[10px]', mine ? 'text-ink-500 dark:text-ink-300' : 'text-ink-400')}>
                             <time dateTime={message.created_at}>{timeLabel(message.created_at, locale)}</time>
                             {mine && message.delivery === 'sending' && <Spinner className="size-3" />}
                             {mine && message.delivery === 'sent' && <CheckCheck className="size-3" aria-label={t('chat.sent')} />}
@@ -858,7 +866,8 @@ export default function ChatPage() {
                   </p>
                 )}
                 {canSend !== false && (
-                  <form className="flex items-end gap-2 border-t border-ink-100 p-3 dark:border-ink-800 sm:p-4" onSubmit={(event) => { event.preventDefault(); void submitMessage(); }}>
+                  <form className="px-3 pt-2 pb-3 sm:px-4" onSubmit={(event) => { event.preventDefault(); void submitMessage(); }}>
+                    <div className="flex items-end gap-2 rounded-xl border border-ink-200 bg-white p-2 transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 dark:border-ink-700 dark:bg-ink-850">
                     <textarea
                       rows={1}
                       maxLength={4000}
@@ -872,17 +881,41 @@ export default function ChatPage() {
                       }}
                       placeholder={t('chat.messagePlaceholder')}
                       aria-label={t('chat.messagePlaceholder')}
-                      className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-ink-700 dark:bg-ink-850 dark:text-ink-100"
+                      className="max-h-32 min-h-9 flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] text-ink-800 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:text-ink-100"
                       disabled={canSend !== true || sending}
                     />
-                    <Button type="submit" icon={Send} loading={sending} disabled={!draft.trim() || canSend !== true} aria-label={t('chat.send')}>
-                      <span className="hidden sm:inline">{t('chat.send')}</span>
-                    </Button>
+                    <Button type="submit" icon={Send} loading={sending} disabled={!draft.trim() || canSend !== true} aria-label={t('chat.send')} className="size-9 px-0 rtl:[&>svg]:-scale-x-100" />
+                    </div>
+                    <p className="mt-1.5 px-1 text-[11px] text-ink-500">{t('chat.composerHint')}</p>
                   </form>
                 )}
               </>
             )}
           </section>
+          <aside className="hidden min-h-0 flex-col border-s border-ink-200 p-4 xl:flex dark:border-ink-800" aria-label={t('chat.details')}>
+            <h2 className="text-base font-semibold text-ink-900 dark:text-white">{t('chat.details')}</h2>
+            {showChat && conversation ? (
+              <>
+                <div className="mt-5 flex flex-col items-center text-center">
+                  <Avatar name={displayName} src={conversation?.profile?.avatar_url || ''} size="lg" />
+                  <p className="mt-3 max-w-full truncate text-[15px] font-semibold text-ink-900 dark:text-white">{displayName}</p>
+                  <p className="text-xs text-ink-500 dark:text-ink-400">{t('chat.privateConversation')}</p>
+                  <span className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-ink-100 px-2 py-0.5 text-[11px] text-ink-600 dark:bg-ink-800 dark:text-ink-300">
+                    {connectionStatus === 'connected' ? <Wifi className="size-3 text-mint-500" /> : <WifiOff className="size-3" />}
+                    {t(connectionStatus === 'connected' ? 'chat.live' : 'chat.reconnecting')}
+                  </span>
+                </div>
+                <div className="mt-5 space-y-2 border-t border-ink-200 pt-4 dark:border-ink-800">
+                  {canSend === true && (
+                    <Button variant="secondary" icon={Share2} className="w-full" onClick={() => setShareModalOpen(true)}>{t('chat.share.action')}</Button>
+                  )}
+                  <Button variant="ghost" icon={ContactRound} className="w-full" onClick={() => navigate('/app/contacts')}>{t('chat.openContacts')}</Button>
+                </div>
+              </>
+            ) : (
+              <p className="mt-4 text-xs text-ink-500 dark:text-ink-400">{t('chat.chooseDescription')}</p>
+            )}
+          </aside>
         </div>
       </Card>
       <ShareSpaceModal

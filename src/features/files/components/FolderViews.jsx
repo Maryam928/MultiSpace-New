@@ -6,6 +6,7 @@ import Alert from '../../../components/ui/Alert';
 import Dropdown from '../../../components/ui/Dropdown';
 import { Field, Input } from '../../../components/ui/FormControls';
 import { useT } from '../../../contexts/LanguageContext';
+import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 import WorkspaceIcon from '../../workspaces/components/WorkspaceIcon';
 
@@ -105,10 +106,10 @@ export function FolderGrid({ folders, files, onOpen, onRename, onDelete, canMana
             tabIndex={0}
             onClick={() => onOpen(f.id)}
             onKeyDown={(e) => e.key === 'Enter' && onOpen(f.id)}
-            className="group relative flex cursor-pointer items-center gap-3 rounded-2xl border border-ink-200/80 bg-white p-3.5 shadow-soft transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lift dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50"
+            className="group relative flex cursor-pointer items-center gap-3 rounded-xl border border-ink-200 bg-white p-3 transition hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-300">
-              <Folder className="size-5 fill-current" />
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+              <Folder className="size-[18px]" strokeWidth={1.75} />
             </span>
             <span className="min-w-0 flex-1">
               <span dir="auto" className="block truncate text-sm font-semibold text-ink-900 dark:text-white">{f.name}</span>
@@ -169,14 +170,14 @@ export function SpaceFolderGrid({ spaces, files, onOpen }) {
           key={w.id}
           type="button"
           onClick={() => onOpen(w.id)}
-          className="flex items-center gap-3 rounded-2xl border border-ink-200/80 bg-white p-3.5 text-start shadow-soft transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lift dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50"
+          className="flex flex-col items-start rounded-xl border border-ink-200 bg-white p-3 text-start transition hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50"
         >
-          <WorkspaceIcon workspace={w} size="sm" />
-          <span className="min-w-0 flex-1">
-            <span dir="auto" className="block truncate text-sm font-semibold text-ink-900 dark:text-white">{w.name}</span>
-            <span className="block text-[11px] text-ink-400">
-              {t('folders.count', { n: files.filter((f) => f.workspace_id === w.id).length })}
-            </span>
+          <span className={`grid size-9 place-items-center rounded-lg ${getAccent(w.color).soft} ${getAccent(w.color).text}`}>
+            <Folder className="size-[18px]" strokeWidth={1.75} />
+          </span>
+          <span dir="auto" className="mt-3 block w-full truncate text-[15px] font-semibold text-ink-900 dark:text-white">{w.name}</span>
+          <span className="mt-0.5 block text-xs text-ink-600 dark:text-ink-400">
+            {t('folders.count', { n: files.filter((f) => f.workspace_id === w.id).length })}
           </span>
         </button>
       ))}

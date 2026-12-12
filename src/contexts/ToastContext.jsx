@@ -15,7 +15,11 @@ export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const idRef = useRef(0);
 
-  const dismiss = useCallback((id) => setToasts((list) => list.filter((t) => t.id !== id)), []);
+  // Mark as leaving first so the toast can slide out, then remove it.
+  const dismiss = useCallback((id) => {
+    setToasts((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 220);
+  }, []);
 
   /** toast({ title, description?, type?: 'success'|'info'|'error'|'soon' }) */
   const toast = useCallback(
@@ -53,7 +57,7 @@ export function ToastProvider({ children }) {
             <div
               key={t.id}
               role="status"
-              className="pointer-events-auto flex w-full max-w-sm animate-pop-in items-start gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-lift dark:border-ink-700 dark:bg-ink-850"
+              className={cn('pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-lift dark:border-ink-700 dark:bg-ink-850', t.leaving ? 'ms-toast-out' : 'ms-toast-in')}
             >
               <Icon className={cn('mt-0.5 size-5 shrink-0', className)} />
               <div className="min-w-0 flex-1">

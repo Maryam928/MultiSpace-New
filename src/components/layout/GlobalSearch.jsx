@@ -57,7 +57,7 @@ function buildIndex({ userSpaces = [], tasks = [], files = [], projects = [], ap
  * (also with Ctrl/⌘ + K) that searches the user's real spaces, tasks, files,
  * code projects and connected apps, then navigates on select.
  */
-export default function GlobalSearch() {
+export default function GlobalSearch({ compact = false }) {
   const { workspaces, tasks, files } = useWorkspaces();
   const { user } = useAuth();
   const [extra, setExtra] = useState({ projects: [], apps: [] });
@@ -167,11 +167,14 @@ export default function GlobalSearch() {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-10 w-full max-w-md items-center gap-2 rounded-xl border border-ink-200 bg-white px-3 text-sm text-ink-400 transition hover:border-brand-300 hover:text-ink-600 dark:border-ink-700 dark:bg-ink-850 dark:hover:border-brand-500/50 dark:hover:text-ink-200"
+        className={cn(
+          'flex h-10 items-center gap-2 rounded-[10px] border border-ink-200 bg-white text-[13px] text-ink-500 transition hover:border-brand-300 hover:text-ink-600 dark:border-ink-700 dark:bg-ink-850 dark:hover:border-brand-500/50 dark:hover:text-ink-200',
+          compact ? 'w-10 shrink-0 justify-center px-0 lg:h-10 lg:w-[284px] lg:justify-start lg:px-3' : 'w-full max-w-md px-3',
+        )}
       >
         <Search className="size-4" />
-        <span className="flex-1 truncate text-start">{t('topbar.search')}</span>
-        <kbd className="hidden rounded-md border border-ink-200 bg-ink-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink-500 sm:inline dark:border-ink-700 dark:bg-ink-800 dark:text-ink-400" dir="ltr">
+        <span className={cn('flex-1 truncate text-start', compact && 'sr-only lg:not-sr-only')}>{t('topbar.search')}</span>
+        <kbd className="hidden rounded-md border border-ink-200 bg-ink-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-ink-500 lg:inline dark:border-ink-700 dark:bg-ink-800 dark:text-ink-400" dir="ltr">
           Ctrl K
         </kbd>
       </button>

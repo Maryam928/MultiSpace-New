@@ -1,12 +1,12 @@
 import { cn } from '../../utils/cn';
 
 const COLORS = {
-  brand: 'from-brand-400 to-brand-600',
-  sky: 'from-sky-300 to-sky-500',
-  mint: 'from-mint-300 to-mint-500',
-  peach: 'from-peach-300 to-peach-500',
-  lavender: 'from-lavender-300 to-lavender-500',
-  rose: 'from-rose-300 to-rose-500',
+  brand: 'bg-brand-600 dark:bg-brand-400',
+  sky: 'bg-sky-600 dark:bg-sky-400',
+  mint: 'bg-mint-600 dark:bg-mint-400',
+  peach: 'bg-peach-600 dark:bg-peach-400',
+  lavender: 'bg-lavender-600 dark:bg-lavender-400',
+  rose: 'bg-rose-500 dark:bg-rose-400',
 };
 
 /** Horizontal bar. `value` is 0–100. */
@@ -19,10 +19,10 @@ export default function ProgressBar({ value, color = 'brand', size = 'md', label
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={label}
-      className={cn('w-full overflow-hidden rounded-full bg-ink-100 dark:bg-ink-800', size === 'sm' ? 'h-1.5' : 'h-2.5', className)}
+      className={cn('w-full overflow-hidden rounded-full bg-ink-100 dark:bg-ink-800', size === 'sm' ? 'h-1' : 'h-2', className)}
     >
       <div
-        className={cn('h-full rounded-full bg-gradient-to-r transition-[width] duration-500', COLORS[color] || COLORS.brand)}
+        className={cn('ms-fill h-full rounded-full transition-[width] duration-500 ease-[var(--ease-ms-out)]', COLORS[color] || COLORS.brand)}
         style={{ width: `${pct}%` }}
       />
     </div>

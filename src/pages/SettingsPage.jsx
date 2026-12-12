@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Sun, Moon, Monitor, Save, Trash2, Languages, User, Palette, Bell, Check, Download, RefreshCw, Upload, AlertTriangle } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Card, { CardHeader } from '../components/ui/Card';
@@ -21,6 +22,7 @@ import { exportUserReportPdf } from '../utils/exportPdf';
 import { friendlyAuthError } from '../lib/authErrors';
 import { DISPLAY_NAME_MAX, validateDisplayName } from '../lib/validation';
 import { cn } from '../utils/cn';
+import MemorySettingsCard from '../features/mia/MemorySettingsCard';
 
 const NOTIF_STORAGE_KEY = 'ms-notifications';
 const DEFAULT_NOTIF_PREFS = { deadlines: true, storage: true, weekly: false };
@@ -51,6 +53,8 @@ export default function SettingsPage() {
 
   /* ── Notification prefs (persisted in localStorage) ── */
   const [notifPrefs, setNotifPrefs] = useState(readNotifPrefs);
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => (searchParams.get('tab') === 'memory' ? 'memory' : 'appearance'));
 
   /* ── Data export & delete ────────────────────────── */
   const [exporting, setExporting] = useState(false);
@@ -159,7 +163,8 @@ export default function SettingsPage() {
     if (!user?.id || deletingAll) return;
     setDeletingAll(true);
     try {
-      for (const ws of workspaces) {
+      // Only spaces the user owns can be deleted; shared spaces are left to their owners.
+      for (const ws of workspaces.filter((w) => w.my_role === 'owner')) {
         await deleteWorkspace(ws.id, user.id);
       }
       await refreshWorkspaces();
@@ -174,9 +179,9 @@ export default function SettingsPage() {
 
   /* ── Theme cards ───────────────────────────────── */
   const THEMES = [
-    { value: 'light',  label: t('settings.theme.light'),  icon: Sun,     preview: 'bg-ink-50',                              bar: 'bg-white' },
-    { value: 'dark',   label: t('settings.theme.dark'),   icon: Moon,    preview: 'bg-ink-950',                             bar: 'bg-ink-800' },
-    { value: 'system', label: t('settings.theme.system'), icon: Monitor, preview: 'bg-gradient-to-r from-ink-50 to-ink-950', bar: 'bg-ink-400/60' },
+    { value: 'light',  label: t('settings.theme.light'),  icon: Sun },
+    { value: 'dark',   label: t('settings.theme.dark'),   icon: Moon },
+    { value: 'system', label: t('settings.theme.system'), icon: Monitor },
   ];
 
   /* ── Language cards ────────────────────────────── */
@@ -192,6 +197,15 @@ export default function SettingsPage() {
     { key: 'weekly',    label: t('settings.notifications.weekly'),    hint: t('settings.notifications.weekly.hint') },
   ];
 
+  const SETTINGS_TABS = [
+    { id: 'account', label: lang === 'ar' ? 'الحساب' : 'Account' },
+    { id: 'appearance', label: lang === 'ar' ? 'المظهر' : 'Appearance' },
+    { id: 'notifications', label: lang === 'ar' ? 'الإشعارات' : 'Notifications' },
+    { id: 'privacy', label: lang === 'ar' ? 'الخصوصية والبيانات' : 'Privacy & data' },
+    { id: 'memory', label: lang === 'ar' ? 'ذاكرة MIA' : 'MIA memory' },
+  ];
+  const currentPreset = presets.find((p) => p.id === preset);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -200,11 +214,28 @@ export default function SettingsPage() {
         description={t('settings.description')}
       />
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+      <div role="tablist" aria-label={t('settings.title')} className="-mt-1 flex gap-8 overflow-x-auto border-b border-ink-200 [scrollbar-width:none] dark:border-ink-800">
+        {SETTINGS_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+            className={cn(
+              'ms-tab pb-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-200',
+              tab === item.id ? 'text-brand-700 dark:text-brand-200' : 'text-ink-700 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white',
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div key={tab} className="ms-page space-y-5">
 
           {/* ── Profile ─────────────────────────── */}
-          <Card>
+          {tab === 'account' && <Card>
             <CardHeader
               title={t('settings.profile.title')}
               subtitle={t('settings.profile.subtitle')}
@@ -303,17 +334,17 @@ export default function SettingsPage() {
                 </Button>
               </div>
             </form>
-          </Card>
+          </Card>}
 
           {/* ── Appearance ──────────────────────── */}
-          <Card>
-            <CardHeader
-              title={t('settings.appearance.title')}
-              subtitle={t('settings.appearance.subtitle')}
-              icon={Palette}
-            />
-            <div role="radiogroup" aria-label={t('settings.appearance.title')} className="grid gap-3 sm:grid-cols-3">
-              {THEMES.map(({ value, label, icon: Icon, preview, bar }) => {
+          {tab === 'appearance' && <>
+          <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-[15px] font-semibold text-ink-900 dark:text-white">{lang === 'ar' ? 'وضع العرض' : 'Display mode'}</h3>
+              <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{t('settings.appearance.subtitle')}</p>
+            </div>
+            <div role="radiogroup" aria-label={t('settings.appearance.title')} className="flex gap-2">
+              {THEMES.map(({ value, label, icon: Icon }) => {
                 const active = theme === value;
                 return (
                   <button
@@ -323,36 +354,29 @@ export default function SettingsPage() {
                     aria-checked={active}
                     onClick={() => handleThemeSelect(value)}
                     className={cn(
-                      'rounded-2xl border-2 p-3 text-start transition',
+                      'inline-flex h-9 min-w-20 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition',
                       active
-                        ? 'border-brand-500 ring-4 ring-brand-500/10'
-                        : 'border-ink-200 hover:border-brand-200 dark:border-ink-700 dark:hover:border-brand-500/40',
+                        ? 'border-brand-600 bg-brand-600 text-white'
+                        : 'border-ink-200 bg-white text-ink-800 hover:border-brand-200 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-200',
                     )}
                   >
-                    <div className={cn('mb-3 h-20 overflow-hidden rounded-xl p-2', preview)}>
-                      <div className={cn('mb-1.5 h-2.5 w-2/3 rounded-full', bar)} />
-                      <div className="h-2.5 w-1/3 rounded-full bg-brand-500" />
-                    </div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-ink-800 dark:text-ink-100">
-                      <Icon className="size-4" /> {label}
-                      {active && <Check className="ms-auto size-4 text-brand-500" />}
-                    </div>
+                    <Icon className="size-3.5" /> {label}
                   </button>
                 );
               })}
             </div>
-
+          </Card>
+          <section>
             {/* Aesthetic OS Theme Presets */}
-            <div className="mt-6 border-t border-ink-100 pt-5 dark:border-ink-800">
-              <p className="mb-1 text-xs font-bold tracking-wider text-ink-400 uppercase">
-                {lang === 'ar' ? `الأنماط الجمالية المصممة (${presets.length} ثيم)` : `Aesthetic OS Theme Presets (${presets.length})`}
-              </p>
-              <p className="mb-3 text-xs text-ink-500 dark:text-ink-400">
-                {lang === 'ar'
-                  ? 'أنماط مظهرية كاملة تغير جو التطبيق والعمق اللوني بلمسة واحدة'
-                  : 'Curated colorways that completely transform the ambient depth and UI accents.'}
-              </p>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div>
+              <div className="mb-3 flex items-end justify-between gap-3">
+                <div>
+                  <h4 className="text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'معرض الثيمات' : 'Theme library'}</h4>
+                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{lang === 'ar' ? 'ثمانية ألوان، كل منها متاح بالوضعين الفاتح والداكن.' : 'Eight palettes, each available in Light and Dark.'}</p>
+                </div>
+                <span className="shrink-0 text-[10px] font-bold tracking-wider text-ink-400 uppercase">8 {lang === 'ar' ? 'ألوان' : 'PALETTES'}</span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {presets.map((p) => {
                   const active = preset === p.id;
                   return (
@@ -361,38 +385,50 @@ export default function SettingsPage() {
                       type="button"
                       onClick={() => applyPreset(p.id)}
                       className={cn(
-                        'flex items-center justify-between rounded-xl border-2 p-3 text-start transition',
+                        'min-w-0 rounded-xl border bg-white p-3.5 text-start transition hover:border-brand-200 dark:bg-ink-900',
                         active
-                          ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/15'
-                          : 'border-ink-200 hover:border-ink-300 dark:border-ink-700 dark:hover:border-ink-600',
+                          ? 'border-brand-600 ring-1 ring-brand-600'
+                          : 'border-ink-200 dark:border-ink-800',
                       )}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/20 shadow-xs"
-                          style={{ backgroundColor: p.bgColor }}
-                        >
-                          <span className="size-2.5 rounded-full" style={{ backgroundColor: p.primaryColor }} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-ink-900 dark:text-white">
-                            {lang === 'ar' ? p.nameAr : p.name}
-                          </p>
-                          <p className="truncate text-[10px] text-ink-400">
-                            {lang === 'ar' ? p.taglineAr : p.tagline}
-                          </p>
-                        </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-[15px] font-semibold text-ink-900 dark:text-white">{lang === 'ar' ? p.nameAr : p.name}</p>
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.primaryColor }} />
                       </div>
-                      {active && <Check className="size-4 shrink-0 text-brand-500" />}
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        {[['Light', false], ['Dark', true]].map(([modeLabel, dark]) => (
+                          <div key={modeLabel} className={cn('overflow-hidden rounded-md border p-1.5', dark ? 'border-[#34303c] bg-[#211d2b]' : 'border-[#e9e5f0] bg-[#f8f7fb]')}>
+                            <div className="flex gap-1">
+                              <span className="h-1.5 w-1/3 rounded-sm" style={{ backgroundColor: p.primaryColor }} />
+                              <span className={cn('h-1.5 w-1/2 rounded-sm', dark ? 'bg-[#474151]' : 'bg-white')} />
+                            </div>
+                            <div className="mt-1.5 grid grid-cols-3 gap-1">
+                              <span className={cn('h-6 rounded-sm', dark ? 'bg-[#302b39]' : 'bg-white')} />
+                              <span className={cn('h-6 rounded-sm', dark ? 'bg-[#302b39]' : 'bg-white')} />
+                              <span className="h-6 rounded-sm" style={{ backgroundColor: `${p.primaryColor}35` }} />
+                            </div>
+                            <p className={cn('mt-1 text-[7px] font-bold uppercase tracking-wider', dark ? 'text-[#b9b3c5]' : 'text-ink-400')}>{lang === 'ar' ? (dark ? 'داكن' : 'فاتح') : modeLabel}</p>
+                          </div>
+                        ))}
+                      </div>
                     </button>
                   );
                 })}
               </div>
             </div>
-          </Card>
+          </section>
+          <section className="flex flex-col gap-3 rounded-xl bg-brand-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-brand-500/10">
+            <div>
+              <p className="text-[10px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">{lang === 'ar' ? 'المظهر الحالي' : 'Current appearance'}</p>
+              <p className="mt-1 text-lg font-semibold text-ink-900 dark:text-white">{currentPreset ? (lang === 'ar' ? currentPreset.nameAr : currentPreset.name) : '—'} · {THEMES.find((x) => x.value === theme)?.label}</p>
+              <p className="mt-0.5 text-xs text-ink-600 dark:text-ink-400">{lang === 'ar' ? 'المظهر بيتطبق على حسابك في الكمبيوتر والموبايل.' : 'Appearance follows your account across desktop and mobile.'}</p>
+            </div>
+            <Button variant="secondary" onClick={() => { applyPreset('lavender-haze'); handleThemeSelect('light'); }}>{lang === 'ar' ? 'رجوع للافتراضي' : 'Reset to default'}</Button>
+          </section>
+          </>}
 
           {/* ── Language ────────────────────────── */}
-          <Card>
+          {tab === 'account' && <Card>
             <CardHeader
               title={t('settings.language.title')}
               subtitle={t('settings.language.subtitle')}
@@ -430,15 +466,13 @@ export default function SettingsPage() {
                 );
               })}
             </div>
-          </Card>
+          </Card>}
 
-        </div>
-
-        {/* ── Right column ─────────────────────── */}
-        <div className="space-y-6">
+        {/* ── Notifications / privacy ─────────── */}
+        <div className="contents">
 
           {/* Notifications */}
-          <Card>
+          {tab === 'notifications' && <Card>
             <CardHeader title={t('settings.notifications.title')} icon={Bell} />
             <ul className="space-y-4">
               {NOTIFICATION_PREFS.map((p) => (
@@ -456,10 +490,12 @@ export default function SettingsPage() {
               ))}
             </ul>
             <p className="mt-4 text-xs text-ink-400">{t('settings.notifications.note')}</p>
-          </Card>
+          </Card>}
+
+          {tab === 'memory' && <MemorySettingsCard />}
 
           {/* Danger zone */}
-          <Card className="border-rose-200 dark:border-rose-500/30">
+          {tab === 'privacy' && <Card className="border-rose-200 dark:border-rose-500/30">
             <CardHeader
               title={t('settings.danger.title')}
               subtitle={t('settings.danger.subtitle')}
@@ -484,7 +520,7 @@ export default function SettingsPage() {
                 {t('settings.danger.delete')}
               </Button>
             </div>
-          </Card>
+          </Card>}
 
         </div>
       </div>

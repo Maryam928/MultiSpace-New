@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ListTodo,
   CircleCheck,
-  Timer,
-  HardDrive,
   ArrowRight,
   Braces,
   Plus,
   Plug,
   FolderOpen,
+  CalendarDays,
 } from 'lucide-react';
+import { getAccent, WORKSPACE_ICONS } from '../lib/constants';
+import { cn } from '../utils/cn';
+import CountUp from '../components/ui/CountUp';
 import Card, { CardHeader } from '../components/ui/Card';
-import StatCard from '../components/ui/StatCard';
-import EmptyState from '../components/ui/EmptyState';
 import Spinner from '../components/ui/Spinner';
 import Button from '../components/ui/Button';
-import TaskList from '../features/tasks/components/TaskList';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
+import TaskModal from '../features/tasks/components/TaskModal';
+import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
+import { getTasksForWorkspace, updateTask, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
+import { useToast } from '../contexts/ToastContext';
 import FileTypeIcon from '../features/files/components/FileTypeIcon';
 import ShortcutCard from '../features/shortcuts/components/ShortcutCard';
 import InAppMiniWindow from '../features/shortcuts/components/InAppMiniWindow';
@@ -26,8 +28,8 @@ import { TaskStatusChart } from '../features/resources/components/ResourceCharts
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
-import { getTasksForWorkspace } from '../services/tasks.service';
 import { getFilesForWorkspace } from '../services/files.service';
+import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import { getAppsForWorkspace } from '../services/connectedApps.service';
 import { getProjectsForWorkspace } from '../services/codeVault.service';
 import { formatBytes, formatMinutes } from '../utils/format';
@@ -46,7 +48,8 @@ function SeeAll({ to, children = 'See all' }) {
 export default function SpaceOverviewPage() {
   const { workspace } = useSpaceScope();
   const { user } = useAuth();
-  const { getUsageFor } = useWorkspaces();
+  const { getUsageFor, workspaces, refreshWorkspaces } = useWorkspaces();
+  const { toast } = useToast();
   const navigate = useNavigate();
 
   const [selectedTask, setSelectedTask] = useState(null);
@@ -56,6 +59,9 @@ export default function SpaceOverviewPage() {
   const [apps, setApps] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [editingTask, setEditingTask] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const base = `/app/w/${workspace?.id}`;
 
@@ -71,6 +77,7 @@ export default function SpaceOverviewPage() {
 
     const loadSpaceData = async () => {
       try {
+        await ensureHiddenLoaded(user.id);
         const [tasksRes, filesRes, appsRes, projectsRes] = await Promise.all([
           getTasksForWorkspace(workspace.id, user.id),
           getFilesForWorkspace(workspace.id, user.id),
@@ -81,10 +88,12 @@ export default function SpaceOverviewPage() {
         ]);
 
         if (active) {
-          setTasks(tasksRes.data || []);
+          const hiddenTasks = getHiddenIds('task');
+          const hiddenFiles = getHiddenIds('file');
+          setTasks((tasksRes.data || []).filter((t) => !hiddenTasks.has(t.id)));
           // Normalize file shape if necessary
           setFiles(
-            (filesRes.data || []).map((f) => ({
+            (filesRes.data || []).filter((f) => !hiddenFiles.has(f.id)).map((f) => ({
               ...f,
               name: f.file_name || f.name,
               size_bytes: f.file_size !== undefined ? f.file_size : f.size_bytes || 0,
@@ -112,9 +121,73 @@ export default function SpaceOverviewPage() {
     return () => {
       active = false;
     };
-  }, [workspace?.id, workspace?.type, user?.id]);
+  }, [workspace?.id, workspace?.type, user?.id, reloadKey]);
 
   if (!workspace) return null;
+
+  // Task actions from the details dialog (same services the Tasks tab uses).
+  const isReadOnly = workspace.my_role === 'viewer' || Boolean(workspace.is_readonly);
+  const reload = async () => {
+    setReloadKey((k) => k + 1);
+    await refreshWorkspaces(true);
+  };
+  const handleToggleDone = async (task) => {
+    if (!user?.id || !task) return;
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    const { error: apiErr } = await updateTask(task.id, user.id, { status: nextStatus });
+    if (apiErr) {
+      toast({ title: 'Failed to update task', description: apiErr.message, type: 'error' });
+      return;
+    }
+    setSelectedTask(null);
+    await reload();
+    toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+  };
+  const handleSaveTask = async (data, initialTask) => {
+    if (!user?.id || !initialTask) return { error: new Error('Not signed in') };
+    const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
+      title: data.title,
+      description: data.description,
+      status: data.status,
+      priority: data.priority,
+      estimatedMinutes: data.estimatedMinutes,
+      originalEstimatedMinutes: (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
+      deadline: data.deadline,
+      arrivalAt: data.arrivalAt,
+    });
+    if (apiErr) {
+      const friendly = friendlyTaskError(apiErr);
+      toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+      return { error: friendly, reported: true };
+    }
+    await reload();
+    toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+    return { data: updated, error: null };
+  };
+  const handleConfirmDelete = async (task) => {
+    if (!user?.id || !task) return { error: new Error('Missing task') };
+    const { error: apiErr } = await softDeleteTask(task, user.id);
+    if (apiErr) {
+      toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
+      return { error: apiErr };
+    }
+    setSelectedTask(null);
+    await reload();
+    toast({
+      title: 'Task moved to trash',
+      description: `“${task.title}” unlinked.`,
+      type: 'info',
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          await restoreTask(task.id, user.id);
+          await reload();
+          toast({ title: 'Task restored', type: 'success' });
+        },
+      },
+    });
+    return { error: null };
+  };
 
   const ctxUsage = getUsageFor ? getUsageFor(workspace.id) : null;
   const activeTasks = tasks.filter((t) => t.status !== 'cancelled');
@@ -163,76 +236,136 @@ export default function SpaceOverviewPage() {
   const recentFiles = files.slice(0, 4);
   const topApps = apps.slice(0, 4);
 
+  const accent = getAccent(workspace.color);
+  const WsIcon = WORKSPACE_ICONS[workspace.icon] || FolderOpen;
+  const activeTotal = Math.max(0, usage.tasks_total - (usage.cancelled || 0));
+  const readiness = activeTotal ? Math.round((usage.done / activeTotal) * 100) : 0;
+  const nextDue = tasks
+    .filter((t) => (t.deadline || t.due_at) && t.status !== 'done' && t.status !== 'cancelled')
+    .sort((a, b) => new Date(a.deadline || a.due_at) - new Date(b.deadline || b.due_at))[0];
+  const upcoming = tasks
+    .filter((t) => t.status !== 'cancelled')
+    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.priority || 3) - (b.priority || 3))
+    .slice(0, 5);
+  const STATUS_CHIP = {
+    todo: 'bg-peach-50 text-peach-700 dark:bg-peach-500/15 dark:text-peach-300',
+    in_progress: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200',
+    done: 'bg-[#e8f5ef] text-[#247761] dark:bg-mint-500/15 dark:text-mint-300',
+  };
+  const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
+  const dateText = (d) => {
+    if (!d) return '—';
+    const x = new Date(d);
+    return x.toDateString() === new Date().toDateString() ? 'Today' : x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Space Headline Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          icon={ListTodo}
-          label="Open tasks"
-          value={usage.todo + usage.in_progress}
-          tone="brand"
-          hint={`${usage.overdue} overdue`}
-        />
-        <StatCard
-          icon={CircleCheck}
-          label="Completed"
-          value={usage.done}
-          tone="mint"
-          hint={`${usage.tasks_total} tasks total`}
-        />
-        <StatCard
-          icon={Timer}
-          label="Time load"
-          value={formatMinutes(usage.planned_minutes)}
-          tone="sky"
-          hint={`${formatMinutes(usage.completed_minutes)} completed`}
-        />
-        <StatCard
-          icon={HardDrive}
-          label="Storage"
-          value={formatBytes(usage.files_bytes + usage.vault_bytes)}
-          tone="peach"
-          hint={`${usage.files_count} files stored`}
-        />
-      </div>
+    <div className="space-y-5">
+      {/* Stats strip (Figma) */}
+      <section className="grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
+        {[
+          { value: usage.todo + usage.in_progress, label: `Open tasks · ${usage.overdue} overdue` },
+          { value: usage.done, label: `Completed · ${usage.tasks_total} total` },
+          { value: formatMinutes(usage.planned_minutes), label: `Time load · ${formatMinutes(usage.completed_minutes)} done` },
+          { value: formatBytes(usage.files_bytes + usage.vault_bytes), label: `Storage · ${usage.files_count} files` },
+        ].map((item, i) => (
+          <div key={item.label} className={i > 0 ? 'px-4 py-1 md:border-s md:border-ink-200 md:dark:border-ink-800' : 'px-4 py-1'}>
+            <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
+            <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{item.label}</p>
+          </div>
+        ))}
+      </section>
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+        <div className="flex min-h-48 items-center justify-center rounded-xl border border-ink-200 bg-white p-8 dark:border-ink-800 dark:bg-ink-900">
           <Spinner className="size-6 text-brand-500" />
           <span className="ms-2 text-sm text-ink-500">Loading space overview…</span>
         </div>
       ) : (
         <>
-          {/* Top Tasks & Status Chart */}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <section className="xl:col-span-2">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-ink-900 dark:text-white">
-                  Top open tasks
-                </h2>
-                <SeeAll to={`${base}/tasks`} />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+            {/* Featured progress card */}
+            <section className="flex flex-col gap-5 rounded-xl border border-brand-100 bg-brand-50 p-5 sm:flex-row dark:border-brand-500/20 dark:bg-brand-500/10">
+              <div className="min-w-0 flex-1">
+                <span className="inline-block rounded-md bg-white/70 px-2 py-1 text-[10px] font-semibold tracking-wide text-brand-700 uppercase dark:bg-ink-900/50 dark:text-brand-200">Space progress</span>
+                <h2 className="mt-3 text-[26px] leading-tight font-bold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h2>
+                <p className="mt-1 line-clamp-2 text-[13px] text-ink-600 dark:text-ink-300">{workspace.description || 'Everything for this space, in one place.'}</p>
+                <div className="mt-6 flex justify-between text-xs text-ink-700 dark:text-ink-300">
+                  <span>Completion</span>
+                  <span className="font-semibold text-brand-700 dark:text-brand-200">{readiness}%</span>
+                </div>
+                <div className="mt-2 h-1.5 rounded-full bg-white dark:bg-ink-800"><div className="ms-fill h-1.5 rounded-full bg-brand-600" style={{ width: `${readiness}%` }} /></div>
+                <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 dark:text-brand-200">
+                  <CalendarDays className="size-3.5" />
+                  {nextDue ? `Next due · ${nextDue.title} · ${dateText(nextDue.deadline || nextDue.due_at)}` : 'No upcoming deadlines'}
+                </p>
               </div>
-              {openTasks.length ? (
-                <TaskList tasks={openTasks} onSelect={setSelectedTask} />
-              ) : (
-                <EmptyState
-                  icon={CircleCheck}
-                  title="No open tasks"
-                  description="All tasks in this space are completed or none have been added yet."
-                  action={
-                    <Button
-                      size="sm"
-                      icon={Plus}
-                      onClick={() => navigate(`${base}/tasks`)}
-                    >
-                      Manage Tasks
-                    </Button>
-                  }
-                />
-              )}
+              <div className="relative hidden h-[150px] w-[180px] shrink-0 overflow-hidden rounded-lg bg-white/50 sm:block dark:bg-ink-900/40" aria-hidden="true">
+                <span className="absolute start-1/2 top-1/2 size-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-brand-200 rtl:translate-x-1/2 dark:border-brand-500/30" />
+                <span className={cn('absolute start-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-xl rtl:translate-x-1/2', accent.soft, accent.text)}><WsIcon className="size-6" strokeWidth={1.6} /></span>
+                <span className="absolute start-5 top-12 grid size-8 place-items-center rounded-lg bg-white text-brand-600 shadow-soft dark:bg-ink-850"><FolderOpen className="size-3.5" /></span>
+                <span className="absolute end-5 top-[84px] grid size-8 place-items-center rounded-full bg-white text-brand-600 shadow-soft dark:bg-ink-850"><CircleCheck className="size-3.5" /></span>
+                <span className="absolute end-7 top-8 size-1.5 rounded-full bg-brand-600" />
+              </div>
             </section>
-            <TaskStatusChart usage={usage} height={200} />
+            <TaskStatusChart usage={usage} height={170} />
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+            {/* Upcoming tasks */}
+            <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
+              <div className="flex items-start justify-between">
+                <div>
+                  <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">Upcoming tasks</h2>
+                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">Next steps for the {workspace.name} space</p>
+                </div>
+                <SeeAll to={`${base}/tasks`}>View all</SeeAll>
+              </div>
+              {upcoming.length ? (
+                <ul className="ms-stagger mt-3 divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800">
+                  {upcoming.map((task) => (
+                    <li key={task.id}>
+                      <button type="button" onClick={() => setSelectedTask(task)} className="flex w-full items-center gap-3 py-3.5 text-start transition hover:bg-ink-50 dark:hover:bg-ink-850">
+                        <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', task.status === 'done' ? 'border-[#247761] text-[#247761]' : 'border-ink-300 dark:border-ink-600')}>
+                          {task.status === 'done' && <CircleCheck className="size-3" />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-ink-900 dark:text-white">{task.title}</span>
+                        <span className={cn('rounded-md px-2 py-0.5 text-[10px] font-medium', STATUS_CHIP[task.status] || STATUS_CHIP.todo)}>{STATUS_LABEL[task.status] || task.status}</span>
+                        <span className="w-16 text-end text-xs text-ink-600 dark:text-ink-400">{dateText(task.deadline || task.due_at)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">No tasks in this space yet.</p>
+              )}
+              <Button variant="secondary" icon={Plus} className="mt-3" onClick={() => navigate(`${base}/tasks`, { state: { quickAddTask: true } })}>
+                Add task
+              </Button>
+            </section>
+
+            {/* Recent activity: latest files */}
+            <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
+              <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">Recent files</h2>
+              <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">Latest uploads in the {workspace.name} space</p>
+              {recentFiles.length ? (
+                <ul className="ms-stagger mt-3 divide-y divide-ink-100 dark:divide-ink-800">
+                  {recentFiles.map((f) => (
+                    <li key={f.id} className="flex items-center gap-3 py-3">
+                      <FileTypeIcon mime={f.mime_type} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink-900 dark:text-white">{f.name || f.title || f.file_name}</span>
+                        <span className="block text-[11px] text-ink-500">{formatBytes(f.size_bytes || f.file_size || 0)}</span>
+                      </span>
+                      <span className="text-[11px] text-ink-500">{dateText(f.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">No files uploaded yet.</p>
+              )}
+              <SeeAll to={`${base}/files`}>See all files</SeeAll>
+            </section>
           </div>
 
           {/* Coding Space: Code Vault Projects */}
@@ -278,46 +411,7 @@ export default function SpaceOverviewPage() {
           )}
 
           {/* Files & Connected Apps Grid */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Files Card */}
-            <Card>
-              <CardHeader
-                title="Files & Documents"
-                icon={FolderOpen}
-                action={<SeeAll to={`${base}/files`} />}
-              />
-              {recentFiles.length ? (
-                <ul className="space-y-1">
-                  {recentFiles.map((f) => (
-                    <li
-                      key={f.id}
-                      className="flex items-center gap-3 rounded-2xl p-2 transition hover:bg-ink-50 dark:hover:bg-ink-800"
-                    >
-                      <FileTypeIcon mime={f.mime_type} />
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-900 dark:text-white">
-                        {f.name}
-                      </span>
-                      <span className="text-xs text-ink-400">
-                        {formatBytes(f.size_bytes)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="py-3 text-center">
-                  <p className="text-sm text-ink-500 dark:text-ink-400">No files uploaded yet.</p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="mt-2"
-                    onClick={() => navigate(`${base}/files`)}
-                  >
-                    Go to Files
-                  </Button>
-                </div>
-              )}
-            </Card>
-
+          <div>
             {/* Connected Apps Card */}
             <Card>
               <CardHeader
@@ -326,7 +420,7 @@ export default function SpaceOverviewPage() {
                 action={<SeeAll to={`${base}/apps`} />}
               />
               {topApps.length ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   {topApps.map((s) => (
                     <ShortcutCard
                       key={s.id}
@@ -357,8 +451,30 @@ export default function SpaceOverviewPage() {
       )}
 
       {selectedTask && (
-        <TaskDetailsModal task={selectedTask} onClose={() => setSelectedTask(null)} />
+        <TaskDetailsModal
+          task={selectedTask}
+          onClose={() => setSelectedTask(null)}
+          onMarkDone={!isReadOnly ? () => handleToggleDone(selectedTask) : undefined}
+          onEdit={!isReadOnly ? (task) => { setSelectedTask(null); setEditingTask(task); } : undefined}
+          onDelete={!isReadOnly ? () => { const task = selectedTask; setSelectedTask(null); setDeletingTask(task); } : undefined}
+        />
       )}
+
+      <TaskModal
+        open={Boolean(editingTask)}
+        initialTask={editingTask}
+        workspaceId={workspace.id}
+        workspaces={workspaces}
+        onClose={() => setEditingTask(null)}
+        onSave={handleSaveTask}
+      />
+
+      <DeleteTaskModal
+        open={Boolean(deletingTask)}
+        task={deletingTask}
+        onClose={() => setDeletingTask(null)}
+        onConfirm={handleConfirmDelete}
+      />
 
       {selectedApp && (
         <InAppMiniWindow

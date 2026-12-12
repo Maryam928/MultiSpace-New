@@ -5,6 +5,7 @@
  * Respects Row Level Security and filters by user_id.
  */
 import { supabase } from '../lib/supabase';
+import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs } from './hiddenItems.service';
 
 const WORKSPACE_COLUMNS = 'id, user_id, name, description, icon, color, type, is_archived, created_at, updated_at';
 const SUSPENDED_SPACES_KEY = 'ms-suspended-spaces';
@@ -157,95 +158,55 @@ export async function updateWorkspace(workspaceId, userId, patch) {
 }
 
 /**
- * Local storage fallback for soft-deleted spaces
- */
-const TRASH_SPACES_KEY = 'ms-trash-spaces';
-
-export function getLocalTrashSpaces() {
-  try {
-    const raw = localStorage.getItem(TRASH_SPACES_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function softDeleteSpaceLocally(space) {
-  try {
-    const list = getLocalTrashSpaces();
-    const existing = list.find((s) => s.id === space.id);
-    if (!existing) {
-      list.push({ ...space, deleted_at: new Date().toISOString() });
-      localStorage.setItem(TRASH_SPACES_KEY, JSON.stringify(list));
-    }
-  } catch (err) {
-    console.error('Failed to save soft-deleted space locally', err);
-  }
-}
-
-export function restoreSpaceLocally(spaceId) {
-  try {
-    const list = getLocalTrashSpaces().filter((s) => s.id !== spaceId);
-    localStorage.setItem(TRASH_SPACES_KEY, JSON.stringify(list));
-  } catch (err) {
-    console.error('Failed to restore space locally', err);
-  }
-}
-
-export function purgeSpaceLocally(spaceId) {
-  restoreSpaceLocally(spaceId);
-}
-
-/**
- * Soft deletes a space (moves to trash)
+ * "Move to trash" for a Space: hides it for the current user only.
+ * Other members keep seeing it. workspaces.is_archived is no longer set here.
  */
 export async function softDeleteWorkspace(space, userId) {
-  softDeleteSpaceLocally(space);
-  if (!supabase || !userId) return { error: null };
-
-  try {
-    const res = await supabase
-      .from('workspaces')
-      .update({ is_archived: true, updated_at: new Date().toISOString() })
-      .eq('id', space.id)
-      .eq('user_id', userId);
-    return { error: res.error };
-  } catch {
-    return { error: null };
-  }
+  return hideItem({ type: 'space', id: space.id, workspaceId: space.id, userId });
 }
 
 /**
- * Restores a soft-deleted space from trash
+ * Restores a Space from the trash.
+ * - Personally hidden Space → removes the hidden row.
+ * - Space archived before the personal trash existed (is_archived = true, owner only)
+ *   → un-archives it, which makes it visible to every member again.
  */
-export async function restoreWorkspace(spaceId, userId) {
-  restoreSpaceLocally(spaceId);
-  if (!supabase || !userId) return { error: null };
+export async function restoreWorkspace(spaceId, userId, { archived = false } = {}) {
+  if (!supabase || !userId) return { error: new Error('Not signed in') };
+  if (!archived) return unhideItem({ type: 'space', id: spaceId, userId });
 
-  try {
-    const res = await supabase
-      .from('workspaces')
-      .update({ is_archived: false, updated_at: new Date().toISOString() })
-      .eq('id', spaceId)
-      .eq('user_id', userId);
-    return { error: res.error };
-  } catch {
-    return { error: null };
-  }
-}
-
-/**
- * Deletes a space and its cascading records permanently from Supabase.
- */
-export async function deleteWorkspace(workspaceId, userId) {
-  purgeSpaceLocally(workspaceId);
-  if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
-
-  return supabase
+  const { data, error } = await supabase
     .from('workspaces')
-    .delete()
-    .eq('id', workspaceId)
-    .eq('user_id', userId);
+    .update({ is_archived: false, updated_at: new Date().toISOString() })
+    .eq('id', spaceId)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) return { error };
+  if (!data?.length) return { error: new Error('Only the space owner can restore this space.') };
+  return { error: null };
+}
+
+/** Spaces the user owns that were archived before the personal trash existed. */
+export async function getMyArchivedWorkspaces(userId) {
+  if (!supabase || !userId) return { data: [], error: null };
+  const { data, error } = await supabase
+    .from('workspaces')
+    .select(WORKSPACE_COLUMNS)
+    .eq('user_id', userId)
+    .eq('is_archived', true)
+    .order('updated_at', { ascending: false });
+  return { data: data || [], error };
+}
+
+/**
+ * Deletes a Space permanently for every member (owner only, enforced by RLS),
+ * through purge_entity. Its files are queued for Storage removal in the same
+ * transaction and cleaned up afterwards.
+ */
+export async function deleteWorkspace(workspaceId, userId, options) {
+  const res = await purgeEntity('space', workspaceId, options);
+  if (!res.error) await processStorageCleanupJobs();
+  return res;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
@@ -8,7 +8,27 @@ import { cn } from '../../utils/cn';
  * Rendered into <body> through a portal: a parent with backdrop-blur/transform (like the
  * sidebar) would otherwise trap this `fixed` overlay inside its own box.
  */
+const EXIT_MS = 160;
+
 export default function Modal({ open, onClose, title, description, children, footer, size = 'md' }) {
+  // Keep the dialog mounted briefly after `open` turns false so it can animate out.
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+  const lastContent = useRef({ title, description, children, footer });
+  if (open) lastContent.current = { title, description, children, footer };
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return undefined;
+    }
+    if (!rendered) return undefined;
+    setClosing(true);
+    const id = setTimeout(() => { setRendered(false); setClosing(false); }, EXIT_MS);
+    return () => clearTimeout(id);
+  }, [open, rendered]);
+
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -20,22 +40,24 @@ export default function Modal({ open, onClose, title, description, children, foo
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open && !rendered) return null;
+  const view = open ? { title, description, children, footer } : lastContent.current;
   const widths = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl' };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={view.title} aria-hidden={closing || undefined}>
+      <div className={cn('absolute inset-0 bg-ink-950/40 backdrop-blur-sm', closing ? 'ms-backdrop-out' : 'animate-fade-in')} onClick={closing ? undefined : onClose} />
       <div
         className={cn(
-          'relative w-full animate-pop-in rounded-t-3xl border border-ink-200 bg-white shadow-lift sm:rounded-3xl dark:border-ink-700 dark:bg-ink-900',
+          'relative max-h-[calc(100dvh-0.5rem)] w-full overflow-y-auto overscroll-contain rounded-t-3xl border border-ink-200 bg-white shadow-lift sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl dark:border-ink-700 dark:bg-ink-900',
           widths[size],
+          closing ? 'ms-modal-out pointer-events-none' : 'ms-modal-in',
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-ink-100 px-6 py-5 dark:border-ink-800">
           <div>
-            <h2 className="text-lg font-semibold text-ink-900 dark:text-white">{title}</h2>
-            {description && <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{description}</p>}
+            <h2 className="text-lg font-semibold text-ink-900 dark:text-white">{view.title}</h2>
+            {view.description && <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{view.description}</p>}
           </div>
           <button
             type="button"
@@ -46,8 +68,8 @@ export default function Modal({ open, onClose, title, description, children, foo
             <X className="size-5" />
           </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-ink-100 px-6 py-4 dark:border-ink-800">{footer}</div>}
+        <div className="max-h-[70vh] overflow-y-auto px-6 py-5">{view.children}</div>
+        {view.footer && <div className="flex justify-end gap-2 border-t border-ink-100 px-6 py-4 dark:border-ink-800">{view.footer}</div>}
       </div>
     </div>,
     document.body,

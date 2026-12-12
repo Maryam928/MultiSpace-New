@@ -385,7 +385,7 @@ export default function CodeVaultPage() {
       )}
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-3xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
+        <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
           <Spinner className="size-6 text-brand-500" />
           <span className="ms-2 text-sm text-ink-500">Loading code projects…</span>
         </div>

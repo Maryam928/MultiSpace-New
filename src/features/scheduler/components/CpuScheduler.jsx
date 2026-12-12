@@ -18,6 +18,7 @@ import Badge, { PriorityBadge } from '../../../components/ui/Badge';
 import EmptyState from '../../../components/ui/EmptyState';
 import GanttChart from './GanttChart';
 import { useT } from '../../../contexts/LanguageContext';
+import { useFocus } from '../../../contexts/FocusContext';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
@@ -58,7 +59,12 @@ export default function CpuScheduler({
 }) {
   const { t, lang } = useT();
   const { getSpace: ctxGetSpace } = useWorkspaces();
+  const { activeTask, phase, running, unfinalizedSessionSeconds } = useFocus();
   const resolveSpace = getSpace || ctxGetSpace;
+
+  const hasUnfinalizedFocusSession = Boolean(
+    phase === 'focus' && activeTask?.id != null && (running || unfinalizedSessionSeconds > 0),
+  );
 
   const activeWorkspaceId = workspaceId || workspace?.id || null;
   const displaySpaceName = workspace?.name || workspaceName || '';
@@ -70,8 +76,10 @@ export default function CpuScheduler({
         scoped,
         workspaceId: activeWorkspaceId,
         getSpace: resolveSpace,
+        unfinalizedFocusTaskId: hasUnfinalizedFocusSession ? activeTask.id : null,
+        unfinalizedFocusSession: hasUnfinalizedFocusSession,
       }),
-    [spaceTasks, scoped, activeWorkspaceId, resolveSpace],
+    [spaceTasks, scoped, activeWorkspaceId, resolveSpace, hasUnfinalizedFocusSession, activeTask?.id],
   );
 
   const [selectedAlgorithm, setSelectedAlgorithm] = useState('FCFS');
@@ -160,23 +168,23 @@ export default function CpuScheduler({
   // Empty state: never silently substitute demo tasks.
   if (dataset.eligibleCount === 0) {
     const isNoTasks = dataset.emptyReason === 'no_tasks';
-    const hasInProgress = dataset.inProgressCount > 0;
+    const hasMissingEstimates = dataset.needsEstimateCount > 0;
+    const hasDeferredFocusSession = dataset.activeFocusDeferredCount > 0;
     const emptyTitle = isNoTasks
       ? t('smartScheduler.empty.noTasks.title')
-      : hasInProgress
-        ? t('smartScheduler.empty.onlyInProgress.title')
+      : hasMissingEstimates
+        ? t('smartScheduler.empty.missingEstimate.title')
+      : hasDeferredFocusSession
+        ? t('smartScheduler.activeFocus.title')
         : t('smartScheduler.empty.noActive.title');
     const emptyDescription = isNoTasks
       ? scoped
         ? t('smartScheduler.empty.noTasks.descSpace', { space: displaySpaceName })
         : t('smartScheduler.empty.noTasks.descGlobal')
-      : hasInProgress
-        ? dataset.completedOrCancelledCount > 0
-          ? t('smartScheduler.empty.onlyInProgressWithClosed.desc', {
-              inProgress: dataset.inProgressCount,
-              closed: dataset.completedOrCancelledCount,
-            })
-          : t('smartScheduler.empty.onlyInProgress.desc', { n: dataset.inProgressCount })
+      : hasMissingEstimates
+        ? t('smartScheduler.empty.missingEstimate.desc', { n: dataset.needsEstimateCount })
+      : hasDeferredFocusSession
+        ? t('smartScheduler.activeFocus.desc')
         : t('smartScheduler.empty.noActive.desc', { n: dataset.totalCount });
 
     return (
@@ -206,9 +214,9 @@ export default function CpuScheduler({
             </div>
           }
         />
-        {hasInProgress && (
+        {hasDeferredFocusSession && (
           <CurrentlyInProgressSection
-            items={dataset.inProgressTasks}
+            items={dataset.activeFocusDeferredTasks}
             scoped={scoped}
             lang={lang}
             t={t}
@@ -232,7 +240,7 @@ export default function CpuScheduler({
       />
 
       {/* Scheduling Controls */}
-      <section className="rounded-3xl border border-ink-200/80 bg-white p-5 shadow-soft dark:border-ink-800 dark:bg-ink-900 space-y-4">
+      <section className="rounded-2xl border border-ink-200/80 bg-white p-4 dark:border-ink-800 dark:bg-ink-900 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="size-4 text-brand-500" />
@@ -262,6 +270,8 @@ export default function CpuScheduler({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                title={t(`smartScheduler.algo.${key}.desc`)}
+                aria-label={`${t(`smartScheduler.algo.${key}.name`)}: ${t(`smartScheduler.algo.${key}.desc`)}`}
                 onClick={() => handleSelectAlgorithm(algo)}
                 className={cn(
                   'flex flex-col justify-between rounded-2xl border p-3.5 text-start transition-all',
@@ -294,6 +304,9 @@ export default function CpuScheduler({
             );
           })}
         </div>
+        <p className="text-[11px] leading-relaxed text-ink-400 dark:text-ink-500">
+          {t('smartScheduler.deadlineNote')}
+        </p>
 
         {/* Conditional Time Quantum + Action Bar */}
         <div className="flex flex-col gap-3 border-t border-ink-100 pt-4 lg:flex-row lg:items-center lg:justify-between dark:border-ink-800">
@@ -380,7 +393,7 @@ export default function CpuScheduler({
 
       {/* Pre-Run Calm Prompt */}
       {!hasRun && !showComparison && (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-ink-200 bg-white/70 px-6 py-10 text-center dark:border-ink-800 dark:bg-ink-900/60">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-ink-200 bg-white/70 px-6 py-10 text-center dark:border-ink-800 dark:bg-ink-900/60">
           <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
             <Sparkles className="size-5" />
           </span>
@@ -403,7 +416,7 @@ export default function CpuScheduler({
 
       {/* Algorithm Comparison Panel */}
       {showComparison && comparisonResult && (
-        <section className="rounded-3xl border border-ink-200/80 bg-white p-5 shadow-soft dark:border-ink-800 dark:bg-ink-900 space-y-4">
+        <section className="rounded-2xl border border-ink-200/80 bg-white p-4 dark:border-ink-800 dark:bg-ink-900 sm:p-5 space-y-4">
           <div>
             <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-900 dark:text-white">
               <BarChart3 className="size-4 text-brand-500" />
@@ -450,6 +463,10 @@ export default function CpuScheduler({
                         </Badge>
                       )}
                     </div>
+
+                    <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">
+                      {t(`smartScheduler.algo.${key}.desc`)}
+                    </p>
 
                     <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
                       <div className="rounded-xl bg-white p-2.5 ring-1 ring-ink-100 dark:bg-ink-900 dark:ring-ink-800">
@@ -509,7 +526,7 @@ export default function CpuScheduler({
 
       {/* Visual Schedule Results */}
       {scheduleResult && (
-        <section className="rounded-3xl border border-ink-200/80 bg-white p-5 shadow-soft dark:border-ink-800 dark:bg-ink-900 space-y-5">
+        <section className="rounded-2xl border border-ink-200/80 bg-white p-4 dark:border-ink-800 dark:bg-ink-900 sm:p-5 space-y-5">
           {/* Header + Key Summary Strip */}
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -531,14 +548,24 @@ export default function CpuScheduler({
                 <Badge tone="neutral">
                   {t('smartScheduler.summary.scheduled', { n: scheduleResult.tasks.length })}
                 </Badge>
-                {dataset.inProgressCount > 0 && (
+                {dataset.inProgressScheduledCount > 0 && (
                   <Badge tone="sky">
-                    {t('smartScheduler.summary.inProgressExcluded', { n: dataset.inProgressCount })}
+                    {t('smartScheduler.summary.inProgressIncluded', { n: dataset.inProgressScheduledCount })}
+                  </Badge>
+                )}
+                {dataset.activeFocusDeferredCount > 0 && (
+                  <Badge tone="peach">
+                    {t('smartScheduler.summary.activeFocusExcluded', { n: dataset.activeFocusDeferredCount })}
                   </Badge>
                 )}
                 {dataset.completedOrCancelledCount > 0 && (
                   <Badge tone="neutral">
                     {t('smartScheduler.summary.closedExcluded', { n: dataset.completedOrCancelledCount })}
+                  </Badge>
+                )}
+                {dataset.needsEstimateCount > 0 && (
+                  <Badge tone="peach">
+                    {t('smartScheduler.summary.needsEstimate', { n: dataset.needsEstimateCount })}
                   </Badge>
                 )}
               </div>
@@ -759,10 +786,10 @@ export default function CpuScheduler({
           </div>
         </section>
       )}
-      {/* Secondary Section: Tasks Already In Progress (Excluded from Scheduling) */}
-      {dataset.inProgressCount > 0 && (
+      {/* A local, unfinalized Focus session is temporarily omitted to avoid stale estimates. */}
+      {dataset.activeFocusDeferredCount > 0 && (
         <CurrentlyInProgressSection
-          items={dataset.inProgressTasks}
+          items={dataset.activeFocusDeferredTasks}
           scoped={scoped}
           lang={lang}
           t={t}
@@ -775,18 +802,11 @@ export default function CpuScheduler({
 
 function formatExcludedHint(dataset, t) {
   if (!dataset || dataset.excludedCount === 0) return null;
-  if (dataset.inProgressCount > 0 && dataset.completedOrCancelledCount > 0) {
-    return t('smartScheduler.excludedBreakdown.both', {
-      inProgress: dataset.inProgressCount,
-      closed: dataset.completedOrCancelledCount,
-    });
-  }
-  if (dataset.inProgressCount > 0) {
-    return t('smartScheduler.excludedBreakdown.inProgressOnly', {
-      n: dataset.inProgressCount,
-    });
-  }
-  return t('smartScheduler.excludedHint', { n: dataset.completedOrCancelledCount });
+  const hints = [];
+  if (dataset.activeFocusDeferredCount > 0) hints.push(t('smartScheduler.summary.activeFocusExcluded', { n: dataset.activeFocusDeferredCount }));
+  if (dataset.completedOrCancelledCount > 0) hints.push(t('smartScheduler.excluded.closedOnly', { n: dataset.completedOrCancelledCount }));
+  if (dataset.needsEstimateCount > 0) hints.push(t('smartScheduler.excluded.needsEstimate', { n: dataset.needsEstimateCount }));
+  return hints.join(' · ');
 }
 
 function ScopeHeader({
@@ -798,7 +818,7 @@ function ScopeHeader({
   t,
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-ink-200/80 bg-white px-5 py-4 shadow-soft dark:border-ink-800 dark:bg-ink-900">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink-200/80 bg-white px-4 py-3.5 dark:border-ink-800 dark:bg-ink-900 sm:px-5">
       <div className="flex items-center gap-3 min-w-0">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
           <Sparkles className="size-4" />
@@ -833,9 +853,17 @@ function ScopeHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {dataset.inProgressCount > 0 && (
+        {dataset.inProgressScheduledCount > 0 && (
           <Badge tone="sky" dot>
-            {t('smartScheduler.scope.inProgressBadge', { n: dataset.inProgressCount })}
+            {t('smartScheduler.scope.inProgressBadge', { n: dataset.inProgressScheduledCount })}
+          </Badge>
+        )}
+        {dataset.activeFocusDeferredCount > 0 && (
+          <Badge tone="peach">{t('smartScheduler.summary.activeFocusExcluded', { n: dataset.activeFocusDeferredCount })}</Badge>
+        )}
+        {dataset.needsEstimateCount > 0 && (
+          <Badge tone="peach">
+            {t('smartScheduler.summary.needsEstimate', { n: dataset.needsEstimateCount })}
           </Badge>
         )}
         <Badge tone="neutral">
@@ -850,22 +878,22 @@ function CurrentlyInProgressSection({ items, scoped, lang, t, onSelectTask }) {
   if (!items || items.length === 0) return null;
 
   return (
-    <section className="rounded-3xl border border-ink-200/80 bg-ink-50/70 p-5 dark:border-ink-800 dark:bg-ink-900/60 space-y-3.5">
+    <section className="rounded-2xl border border-ink-200/80 bg-ink-50/70 p-4 dark:border-ink-800 dark:bg-ink-900/60 sm:p-5 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="size-2.5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
           <h4 className="text-sm font-semibold text-ink-900 dark:text-white">
-            {t('smartScheduler.inProgress.title')}
+            {t('smartScheduler.activeFocus.title')}
           </h4>
           <Badge tone="sky">{items.length}</Badge>
         </div>
         <span className="text-xs font-medium text-ink-500 dark:text-ink-400">
-          {t('smartScheduler.inProgress.countLabel', { n: items.length })}
+          {t('smartScheduler.summary.activeFocusExcluded', { n: items.length })}
         </span>
       </div>
 
       <p className="text-xs leading-relaxed text-ink-500 dark:text-ink-400">
-        {t('smartScheduler.inProgress.desc')}
+        {t('smartScheduler.activeFocus.desc')}
       </p>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

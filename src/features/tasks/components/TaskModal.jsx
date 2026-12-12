@@ -125,6 +125,28 @@ export default function TaskModal({
       return;
     }
 
+    // Dates must make sense: a deadline can't be in the past or before the task becomes available.
+    // An existing deadline that has already passed may be kept as is while editing other fields.
+    const deadlineMs = deadline ? new Date(deadline).getTime() : null;
+    const keptDeadline = isEdit && deadline && deadline === toLocalDatetimeString(initialTask?.deadline);
+    if (deadlineMs !== null && Number.isNaN(deadlineMs)) {
+      setError('Please enter a valid deadline.');
+      return;
+    }
+    if (deadlineMs !== null && !keptDeadline && deadlineMs <= Date.now()) {
+      setError('The deadline has already passed. Choose a time in the future.');
+      return;
+    }
+    const arrivalMs = arrivalAt ? new Date(arrivalAt).getTime() : null;
+    if (arrivalMs !== null && Number.isNaN(arrivalMs)) {
+      setError('Please enter a valid "Available from" time.');
+      return;
+    }
+    if (deadlineMs !== null && arrivalMs !== null && deadlineMs <= arrivalMs) {
+      setError('The deadline must be after the "Available from" time.');
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
 
@@ -289,6 +311,8 @@ export default function TaskModal({
             id={dueId}
             type="datetime-local"
             value={deadline}
+            // The picker starts from now (or "Available from"); an old deadline being kept is left alone.
+            min={isEdit && deadline && deadline === toLocalDatetimeString(initialTask?.deadline) ? undefined : arrivalAt && new Date(arrivalAt).getTime() > Date.now() ? arrivalAt : toLocalDatetimeString(new Date().toISOString())}
             onChange={(e) => setDeadline(e.target.value)}
           />
         </Field>

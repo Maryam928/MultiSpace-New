@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, LogOut, Settings, User, Gauge, Moon, Sun } from 'lucide-react';
+import { Ellipsis, LogOut, Settings, User, Gauge, Moon, Sun } from 'lucide-react';
 import Dropdown, { DropdownItem } from '../ui/Dropdown';
 import Avatar from '../ui/Avatar';
 import Spinner from '../ui/Spinner';
@@ -10,7 +10,11 @@ import { useToast } from '../../contexts/ToastContext';
 import { useT } from '../../contexts/LanguageContext';
 import { friendlyAuthError } from '../../lib/authErrors';
 
-export default function UserMenu() {
+/**
+ * Account menu. `variant="sidebar"` renders the profile row pinned to the bottom of the sidebar
+ * (opens upward); `compact` hides the text when the rail is collapsed.
+ */
+export default function UserMenu({ variant = 'topbar', compact = false }) {
   const navigate = useNavigate();
   const { resolved, toggleTheme } = useTheme();
   const { toast } = useToast();
@@ -34,19 +38,35 @@ export default function UserMenu() {
   return (
     <Dropdown
       width="w-64"
-      trigger={({ toggle, open }) => (
+      side={variant === 'sidebar' ? 'top' : 'bottom'}
+      align={variant === 'sidebar' ? 'start' : 'end'}
+      block={variant === 'sidebar'}
+      trigger={({ toggle, open }) => variant === 'sidebar' ? (
         <button
           type="button"
           onClick={toggle}
           aria-expanded={open}
           aria-label={t('menu.profile')}
-          className="flex items-center gap-2 rounded-xl p-1 pe-2 transition hover:bg-ink-100 dark:hover:bg-ink-800"
+          title={compact ? displayName : undefined}
+          className="flex w-full items-center gap-2.5 overflow-hidden rounded-xl px-[7px] py-2 text-start transition hover:bg-ink-100 dark:hover:bg-ink-800"
         >
           <Avatar name={displayName} src={avatarUrl} size="sm" />
-          <span className="hidden max-w-32 truncate text-sm font-semibold text-ink-800 md:block dark:text-ink-100">
-            {displayName}
+          <span className={compact ? 'pointer-events-none min-w-0 flex-1 opacity-0' : 'min-w-0 flex-1 opacity-100 transition-opacity delay-100 duration-200'}>
+            <span className="block truncate text-[13px] font-semibold text-ink-900 dark:text-white">{displayName}</span>
+            <span className="block truncate text-[11px] text-ink-500 dark:text-ink-400">{user?.email}</span>
           </span>
-          <ChevronDown className="hidden size-4 text-ink-400 md:block" />
+          <Ellipsis className={compact ? 'hidden' : 'size-4 shrink-0 text-ink-400'} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-label={t('menu.profile')}
+          title={displayName}
+          className="flex items-center rounded-full p-0.5 ring-2 ring-transparent transition hover:ring-brand-200 dark:hover:ring-brand-500/40"
+        >
+          <Avatar name={displayName} src={avatarUrl} size="sm" />
         </button>
       )}
     >

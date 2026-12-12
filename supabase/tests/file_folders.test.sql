@@ -1,118 +1,173 @@
 -- =============================================================================
 -- Folder isolation & integrity test. Requires 20261129150000_file_folders.sql.
--- One transaction, always ends with an exception → nothing is saved.
--- Success message: "ALL FILE FOLDER TESTS PASSED".
+-- Fixtures are rolled back at the end of the test.
 -- =============================================================================
-do $$
-declare
-  a  uuid := gen_random_uuid();   -- owner of space wa
-  b  uuid := gen_random_uuid();   -- stranger (owns wb)
-  m  uuid := gen_random_uuid();   -- member of wa
-  wa uuid := gen_random_uuid();
-  wb uuid := gen_random_uuid();
-  fa uuid := gen_random_uuid();   -- A's folder in wa
-  fsub uuid := gen_random_uuid(); -- sub-folder of fa
-  fb uuid := gen_random_uuid();   -- B's folder in wb
-  fm uuid;                        -- folder created by M
-  file_a uuid := gen_random_uuid();
-  n  int;
-  failures text := '';
-begin
-  insert into auth.users (id, instance_id, aud, role, email)
-  values (a, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ff-a-' || a || '@test.invalid'),
-         (b, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ff-b-' || b || '@test.invalid'),
-         (m, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ff-m-' || m || '@test.invalid');
-  insert into public.workspaces (id, user_id, name, type) values (wa, a, 'A space', 'study'), (wb, b, 'B space', 'work');
-  insert into public.workspace_members (workspace_id, user_id) values (wa, m);
-  insert into public.file_folders (id, workspace_id, user_id, name) values (fa, wa, a, 'Lectures'), (fb, wb, b, 'B docs');
-  insert into public.file_folders (id, workspace_id, user_id, parent_id, name) values (fsub, wa, a, fa, 'Week 1');
-  insert into public.files (id, workspace_id, user_id, file_name, storage_path, folder_id) values (file_a, wa, a, 'notes.pdf', a || '/' || wa || '/notes.pdf', fsub);
 
-  -- ── Integrity (as owner of the tables) ────────────────────────────────────
-  begin
-    update public.files set folder_id = fb where id = file_a;
-    failures := failures || '[file moved into a folder of another space] ';
-  exception when check_violation then null;
-  end;
-  begin
-    update public.file_folders set parent_id = fsub where id = fa;
-    failures := failures || '[folder moved inside its own child] ';
-  exception when check_violation then null;
-  end;
-  begin
-    insert into public.file_folders (workspace_id, user_id, parent_id, name) values (wb, b, fa, 'cross');
-    failures := failures || '[sub-folder created under another space''s folder] ';
-  exception when check_violation then null;
-  end;
-  begin
-    insert into public.file_folders (workspace_id, user_id, name) values (wa, a, '  lectures ');
-    failures := failures || '[duplicate sibling folder name accepted] ';
-  exception when unique_violation then null;
-  end;
+begin;
+select plan(17);
 
-  -- ── Stranger B ────────────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  select count(*) into n from public.file_folders where workspace_id = wa;
-  if n <> 0 then failures := failures || format('[B sees %s of A''s folders] ', n); end if;
-  begin
-    insert into public.file_folders (workspace_id, user_id, name) values (wa, b, 'intruder');
-    failures := failures || '[B created a folder in A''s space] ';
-  exception when insufficient_privilege then null;
-  end;
-  update public.file_folders set name = 'hacked' where id = fa;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[B renamed A''s folder] '; end if;
-  delete from public.file_folders where id = fa;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[B deleted A''s folder] '; end if;
-  execute 'reset role';
+create temporary table file_folder_test_ids (
+  a uuid, b uuid, m uuid, wa uuid, wb uuid,
+  fa uuid, fsub uuid, fb uuid, fm uuid, file_a uuid
+) on commit drop;
+grant select on file_folder_test_ids to authenticated;
+insert into pg_temp.file_folder_test_ids
+values (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+        gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid());
 
-  -- ── Member M ──────────────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('sub', m, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  select count(*) into n from public.file_folders where workspace_id = wa;
-  if n <> 2 then failures := failures || format('[M sees %s folders, expected 2] ', n); end if;
-  insert into public.file_folders (workspace_id, user_id, name) values (wa, m, 'Shared by M') returning id into fm;
-  update public.file_folders set name = 'mine now' where id = fa;
-  get diagnostics n = row_count;
-  if n <> 0 then failures := failures || '[member renamed the owner''s folder] '; end if;
-  update public.file_folders set name = 'Renamed by M' where id = fm;
-  get diagnostics n = row_count;
-  if n <> 1 then failures := failures || '[member could not rename own folder] '; end if;
-  execute 'reset role';
+insert into auth.users (id, instance_id, aud, role, email)
+select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', email
+from (
+  select a as id, 'ff-a-' || a || '@test.invalid' as email from pg_temp.file_folder_test_ids
+  union all
+  select b, 'ff-b-' || b || '@test.invalid' from pg_temp.file_folder_test_ids
+  union all
+  select m, 'ff-m-' || m || '@test.invalid' from pg_temp.file_folder_test_ids
+) users;
 
-  -- ── Owner A ───────────────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  update public.file_folders set name = 'Owner tidied' where id = fm;
-  get diagnostics n = row_count;
-  if n <> 1 then failures := failures || '[space owner could not rename a member''s folder] '; end if;
-  update public.files set folder_id = fa where id = file_a;
-  get diagnostics n = row_count;
-  if n <> 1 then failures := failures || '[owner could not move own file between folders] '; end if;
-  -- Deleting a folder keeps its files (moved to the main files) and removes sub-folders.
-  update public.files set folder_id = fsub where id = file_a;
-  delete from public.file_folders where id = fa;
-  select count(*) into n from public.files where id = file_a and folder_id is null;
-  if n <> 1 then failures := failures || '[file was not moved back to the main files after folder delete] '; end if;
-  select count(*) into n from public.file_folders where id = fsub;
-  if n <> 0 then failures := failures || '[sub-folder survived its parent''s deletion] '; end if;
-  execute 'reset role';
+insert into public.workspaces (id, user_id, name, type)
+select wa, a, 'A space', 'study' from pg_temp.file_folder_test_ids
+union all
+select wb, b, 'B space', 'work' from pg_temp.file_folder_test_ids;
+insert into public.workspace_members (workspace_id, user_id, role)
+select wa, m, 'editor' from pg_temp.file_folder_test_ids;
+insert into public.file_folders (id, workspace_id, user_id, name)
+select fa, wa, a, 'Lectures' from pg_temp.file_folder_test_ids
+union all
+select fb, wb, b, 'B docs' from pg_temp.file_folder_test_ids;
+insert into public.file_folders (id, workspace_id, user_id, parent_id, name)
+select fsub, wa, a, fa, 'Week 1' from pg_temp.file_folder_test_ids;
+insert into public.files (id, workspace_id, user_id, file_name, storage_path, folder_id)
+select file_a, wa, a, 'notes.pdf', a || '/' || wa || '/notes.pdf', fsub
+from pg_temp.file_folder_test_ids;
 
-  -- ── Anonymous ─────────────────────────────────────────────────────────────
-  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
-  execute 'set local role anon';
-  begin
-    select count(*) into n from public.file_folders;
-    failures := failures || '[anon could query folders] ';
-  exception when insufficient_privilege then null;
-  end;
-  execute 'reset role';
+-- Integrity checks.
+select throws_ok(
+  $$update public.files set folder_id = (select fb from pg_temp.file_folder_test_ids)
+    where id = (select file_a from pg_temp.file_folder_test_ids)$$,
+  '23514', null, 'file cannot be moved into a folder of another Space'
+);
+select throws_ok(
+  $$update public.file_folders set parent_id = (select fsub from pg_temp.file_folder_test_ids)
+    where id = (select fa from pg_temp.file_folder_test_ids)$$,
+  '23514', null, 'folder cannot be moved inside its own child'
+);
+select throws_ok(
+  $$insert into public.file_folders (workspace_id, user_id, parent_id, name)
+    select wb, b, fa, 'cross' from pg_temp.file_folder_test_ids$$,
+  '23514', null, 'sub-folder cannot be created under another Space folder'
+);
+select throws_ok(
+  $$insert into public.file_folders (workspace_id, user_id, name)
+    select wa, a, '  lectures ' from pg_temp.file_folder_test_ids$$,
+  '23505', null, 'sibling folder names are unique ignoring case and whitespace'
+);
 
-  if failures <> '' then
-    raise exception 'FILE FOLDER TESTS FAILED: %', failures;
-  end if;
-  raise exception 'ALL FILE FOLDER TESTS PASSED (rolled back, nothing saved)';
-end;
-$$;
+-- Stranger B.
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', b, 'role', 'authenticated')::text from pg_temp.file_folder_test_ids), true);
+set local role authenticated;
+select is(
+  (select count(*)::int from public.file_folders where workspace_id = (select wa from pg_temp.file_folder_test_ids)),
+  0, 'Stranger B cannot see A folders'
+);
+select throws_ok(
+  $$insert into public.file_folders (workspace_id, user_id, name)
+    select wa, b, 'intruder' from pg_temp.file_folder_test_ids$$,
+  '42501', null, 'Stranger B cannot create a folder in A Space'
+);
+update public.file_folders set name = 'hacked' where id = (select fa from pg_temp.file_folder_test_ids);
+reset role;
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', a, 'role', 'authenticated')::text from pg_temp.file_folder_test_ids), true);
+set local role authenticated;
+select is(
+  (select count(*)::int from public.file_folders
+   where id = (select fa from pg_temp.file_folder_test_ids) and name = 'Lectures'),
+  1, 'Stranger B cannot rename A folder'
+);
+reset role;
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', b, 'role', 'authenticated')::text from pg_temp.file_folder_test_ids), true);
+set local role authenticated;
+delete from public.file_folders where id = (select fa from pg_temp.file_folder_test_ids);
+reset role;
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', a, 'role', 'authenticated')::text from pg_temp.file_folder_test_ids), true);
+set local role authenticated;
+select is(
+  (select count(*)::int from public.file_folders where id = (select fa from pg_temp.file_folder_test_ids)),
+  1, 'Stranger B cannot delete A folder'
+);
+reset role;
+
+-- Member M (editor).
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', m, 'role', 'authenticated')::text from pg_temp.file_folder_test_ids), true);
+set local role authenticated;
+select is(
+  (select count(*)::int from public.file_folders where workspace_id = (select wa from pg_temp.file_folder_test_ids)),
+  2, 'Member M sees both existing A folders'
+);
+insert into public.file_folders (id, workspace_id, user_id, name)
+select fm, wa, m, 'Shared by M' from pg_temp.file_folder_test_ids;
+select is(
+  (select count(*)::int from public.file_folders where id = (select fm from pg_temp.file_folder_test_ids)),
+  1, 'Member M can create and read own folder'
+);
+update public.file_folders set name = 'mine now' where id = (select fa from pg_temp.file_folder_test_ids);
+select is(
+  (select count(*)::int from public.file_folders
+   where id = (select fa from pg_temp.file_folder_test_ids) and name = 'Lectures'),
+  1, 'Member M cannot rename A folder'
+);
+update public.file_folders set name = 'Renamed by M' where id = (select fm from pg_temp.file_folder_test_ids);
+select is(
+  (select count(*)::int from public.file_folders
+   where id = (select fm from pg_temp.file_folder_test_ids) and name = 'Renamed by M'),
+  1, 'Member M can rename own folder'
+);
+reset role;
+
+-- Owner A.
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', a, 'role', 'authenticated')::text from pg_temp.file_folder_test_ids), true);
+set local role authenticated;
+update public.file_folders set name = 'Owner tidied' where id = (select fm from pg_temp.file_folder_test_ids);
+select is(
+  (select count(*)::int from public.file_folders
+   where id = (select fm from pg_temp.file_folder_test_ids) and name = 'Owner tidied'),
+  1, 'Owner A can rename a member folder'
+);
+update public.files set folder_id = (select fa from pg_temp.file_folder_test_ids)
+where id = (select file_a from pg_temp.file_folder_test_ids);
+select is(
+  (select count(*)::int from public.files
+   where id = (select file_a from pg_temp.file_folder_test_ids)
+     and folder_id = (select fa from pg_temp.file_folder_test_ids)),
+  1, 'Owner A can move own file between folders'
+);
+-- Deleting a folder keeps its files (moved to the main files) and removes sub-folders.
+update public.files set folder_id = (select fsub from pg_temp.file_folder_test_ids)
+where id = (select file_a from pg_temp.file_folder_test_ids);
+delete from public.file_folders where id = (select fa from pg_temp.file_folder_test_ids);
+select is(
+  (select count(*)::int from public.files
+   where id = (select file_a from pg_temp.file_folder_test_ids) and folder_id is null),
+  1, 'deleting a folder moves its file back to the main files'
+);
+select is(
+  (select count(*)::int from public.file_folders where id = (select fsub from pg_temp.file_folder_test_ids)),
+  0, 'deleting a folder removes its sub-folders'
+);
+reset role;
+
+-- Anonymous.
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+set local role anon;
+select throws_ok($$select count(*) from public.file_folders$$,
+  '42501', null, 'Anonymous users cannot query folders');
+reset role;
+
+select * from finish();
+rollback;

@@ -11,7 +11,6 @@ import {
   GitPullRequest,
   CircleDot,
   Lock,
-  Loader2,
   LogIn,
   Mail,
   MailOpen,
@@ -20,6 +19,7 @@ import {
   Star,
   Tag,
 } from 'lucide-react';
+import Spinner from '../../../components/ui/Spinner';
 import Button from '../../../components/ui/Button';
 import BrandAppIcon from './BrandAppIcon';
 import { INTEGRATIONS } from '../../../services/integrations.service';
@@ -103,7 +103,7 @@ export function ConnectPrompt({ appId, account, onConnect, setupMissing, error }
 function FeedLoading({ label }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-ink-500 dark:text-ink-400">
-      <Loader2 className="size-6 animate-spin text-brand-500" />
+      <Spinner className="size-6 text-brand-500" />
       {label}
     </div>
   );

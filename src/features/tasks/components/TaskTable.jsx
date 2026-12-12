@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
-import { STATUS_ICONS } from './TaskList';
+import { StatusGlyph } from './TaskList';
 import { formatMinutes, formatShortDate } from '../../../utils/format';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getAccent } from '../../../lib/constants';
@@ -82,7 +82,7 @@ export default function TaskTable({
   };
 
   return (
-    <div className="overflow-x-auto rounded-3xl border border-ink-200/80 bg-white shadow-soft dark:border-ink-800 dark:bg-ink-900">
+    <div className="overflow-x-auto rounded-2xl border border-ink-200/80 bg-white dark:border-ink-800 dark:bg-ink-900">
       <table className="w-full text-start text-sm">
         <thead className="border-b border-ink-100 bg-ink-50/75 text-xs font-semibold text-ink-500 dark:border-ink-800 dark:bg-ink-850 dark:text-ink-400">
           <tr>
@@ -164,8 +164,6 @@ export default function TaskTable({
         </thead>
         <tbody className="divide-y divide-ink-100 dark:divide-ink-800">
           {sortedTasks.map((task) => {
-            const { icon: StatusIcon, className: statusClass } =
-              STATUS_ICONS[task.status] || STATUS_ICONS.todo;
             const done = task.status === 'done' || task.status === 'cancelled';
             const space = resolveSpace ? resolveSpace(task.workspace_id) : null;
 
@@ -185,7 +183,7 @@ export default function TaskTable({
                     title={done ? 'Mark as to do' : 'Mark as done'}
                     className="inline-flex items-center justify-center rounded-lg p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink-800 dark:hover:bg-ink-800 dark:hover:text-ink-200"
                   >
-                    <StatusIcon className={cn('size-4.5', statusClass)} />
+                    <StatusGlyph status={task.status} className="size-4.5" />
                   </button>
                 </td>
 

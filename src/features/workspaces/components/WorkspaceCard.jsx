@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, ListTodo, FileText, TriangleAlert, MoreHorizontal, Pencil, Trash2, Lock, Activity } from 'lucide-react';
+import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2, Lock } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import ProgressBar from '../../../components/ui/ProgressBar';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import WorkspaceIcon from './WorkspaceIcon';
+import SpaceScene from './SpaceScene';
 import SpaceIsolationModal from './SpaceIsolationModal';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useT } from '../../../contexts/LanguageContext';
@@ -99,24 +100,32 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
     navigate(`/app/w/${workspace.id}`);
   };
 
+  const openCount = usage.todo + usage.in_progress;
+
   return (
     <Card
       onClick={handleCardClick}
-      interactive
+      padded={false}
       className={cn(
-        'group relative block cursor-pointer overflow-hidden text-start transition-all duration-300 hover:-translate-y-1',
+        'group ms-lift relative block cursor-pointer overflow-hidden p-4 text-start hover:border-brand-200 dark:hover:border-brand-500/40',
         isSuspended && 'opacity-70 grayscale-[25%] border-dashed border-amber-300/80 dark:border-amber-500/30',
       )}
     >
-      <div
-        className={cn(
-          'pointer-events-none absolute -end-10 -top-10 size-32 rounded-full opacity-60 blur-2xl transition-all duration-500 group-hover:scale-125 group-hover:opacity-90',
-          accent.soft,
-        )}
-      />
-      <div className="relative flex items-start justify-between gap-3">
+      <div className="flex items-start gap-3">
         <WorkspaceIcon workspace={workspace} />
-        <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="truncate text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h3>
+            {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
+            {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
+          </div>
+          {!compact && (
+            <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-500 dark:text-ink-400">
+              {workspace.description || (isAr ? 'لا يوجد وصف.' : 'No description provided.')}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
           {(onEdit || onDelete) && (
             <div data-menu-trigger onClick={(e) => e.stopPropagation()}>
               <Dropdown
@@ -128,7 +137,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
                       e.stopPropagation();
                       toggle();
                     }}
-                    className="rounded-lg p-1.5 text-ink-400 opacity-80 transition hover:bg-ink-100 hover:text-ink-700 group-hover:opacity-100 dark:hover:bg-ink-800 dark:hover:text-ink-200"
+                    className="grid size-8 place-items-center rounded-lg text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
                     aria-label={`Options for ${workspace.name}`}
                   >
                     <MoreHorizontal className="size-4" />
@@ -138,27 +147,12 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
                 {({ close }) => (
                   <div className="py-1">
                     {onEdit && (
-                      <DropdownItem
-                        icon={Pencil}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          close();
-                          onEdit(workspace);
-                        }}
-                      >
+                      <DropdownItem icon={Pencil} onClick={(e) => { e.stopPropagation(); close(); onEdit(workspace); }}>
                         Edit Space
                       </DropdownItem>
                     )}
                     {onDelete && (
-                      <DropdownItem
-                        icon={Trash2}
-                        danger
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          close();
-                          onDelete(workspace);
-                        }}
-                      >
+                      <DropdownItem icon={Trash2} danger onClick={(e) => { e.stopPropagation(); close(); onDelete(workspace); }}>
                         Delete Space
                       </DropdownItem>
                     )}
@@ -167,76 +161,53 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
               </Dropdown>
             </div>
           )}
-          <ArrowUpRight className="size-5 text-ink-300 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-500 rtl:-scale-x-100" />
-        </div>
-      </div>
-      <div className="relative mt-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="truncate text-lg font-semibold text-ink-900 dark:text-white">
-            {workspace.name}
-          </h3>
-          <Badge className={cn(accent.soft, accent.text)}>{workspace.type}</Badge>
-          {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
-          {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
-          <span
-            title={processState.tip}
-            aria-label={`${processState.label}: ${processState.tip}`}
-            className={cn('ms-auto inline-flex cursor-help items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold', processState.cls)}
-          >
-            <span className={cn('size-1.5 rounded-full', processState.dot)} />
-            {processState.label}
+          <span className="grid size-8 place-items-center rounded-lg bg-ink-100 text-brand-600 transition group-hover:bg-brand-50 dark:bg-ink-800 dark:text-brand-300">
+            <ArrowUpRight className="size-4 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
           </span>
         </div>
-        {!compact && (
-          <p className="mt-1 line-clamp-2 text-sm text-ink-500 dark:text-ink-400">
-            {workspace.description || 'No description provided.'}
+      </div>
+
+      {/* Picture: a small scene for the space's icon, in the space's color. */}
+      <div className="relative mt-4 h-[112px] overflow-hidden rounded-[10px] border border-ink-900/5 dark:border-white/5" aria-hidden="true">
+        <SpaceScene icon={workspace.icon} hex={accent.hex} />
+        <span
+          title={processState.tip}
+          aria-label={`${processState.label}: ${processState.tip}`}
+          className={cn('pointer-events-auto absolute end-2.5 top-2.5 inline-flex cursor-help items-center gap-[5px] rounded-full border border-ink-900/10 px-2 py-[3px] text-[10px] font-semibold tracking-[0.04em] backdrop-blur-[6px] dark:border-white/10', processState.cls.replace(/(^|\s)(dark:)?bg-\S+/g, ' '), 'bg-white/75 dark:bg-[rgb(13_14_18/0.65)]')}
+        >
+          <span className={cn('size-[5px] rounded-full', processState.dot)} />
+          {processState.label}
+        </span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="cursor-help" title={isAr ? 'المهام المفتوحة (لسه ماخلصتش)' : 'Open tasks (not done yet)'}>
+          <p className="text-lg leading-tight font-semibold text-ink-900 dark:text-white">{openCount}</p>
+          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'مهام مفتوحة' : 'open tasks'}</p>
+        </div>
+        <div className="cursor-help" title={isAr ? 'عدد الملفات' : 'Files'}>
+          <p className="text-lg leading-tight font-semibold text-ink-900 dark:text-white">{usage.files_count}</p>
+          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'ملفات' : 'files'}</p>
+        </div>
+        <div
+          className="cursor-help"
+          title={isAr ? 'صحة المساحة (من 100): بتعلى كل ما تخلّص مهام، وبتقل 20 عن كل مهمة متأخرة.' : 'Space health (out of 100): rises as tasks get done, drops 20 for each overdue task.'}
+        >
+          <p className="flex items-center gap-1.5 text-lg leading-tight font-semibold text-ink-900 dark:text-white">
+            {healthScore}%
+            {usage.overdue > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-rose-600 dark:text-rose-300" title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}>
+                <TriangleAlert className="size-3" />{usage.overdue}
+              </span>
+            )}
           </p>
-        )}
-      </div>
-      <div className="relative mt-5 space-y-2">
-        <div className="flex justify-between text-xs font-medium text-ink-500 dark:text-ink-400">
-          <span>
-            {usage.done}/{active} tasks done
-          </span>
-          <span>{Math.round(pct)}%</span>
+          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'صحة المساحة' : 'health'}</p>
         </div>
-        <ProgressBar
-          value={pct}
-          color={ACCENT_TO_BAR[workspace.color] || 'brand'}
-          size="sm"
-          label={`${workspace.name} progress`}
-        />
       </div>
-      <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500 dark:text-ink-400">
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            className="inline-flex cursor-help items-center gap-1"
-            title={isAr ? 'المهام المفتوحة (لسه ماخلصتش)' : 'Open tasks (not done yet)'}
-          >
-            <ListTodo className="size-3.5" /> {usage.todo + usage.in_progress}
-          </span>
-          <span className="inline-flex cursor-help items-center gap-1" title={isAr ? 'عدد الملفات' : 'Files'}>
-            <FileText className="size-3.5" /> {usage.files_count}
-          </span>
-          <span
-            className="inline-flex cursor-help items-center gap-1 font-mono font-semibold text-ink-700 dark:text-ink-300"
-            title={
-              isAr
-                ? 'صحة المساحة (من 100): بتعلى كل ما تخلّص مهام، وبتقل 20 عن كل مهمة متأخرة.'
-                : 'Space health (out of 100): rises as tasks get done, drops 20 for each overdue task.'
-            }
-          >
-            <Activity className="size-3.5 text-brand-500" /> {healthScore}%
-          </span>
-          {usage.overdue > 0 && (
-            <span
-              className="inline-flex cursor-help items-center gap-1 font-semibold text-rose-600 dark:text-rose-300"
-              title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}
-            >
-              <TriangleAlert className="size-3.5" /> {usage.overdue}
-            </span>
-          )}
-        </div>
+
+      <div className="mt-3 flex items-center gap-3">
+        <ProgressBar value={pct} color={ACCENT_TO_BAR[workspace.color] || 'brand'} size="sm" label={`${workspace.name} progress`} className="flex-1" />
+        <span className="text-[11px] font-medium text-ink-500 dark:text-ink-400">{usage.done}/{active}</span>
         <button
           type="button"
           data-isolate-btn
@@ -244,11 +215,11 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
             e.stopPropagation();
             setIsolationOpen(true);
           }}
-          className="inline-flex items-center gap-1 rounded-xl bg-ink-100 px-2.5 py-1 text-[11px] font-semibold text-ink-700 transition hover:bg-brand-500 hover:text-white dark:bg-ink-800 dark:text-ink-200 dark:hover:bg-brand-500"
-          title={lang === 'ar' ? 'فتح وضع العزل لهذه المساحة' : 'Isolate this space'}
+          className="inline-flex items-center gap-1 rounded-md bg-ink-100 px-2 py-1 text-[11px] font-semibold text-ink-700 transition hover:bg-brand-600 hover:text-white dark:bg-ink-800 dark:text-ink-200 dark:hover:bg-brand-500"
+          title={isAr ? 'فتح وضع العزل لهذه المساحة' : 'Isolate this space'}
         >
           <Lock className="size-3" />
-          {lang === 'ar' ? 'عزل' : 'Isolate'}
+          {isAr ? 'عزل' : 'Isolate'}
         </button>
       </div>
       <SpaceIsolationModal

@@ -5,7 +5,7 @@ export default function EmptyState({ icon: Icon, title, description, action, cla
   return (
     <div className={cn('flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-ink-200 px-6 py-12 text-center dark:border-ink-800', className)}>
       {Icon && (
-        <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-50 to-lavender-100 text-brand-600 dark:from-brand-500/15 dark:to-lavender-500/10 dark:text-brand-300">
+        <span className="ms-float mb-4 grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-50 to-lavender-100 text-brand-600 dark:from-brand-500/15 dark:to-lavender-500/10 dark:text-brand-300">
           <Icon className="size-6" />
         </span>
       )}

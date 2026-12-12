@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Circle, CircleCheck, CircleDot, CircleSlash, Clock, ChevronRight } from 'lucide-react';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
@@ -15,6 +16,18 @@ export const STATUS_ICONS = {
   cancelled: { icon: CircleSlash, className: 'text-rose-400' },
 };
 
+/**
+ * Status icon that pops once when the status changes (e.g. ticked as done),
+ * but not on first render.
+ */
+export function StatusGlyph({ status, className }) {
+  const previous = useRef(status);
+  const changed = previous.current !== status;
+  useEffect(() => { previous.current = status; }, [status]);
+  const { icon: Icon, className: tone } = STATUS_ICONS[status] || STATUS_ICONS.todo;
+  return <Icon key={status} className={cn(tone, changed && 'ms-pop', className)} aria-label={status} />;
+}
+
 /** Table-like list of tasks. Clicking a row opens its details. */
 export default function TaskList({ tasks, onSelect, showSpace = false, getSpace = null }) {
   const { getSpace: ctxGetSpace } = useWorkspaces();
@@ -22,19 +35,18 @@ export default function TaskList({ tasks, onSelect, showSpace = false, getSpace 
   const resolveSpace = getSpace || ctxGetSpace;
 
   return (
-    <ul className="divide-y divide-ink-100 overflow-hidden rounded-3xl border border-ink-200/70 bg-white shadow-soft dark:divide-ink-800 dark:border-ink-800 dark:bg-ink-900">
+    <ul className="divide-y divide-ink-100 overflow-hidden rounded-2xl border border-ink-200/70 bg-white dark:divide-ink-800 dark:border-ink-800 dark:bg-ink-900">
       {tasks.map((task) => {
-        const { icon: StatusIcon, className } = STATUS_ICONS[task.status] || STATUS_ICONS.todo;
         const space = resolveSpace ? resolveSpace(task.workspace_id) : null;
         const done = task.status === 'done' || task.status === 'cancelled';
         return (
-          <li key={task.id}>
+          <li key={task.id} className="ms-item-in">
             <button
               type="button"
               onClick={() => onSelect(task)}
               className="group flex w-full items-center gap-4 px-4 py-3.5 text-start transition hover:bg-brand-50/40 sm:px-5 dark:hover:bg-brand-500/5"
             >
-              <StatusIcon className={cn('size-5 shrink-0', className)} aria-label={task.status} />
+              <StatusGlyph status={task.status} className="size-5 shrink-0 transition-colors duration-300" />
               <div className="min-w-0 flex-1">
                 <p className={cn('truncate text-sm font-semibold', done ? 'text-ink-400 line-through' : 'text-ink-900 dark:text-white')}>{task.title}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">

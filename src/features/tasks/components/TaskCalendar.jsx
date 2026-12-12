@@ -121,7 +121,7 @@ export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, 
       </div>
 
       {/* Days grid */}
-      <div className="grid grid-cols-7 gap-1.5">
+      <div key={`${year}-${month}`} className="ms-page grid grid-cols-7 gap-1.5">
         {cells.map((d, idx) => {
           if (!d) {
             return <div key={`empty-${idx}`} className="min-h-24 rounded-2xl bg-ink-50/40 dark:bg-ink-950/30" />;

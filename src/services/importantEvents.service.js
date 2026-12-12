@@ -1,0 +1,99 @@
+import { supabase } from '../lib/supabase';
+
+const COLUMNS_LEGACY = 'id,user_id,workspace_id,title,description,starts_at,duration_minutes,impact,status,event_type,created_at,updated_at';
+const COLUMNS = `${COLUMNS_LEGACY},location,prep_lead_minutes`;
+
+// location / prep_lead_minutes arrive with migration 20261218120000. Until it is
+// applied, reads and writes fall back to the original columns.
+function isMissingColumn(error) {
+  if (!error) return false;
+  const message = error.message || '';
+  return error.code === '42703' || error.code === 'PGRST204' || /location|prep_lead_minutes/.test(message) && /column|schema cache/i.test(message);
+}
+function isMissingTable(error, table) {
+  if (!error) return false;
+  const message = error.message || '';
+  return error.code === '42P01' || error.code === 'PGRST205' || (message.includes(table) && /not find|does not exist/i.test(message));
+}
+
+export async function listImportantEvents(workspaceId = null) {
+  const run = (columns) => {
+    let query = supabase.from('important_events').select(columns);
+    // A Space view must never include personal/unscoped events or another Space's events.
+    if (workspaceId) query = query.eq('workspace_id', workspaceId);
+    return query.order('starts_at', { ascending: true });
+  };
+  const res = await run(COLUMNS);
+  if (isMissingColumn(res.error)) return run(COLUMNS_LEGACY);
+  return res;
+}
+
+export async function saveImportantEvent(userId, event, id = null) {
+  const row = {
+    user_id: userId, workspace_id: event.workspace_id || null,
+    title: event.title.trim(), description: event.description?.trim() || null,
+    starts_at: new Date(event.starts_at).toISOString(),
+    duration_minutes: event.duration_minutes ? Number(event.duration_minutes) : null,
+    impact: event.impact || 'medium', status: event.status || 'scheduled', event_type: event.event_type || 'other',
+  };
+  const extra = {};
+  if (event.location !== undefined) extra.location = event.location?.trim() || null;
+  if (event.prep_lead_minutes !== undefined) {
+    extra.prep_lead_minutes = event.prep_lead_minutes === '' || event.prep_lead_minutes == null ? null : Number(event.prep_lead_minutes);
+  }
+  const run = (values, columns) => {
+    const query = id ? supabase.from('important_events').update(values).eq('id', id) : supabase.from('important_events').insert(values);
+    return query.select(columns).single();
+  };
+  const res = await run({ ...row, ...extra }, COLUMNS);
+  if (isMissingColumn(res.error)) {
+    // Without the migration the extra fields can't be stored: save the rest.
+    const legacy = await run(row, COLUMNS_LEGACY);
+    return { ...legacy, droppedFields: Object.keys(extra).length > 0 };
+  }
+  return res;
+}
+
+/* ── Preparation tasks (important_event_tasks) ─────────────── */
+export async function listEventPrepLinks() {
+  const res = await supabase.from('important_event_tasks').select('task_id,event_id').limit(5000);
+  if (isMissingTable(res.error, 'important_event_tasks')) return { data: [], missing: true, error: null };
+  return { data: res.data || [], missing: false, error: res.error || null };
+}
+export async function linkPrepTask(eventId, taskId) {
+  const res = await supabase.from('important_event_tasks').insert({ event_id: eventId, task_id: taskId }).select('task_id,event_id').single();
+  if (isMissingTable(res.error, 'important_event_tasks')) return { data: null, missing: true, error: null };
+  return { data: res.data || null, missing: false, error: res.error || null };
+}
+export async function unlinkPrepTask(taskId) {
+  const { error } = await supabase.from('important_event_tasks').delete().eq('task_id', taskId);
+  return { error: error || null };
+}
+export async function deleteImportantEvent(id) { return supabase.from('important_events').delete().eq('id', id); }
+export async function listScheduleProposals(workspaceId = null) {
+  let query = supabase.from('schedule_proposals').select('*');
+  if (workspaceId) query = query.like('source_key', `space:${workspaceId}:%`);
+  else query = query.not('source_key', 'like', 'space:%');
+  return query.order('created_at', { ascending: false });
+}
+export async function recordProposal(userId, insight, workspaceId = null) {
+  const sourceKey = workspaceId ? `space:${workspaceId}:${insight.id}` : insight.id;
+  return supabase.from('schedule_proposals').insert({
+    user_id: userId,
+    source_key: sourceKey,
+    title: insight.title,
+    explanation: insight.explanation,
+    impact: insight.impact,
+    proposal: {
+      kind: insight.kind,
+      eventId: insight.event?.id || null,
+      taskIds: insight.tasks.map((task) => task.id),
+      suggestedTaskId: insight.suggestedTaskId,
+      recommendation: insight.recommendation,
+      suggestedDeadline: insight.suggestedDeadline,
+    },
+  }).select().single();
+}
+export async function updateProposalStatus(id, status) {
+  return supabase.from('schedule_proposals').update({ status }).eq('id', id).select().single();
+}

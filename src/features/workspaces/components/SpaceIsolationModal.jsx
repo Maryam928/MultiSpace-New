@@ -19,8 +19,8 @@ import {
   X,
   Download,
   Plug,
-  Loader2,
 } from 'lucide-react';
+import Spinner from '../../../components/ui/Spinner';
 import WorkspaceIcon from './WorkspaceIcon';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useFocus, FOCUS_PRESETS } from '../../../contexts/FocusContext';
@@ -528,7 +528,7 @@ export default function SpaceIsolationModal({ open, workspace, onClose, readOnly
               <div className="p-4">
                 {activeFile && activeFile.loading && (
                   <div className="flex h-52 items-center justify-center gap-2 text-xs text-ink-400">
-                    <Loader2 className="size-5 animate-spin text-brand-400" />
+                    <Spinner className="size-5 text-brand-400" />
                     {lang === 'ar' ? 'جارٍ تحميل الملف...' : 'Loading file...'}
                   </div>
                 )}

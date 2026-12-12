@@ -78,16 +78,17 @@ function docxText(bytes: Uint8Array): string {
 export async function loadAttachments(
   userDb: any,
   admin: any,
-  workspaceId: string,
+  workspaceId: string | null, // null = "All spaces" mode: any space the user can open (RLS)
   fileIds: string[],
 ): Promise<{ attachments: Attachment[]; meta: Array<{ id: string; name: string; mimeType: string }> }> {
   if (!fileIds.length) return { attachments: [], meta: [] };
 
-  const { data: rows, error } = await userDb
+  let query = userDb
     .from('files')
     .select('id, title, file_name, mime_type, file_size, storage_path')
-    .eq('workspace_id', workspaceId)
     .in('id', fileIds);
+  if (workspaceId) query = query.eq('workspace_id', workspaceId);
+  const { data: rows, error } = await query;
   if (error) throw new FileError('file_read_failed');
   const byId = new Map((rows || []).map((r: any) => [r.id, r]));
 

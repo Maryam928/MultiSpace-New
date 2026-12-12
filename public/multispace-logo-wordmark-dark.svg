@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="250" height="64" viewBox="0 0 250 64" fill="none">
+  <defs><linearGradient id="brand-word-dark" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#B9A9FF"/><stop offset="1" stop-color="#8A75E2"/></linearGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#brand-word-dark)"/>
+  <path d="M17 45V19L32 34L47 19V45" stroke="#211D2B" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 34V45" stroke="#393047" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="73" y="43" fill="#F8F7FB" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-1.1">MultiSpace</text>
+</svg>

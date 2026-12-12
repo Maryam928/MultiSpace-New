@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { ChevronLeft, X } from 'lucide-react';
+import { X, House, Layers, ListTodo, Timer, Ellipsis } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { cn } from '../../utils/cn';
@@ -34,7 +35,16 @@ export default function AppShell() {
     });
   };
   const location = useLocation();
-
+  const mobileItems = [
+    { to: '/app', key: 'nav.home', icon: House, end: true },
+    { to: '/app/spaces', key: 'nav.spaces', icon: Layers },
+    { to: '/app/tasks', key: 'nav.tasks', icon: ListTodo },
+    { to: '/app/focus', key: 'nav.focusShort', icon: Timer },
+  ];
+  const isWorkspaceRoute = location.pathname.startsWith('/app/w/');
+  const segments = location.pathname.split('/').filter(Boolean);
+  const pageKey = segments[1] === 'w' ? `w/${segments[2]}` : segments[1] || 'dashboard';
+  const activeMobileItem = isWorkspaceRoute || mobileItems.some((item) => location.pathname === item.to || (!item.end && location.pathname.startsWith(`${item.to}/`)));
   // Close the drawer and scroll to top on every navigation.
   useEffect(() => {
     setDrawerOpen(false);
@@ -42,28 +52,19 @@ export default function AppShell() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen app-shell--product">
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          'fixed inset-y-0 start-0 z-40 hidden border-e border-ink-200/70 bg-white/85 backdrop-blur-xl transition-[width] duration-300 ease-in-out lg:block dark:border-ink-800 dark:bg-ink-900/85',
-          collapsed ? 'w-[4.5rem]' : 'w-64',
+          'app-shell__sidebar fixed inset-y-0 start-0 z-40 hidden border-e border-ink-200/70 bg-white transition-[width] duration-300 ease-in-out lg:block dark:border-ink-800 dark:bg-ink-900',
+          collapsed ? 'w-[4.5rem]' : 'w-60',
         )}
       >
-        <Sidebar collapsed={collapsed} />
-        {/* Toggle sits on the sidebar's edge, so it never moves inside the sidebar. */}
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          className="absolute -end-3 top-8 z-10 grid size-6 place-items-center rounded-full border border-ink-200 bg-white text-ink-500 shadow-soft transition hover:border-brand-300 hover:text-brand-600 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-300 dark:hover:text-brand-300"
-          aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
-          aria-expanded={!collapsed}
-          title={collapsed ? t('nav.expand') : t('nav.collapse')}
-        >
-          <ChevronLeft
-            className={cn('size-3.5 transition-transform duration-300', collapsed ? 'rotate-180 rtl:rotate-0' : 'rtl:rotate-180')}
-          />
-        </button>
+        <Sidebar
+          collapsed={collapsed}
+          onToggleCollapse={toggleCollapsed}
+          toggleLabel={collapsed ? t('nav.expand') : t('nav.collapse')}
+        />
       </aside>
 
       {/* Mobile drawer */}
@@ -84,12 +85,29 @@ export default function AppShell() {
         </div>
       )}
 
-      <div className={cn('transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[4.5rem]' : 'lg:ps-64')}>
+      <div className={cn('min-h-screen transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[96px]' : 'lg:ps-[264px]')}>
         <Topbar onOpenMenu={() => setDrawerOpen(true)} />
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <Outlet />
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-5 pb-24 sm:px-6 sm:py-6 sm:pb-24 lg:px-8 lg:py-7 lg:pb-10">
+          {/* Keyed by section (not full path) so changing a conversation or a space tab
+              doesn't remount the page; only real page changes replay the entrance. */}
+          <div key={pageKey} className="ms-page">
+            <Outlet />
+          </div>
         </main>
       </div>
+
+      <nav className="app-shell__mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-ink-200/80 bg-white/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-1.5 backdrop-blur-lg dark:border-ink-800 dark:bg-ink-900/95 lg:hidden" aria-label={t('nav.dashboard')}>
+        {mobileItems.map(({ to, key, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('mx-auto flex min-w-[56px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors', isActive || (to === '/app/spaces' && isWorkspaceRoute) ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-500 hover:text-ink-900 dark:text-ink-400')}>
+            <Icon className="size-[18px]" />
+            <span>{t(key)}</span>
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} className={cn('mx-auto flex min-w-[56px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors', !activeMobileItem ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-500 dark:text-ink-400')}>
+          <Ellipsis className="size-[18px]" />
+          <span>{t('nav.more')}</span>
+        </button>
+      </nav>
     </div>
   );
 }

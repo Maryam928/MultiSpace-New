@@ -21,6 +21,10 @@ begin;
 alter table public.tasks
   drop constraint if exists tasks_workspace_user_fkey;
 alter table public.tasks
+  drop constraint if exists tasks_user_id_fkey;
+alter table public.tasks
+  drop constraint if exists tasks_workspace_id_fkey;
+alter table public.tasks
   add constraint tasks_user_id_fkey
     foreign key (user_id) references auth.users (id) on delete cascade;
 alter table public.tasks
@@ -29,6 +33,10 @@ alter table public.tasks
 
 alter table public.files
   drop constraint if exists files_workspace_user_fkey;
+alter table public.files
+  drop constraint if exists files_user_id_fkey;
+alter table public.files
+  drop constraint if exists files_workspace_id_fkey;
 alter table public.files
   add constraint files_user_id_fkey
     foreign key (user_id) references auth.users (id) on delete cascade;
@@ -39,6 +47,10 @@ alter table public.files
 alter table public.connected_apps
   drop constraint if exists connected_apps_workspace_user_fkey;
 alter table public.connected_apps
+  drop constraint if exists connected_apps_user_id_fkey;
+alter table public.connected_apps
+  drop constraint if exists connected_apps_workspace_id_fkey;
+alter table public.connected_apps
   add constraint connected_apps_user_id_fkey
     foreign key (user_id) references auth.users (id) on delete cascade;
 alter table public.connected_apps
@@ -47,6 +59,10 @@ alter table public.connected_apps
 
 alter table public.code_projects
   drop constraint if exists code_projects_workspace_user_fkey;
+alter table public.code_projects
+  drop constraint if exists code_projects_user_id_fkey;
+alter table public.code_projects
+  drop constraint if exists code_projects_workspace_id_fkey;
 alter table public.code_projects
   add constraint code_projects_user_id_fkey
     foreign key (user_id) references auth.users (id) on delete cascade;

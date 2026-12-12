@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Rich Theme Presets representing distinct OS aesthetics.
@@ -6,14 +6,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 export const THEME_PRESETS = [
   {
     id: 'cyber-midnight',
-    name: 'Cyber Midnight',
-    nameAr: 'سايبر منتصف الليل',
+    name: 'Midnight',
+    nameAr: 'منتصف الليل',
     tagline: 'Obsidian & Neon Violet',
     taglineAr: 'أسود فحمي مع نيون بنفسجي',
-    accent: 'violet',
+    accent: 'indigo',
     mode: 'dark',
-    primaryColor: '#8b5cf6',
-    bgColor: '#0b0d17',
+    primaryColor: '#8a75e2',
+    bgColor: '#211d2b',
   },
   {
     id: 'nordic-frost',
@@ -24,7 +24,7 @@ export const THEME_PRESETS = [
     accent: 'indigo',
     mode: 'dark',
     primaryColor: '#6366f1',
-    bgColor: '#0f172a',
+    bgColor: '#12151c',
   },
   {
     id: 'emerald-matrix',
@@ -35,7 +35,7 @@ export const THEME_PRESETS = [
     accent: 'emerald',
     mode: 'dark',
     primaryColor: '#10b981',
-    bgColor: '#061a14',
+    bgColor: '#111519',
   },
   {
     id: 'sunset-aura',
@@ -43,21 +43,21 @@ export const THEME_PRESETS = [
     nameAr: 'أورا الغروب',
     tagline: 'Plum Velvet & Rose Peach',
     taglineAr: 'مخملي خوخي مع لمسات دافئة',
-    accent: 'sunset',
+    accent: 'fuchsia',
     mode: 'dark',
     primaryColor: '#fb7185',
-    bgColor: '#180b24',
+    bgColor: '#151319',
   },
   {
     id: 'ocean-abyss',
-    name: 'Ocean Abyss',
-    nameAr: 'محيط الأعماق',
-    tagline: 'Deep Sea & Azure Neon',
-    taglineAr: 'أزرق كحلي عميق مع توهج أزرق',
+    name: 'Ocean at Night',
+    nameAr: 'محيط ليلي',
+    tagline: 'Charcoal & Azure',
+    taglineAr: 'فحمي مع أزرق سماوي',
     accent: 'ocean',
     mode: 'dark',
     primaryColor: '#3b82f6',
-    bgColor: '#08172e',
+    bgColor: '#11151c',
   },
   {
     id: 'solar-amber',
@@ -68,7 +68,7 @@ export const THEME_PRESETS = [
     accent: 'amber',
     mode: 'dark',
     primaryColor: '#f59e0b',
-    bgColor: '#1c1408',
+    bgColor: '#151516',
   },
   {
     id: 'dracula-tech',
@@ -79,18 +79,18 @@ export const THEME_PRESETS = [
     accent: 'fuchsia',
     mode: 'dark',
     primaryColor: '#e879f9',
-    bgColor: '#1a1625',
+    bgColor: '#15151b',
   },
   {
     id: 'monochrome-luxury',
-    name: 'Titanium Luxe',
-    nameAr: 'التيتانيوم الفاخر',
-    tagline: 'Pure Onyx & Crisp Platinum',
-    taglineAr: 'أسود نقي مع فضي بلاتيني',
+    name: 'Monochrome',
+    nameAr: 'أحادي اللون',
+    tagline: 'Charcoal & Platinum',
+    taglineAr: 'فحمي مع بلاتيني',
     accent: 'slate',
     mode: 'dark',
-    primaryColor: '#94a3b8',
-    bgColor: '#101010',
+    primaryColor: '#6b6870',
+    bgColor: '#242327',
   },
   {
     id: 'minimal-light',
@@ -102,6 +102,28 @@ export const THEME_PRESETS = [
     mode: 'light',
     primaryColor: '#7c3aed',
     bgColor: '#ffffff',
+  },
+  {
+    id: 'ocean-breeze',
+    name: 'Ocean Breeze',
+    nameAr: 'نسيم المحيط',
+    tagline: 'Airy Blue & Soft Lavender',
+    taglineAr: 'أزرق هوائي مع لافندر هادئ',
+    accent: 'ocean',
+    mode: 'light',
+    primaryColor: '#1676a8',
+    bgColor: '#f3f7fd',
+  },
+  {
+    id: 'peach-glow',
+    name: 'Peach Glow',
+    nameAr: 'وهج الخوخ',
+    tagline: 'Soft Peach & Violet',
+    taglineAr: 'خوخي ناعم مع بنفسجي',
+    accent: 'sunset',
+    mode: 'light',
+    primaryColor: '#a84e33',
+    bgColor: '#fff7f3',
   },
   {
     id: 'nordic-paper',
@@ -117,24 +139,24 @@ export const THEME_PRESETS = [
   // ── Light ────────────────────────────────────────────────────────────────
   {
     id: 'sakura-bloom',
-    name: 'Sakura Bloom',
-    nameAr: 'زهر الساكورا (فاتح)',
-    tagline: 'Blush Petal & Rose',
-    taglineAr: 'وردي ناعم مع لمسة روز',
-    accent: 'sunset',
+    name: 'Rose Quartz',
+    nameAr: 'كوارتز وردي',
+    tagline: 'Blush Petal & Violet',
+    taglineAr: 'وردي هادئ مع بنفسجي',
+    accent: 'fuchsia',
     mode: 'light',
-    primaryColor: '#e11d48',
+    primaryColor: '#b74376',
     bgColor: '#fdf6f8',
   },
   {
     id: 'mint-breeze',
-    name: 'Mint Breeze',
-    nameAr: 'نسمة النعناع (فاتح)',
-    tagline: 'Fresh Mint & Teal',
-    taglineAr: 'نعناعي منعش مع فيروزي',
-    accent: 'teal',
+    name: 'Sage Garden',
+    nameAr: 'حديقة المريمية',
+    tagline: 'Soft Sage & Teal',
+    taglineAr: 'مريمية هادئة مع فيروزي',
+    accent: 'emerald',
     mode: 'light',
-    primaryColor: '#0d9488',
+    primaryColor: '#39794f',
     bgColor: '#f2faf8',
   },
   {
@@ -150,14 +172,14 @@ export const THEME_PRESETS = [
   },
   {
     id: 'lavender-haze',
-    name: 'Lavender Haze',
-    nameAr: 'ضباب اللافندر (فاتح)',
-    tagline: 'Soft Lilac & Orchid',
-    taglineAr: 'ليلكي ناعم مع أوركيد',
-    accent: 'fuchsia',
+    name: 'Lavender Dream',
+    nameAr: 'حلم اللافندر',
+    tagline: 'Soft Lilac & Violet',
+    taglineAr: 'ليلكي هادئ مع بنفسجي',
+    accent: 'violet',
     mode: 'light',
-    primaryColor: '#c026d3',
-    bgColor: '#f8f5fd',
+    primaryColor: '#6246cf',
+    bgColor: '#f8f7fb',
   },
   {
     id: 'matcha-latte',
@@ -180,7 +202,7 @@ export const THEME_PRESETS = [
     accent: 'cyan',
     mode: 'dark',
     primaryColor: '#06b6d4',
-    bgColor: '#06191e',
+    bgColor: '#111619',
   },
   {
     id: 'royal-navy',
@@ -191,7 +213,7 @@ export const THEME_PRESETS = [
     accent: 'amber',
     mode: 'dark',
     primaryColor: '#f59e0b',
-    bgColor: '#0c1124',
+    bgColor: '#11141b',
   },
   {
     id: 'ember-night',
@@ -202,7 +224,7 @@ export const THEME_PRESETS = [
     accent: 'coral',
     mode: 'dark',
     primaryColor: '#f97316',
-    bgColor: '#1b0d0b',
+    bgColor: '#171518',
   },
   {
     id: 'forest-moss',
@@ -213,7 +235,7 @@ export const THEME_PRESETS = [
     accent: 'lime',
     mode: 'dark',
     primaryColor: '#84cc16',
-    bgColor: '#11160b',
+    bgColor: '#141613',
   },
   {
     id: 'aurora',
@@ -223,10 +245,16 @@ export const THEME_PRESETS = [
     taglineAr: 'ليل نيلي مع أضواء فيروزية',
     accent: 'teal',
     mode: 'dark',
-    primaryColor: '#14b8a6',
-    bgColor: '#0d1326',
+    primaryColor: '#147c78',
+    bgColor: '#12151c',
   },
 ];
+
+const THEME_GALLERY_IDS = [
+  'lavender-haze', 'ocean-breeze', 'mint-breeze', 'peach-glow',
+  'cyber-midnight', 'monochrome-luxury', 'sakura-bloom', 'aurora',
+];
+export const THEME_GALLERY_PRESETS = THEME_GALLERY_IDS.map((id) => THEME_PRESETS.find((preset) => preset.id === id)).filter(Boolean);
 
 const ThemeContext = createContext(null);
 const STORAGE_KEY = 'ms-theme';
@@ -268,7 +296,7 @@ function readStoredAccent() {
 function readStoredPreset() {
   try {
     const val = localStorage.getItem(PRESET_KEY);
-    return val && THEME_PRESETS.some((p) => p.id === val) ? val : 'cyber-midnight';
+    return val && THEME_PRESETS.some((p) => p.id === val) ? val : 'lavender-haze';
   } catch {
     return 'cyber-midnight';
   }
@@ -293,9 +321,30 @@ export function ThemeProvider({ children }) {
 
   const resolved = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
 
+  // Briefly cross-fade colors when the theme/palette changes (never on first paint,
+  // so the page doesn't animate from the wrong colors on load).
+  const themeReadyRef = useRef(false);
+  const switchTimerRef = useRef(null);
+  const markSwitching = useCallback(() => {
+    if (!themeReadyRef.current) return;
+    const root = document.documentElement;
+    root.classList.add('ms-theme-switching');
+    clearTimeout(switchTimerRef.current);
+    switchTimerRef.current = setTimeout(() => root.classList.remove('ms-theme-switching'), 320);
+  }, []);
   useEffect(() => {
+    const id = requestAnimationFrame(() => { themeReadyRef.current = true; });
+    return () => {
+      cancelAnimationFrame(id);
+      clearTimeout(switchTimerRef.current);
+      document.documentElement.classList.remove('ms-theme-switching');
+    };
+  }, []);
+
+  useEffect(() => {
+    markSwitching();
     document.documentElement.classList.toggle('dark', resolved === 'dark');
-  }, [resolved]);
+  }, [resolved, markSwitching]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-accent', accent);
@@ -303,9 +352,10 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     if (preset) {
+      markSwitching();
       document.documentElement.setAttribute('data-theme-preset', preset);
     }
-  }, [preset]);
+  }, [preset, markSwitching]);
 
   const setTheme = useCallback((next) => {
     setThemeState(next);
@@ -323,11 +373,9 @@ export function ThemeProvider({ children }) {
     if (!found) return;
     setPresetState(found.id);
     setAccentState(found.accent);
-    setThemeState(found.mode);
     try {
       localStorage.setItem(PRESET_KEY, found.id);
       localStorage.setItem(ACCENT_KEY, found.accent);
-      localStorage.setItem(STORAGE_KEY, found.mode);
     } catch {}
   }, []);
 
@@ -345,7 +393,7 @@ export function ThemeProvider({ children }) {
       setAccent,
       preset,
       applyPreset,
-      presets: THEME_PRESETS,
+      presets: THEME_GALLERY_PRESETS,
     }),
     [theme, resolved, setTheme, toggleTheme, accent, setAccent, preset, applyPreset],
   );

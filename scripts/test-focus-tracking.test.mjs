@@ -361,7 +361,7 @@ describe('Focus Timer, Task Lifecycle & Smart Scheduling Integration (Tests 1-8)
     assert.equal(store.get('t7').focus_seconds, 900);
   });
 
-  it('Test 8 – Smart Scheduling uses updated current estimated_minutes, excludes In Progress & Done, includes returned To Do', () => {
+  it('Test 8 – Smart Scheduling uses updated current estimated_minutes, defers the running focus task, excludes Done, includes returned To Do', () => {
     const taskA = {
       id: 'sched-a',
       workspace_id: 'ws-1',
@@ -391,7 +391,8 @@ describe('Focus Timer, Task Lifecycle & Smart Scheduling Integration (Tests 1-8)
     let state = createInitialFocusState({ preset: 'pomodoro' });
     ({ state } = selectFocusTask(state, taskA, T0));
 
-    // Start Task A -> becomes 'in_progress' -> MUST be excluded from Smart Scheduling
+    // Start Task A -> becomes 'in_progress'. While its session is running (unfinalized),
+    // the remaining estimate is stale, so Smart Scheduling defers it (as CpuScheduler does).
     let res = startFocusTimer(state, T0);
     state = res.state;
     simulateDispatch(store, keys, res);
@@ -399,9 +400,11 @@ describe('Focus Timer, Task Lifecycle & Smart Scheduling Integration (Tests 1-8)
     const dsWhileRunning = prepareSchedulingDataset(Array.from(store.values()), {
       scoped: true,
       workspaceId: 'ws-1',
+      unfinalizedFocusSession: true,
+      unfinalizedFocusTaskId: 'sched-a',
     });
     assert.deepEqual(dsWhileRunning.snapshot.map((t) => t.id), ['sched-b']);
-    assert.deepEqual(dsWhileRunning.inProgressTasks.map((t) => t.id), ['sched-a']);
+    assert.deepEqual(dsWhileRunning.activeFocusDeferredTasks.map((t) => t.id), ['sched-a']);
 
     // Focus 10m on Task A and Stop -> returns to 'todo' with CURRENT estimated_minutes = 20
     res = stopFocusTimer(state, min(10));

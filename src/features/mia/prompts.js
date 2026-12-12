@@ -3,6 +3,20 @@
  * same everywhere; its behaviour per type comes from the server-side persona.
  */
 const PROMPTS = {
+  all: {
+    en: [
+      'Plan my day across all my spaces',
+      'Which space needs my attention first?',
+      'What’s overdue in any of my spaces?',
+      'Do any deadlines clash this week?',
+    ],
+    ar: [
+      'خططلي يومي على كل مساحاتي',
+      'أنهي مساحة محتاجة اهتمامي الأول؟',
+      'إيه المتأخر في أي مساحة من مساحاتي؟',
+      'فيه مواعيد بتتعارض مع بعض الأسبوع ده؟',
+    ],
+  },
   study: {
     en: [
       'What should I study first based on my deadlines?',
