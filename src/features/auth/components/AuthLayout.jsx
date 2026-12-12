@@ -116,10 +116,15 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
       </header>
 
       <main className="relative z-10 mx-auto grid w-full max-w-[1040px] flex-1 content-start items-center gap-6 px-4 py-6 sm:px-8 sm:py-8 lg:min-h-[calc(100vh-116px)] lg:grid-cols-[1.18fr_0.92fr] lg:content-center lg:gap-16 lg:py-8">
+        <div dir={contentDir} className="order-1 mx-auto w-full max-w-[400px] lg:hidden">
+          <h2 className={cn('text-[25px] leading-tight font-bold tracking-[-0.035em] text-ink-950 dark:text-white', isRTL && 'text-[23px]')}>
+            {brandTitle.join(' ')} <span className="font-serif font-medium italic text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>
+          </h2>
+        </div>
         <aside
           ref={brandPanelRef}
           dir={contentDir}
-          className={cn('relative order-2 py-2 lg:order-1 lg:py-0', isRTL && 'lg:order-2')}
+          className={cn('relative order-3 hidden py-2 lg:order-1 lg:block lg:py-0', isRTL && 'lg:order-2')}
         >
           <div key={lang} className={cn('relative max-w-[500px]', isRTL ? 'auth-copy-pull-left' : 'auth-copy-pull-right')}>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-ink-200/70 bg-white/65 px-3 py-1 text-[11px] font-medium text-ink-500 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
@@ -146,7 +151,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
           </div>
         </aside>
 
-        <section ref={formPanelRef} dir={contentDir} className={cn('relative order-1 mx-auto w-full max-w-[400px] lg:order-2', isRTL && 'lg:order-1')}>
+        <section ref={formPanelRef} dir={contentDir} className={cn('relative order-2 mx-auto w-full max-w-[400px] lg:order-2', isRTL && 'lg:order-1')}>
           <div className="auth-orbit pointer-events-none absolute left-1/2 top-1/2 z-0 hidden size-[min(68vw,620px)] -translate-x-1/2 -translate-y-1/2 lg:block" aria-hidden="true">
             <div className="absolute inset-[4%] rounded-full border border-brand-500/20 dark:border-brand-400/20" />
             <div className="absolute inset-[17%] rounded-full border border-dashed border-brand-500/20 dark:border-brand-400/20" />
