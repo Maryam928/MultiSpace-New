@@ -23,13 +23,15 @@ import { Field, Input } from '../components/ui/FormControls';
 import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import TaskList from '../features/tasks/components/TaskList';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
+import TaskModal from '../features/tasks/components/TaskModal';
+import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { loadSpaceNotes, saveSpaceNotes } from '../services/spaceNotes.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
-import { getTasksForWorkspace, updateTask } from '../services/tasks.service';
+import { getTasksForWorkspace, updateTask, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
 import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import { formatRelative } from '../utils/format';
 import { cn } from '../utils/cn';
@@ -423,15 +425,17 @@ export function SpaceNotesPage() {
  * Space-scoped Deadlines view (/app/w/:workspaceId/deadlines)
  */
 export function SpaceDeadlinesPage() {
-  const { workspaceId } = useSpaceScope();
+  const { workspace, workspaceId } = useSpaceScope();
   const { user } = useAuth();
-  const { refreshWorkspaces } = useWorkspaces();
+  const { workspaces, refreshWorkspaces } = useWorkspaces();
   const { toast } = useToast();
   const { t } = useT();
 
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [editingTask, setEditingTask] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -465,7 +469,7 @@ export function SpaceDeadlinesPage() {
   const upcoming = withDeadlines.filter((tk) => tk.status !== 'done' && new Date(tk.deadline || tk.due_at) > now && new Date(tk.deadline || tk.due_at).toDateString() !== todayStr);
 
   const handleToggleDone = async (task) => {
-    if (!task || !user?.id) return;
+    if (!task || !user?.id || isReadOnly) return;
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     const { data: updated, error } = await updateTask(task.id, user.id, { status: nextStatus });
     if (error) {
@@ -476,6 +480,63 @@ export function SpaceDeadlinesPage() {
     setSelected(null);
     refreshWorkspaces(true);
     toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+  };
+
+  const isReadOnly = workspace?.my_role === 'viewer' || Boolean(workspace?.is_readonly);
+
+  const handleSaveTask = async (data, initialTask) => {
+    if (!user?.id || !initialTask || isReadOnly) return { error: new Error('Task editing is unavailable.') };
+    const { data: updated, error } = await updateTask(initialTask.id, user.id, {
+      title: data.title,
+      description: data.description,
+      status: data.status,
+      priority: data.priority,
+      estimatedMinutes: data.estimatedMinutes,
+      originalEstimatedMinutes: (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
+      deadline: data.deadline,
+      arrivalAt: data.arrivalAt,
+      assigneeIds: data.assigneeIds,
+      myAssignment: data.myAssignment,
+    });
+    if (error) {
+      const friendly = friendlyTaskError(error);
+      toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+      return { error: friendly, reported: true };
+    }
+    setTasks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    refreshWorkspaces(true);
+    toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+    return { data: updated, error: null };
+  };
+
+  const handleConfirmDelete = async (task) => {
+    if (!user?.id || !task || isReadOnly) return { error: new Error('Task deletion is unavailable.') };
+    const { error } = await softDeleteTask(task, user.id);
+    if (error) {
+      toast({ title: 'Failed to delete task', description: error.message, type: 'error' });
+      return { error };
+    }
+    setTasks((prev) => prev.filter((item) => item.id !== task.id));
+    refreshWorkspaces(true);
+    toast({
+      title: 'Task moved to trash',
+      description: `“${task.title}” was hidden from your view.`,
+      type: 'info',
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          const { error: restoreError } = await restoreTask(task.id, user.id);
+          if (restoreError) {
+            toast({ title: 'Could not restore task', description: restoreError.message, type: 'error' });
+            return;
+          }
+          setTasks((prev) => prev.some((item) => item.id === task.id) ? prev : [...prev, task]);
+          refreshWorkspaces(true);
+          toast({ title: 'Task restored', type: 'success' });
+        },
+      },
+    });
+    return { error: null };
   };
 
   if (loading) {
@@ -528,7 +589,25 @@ export function SpaceDeadlinesPage() {
         task={selected}
         onClose={() => setSelected(null)}
         onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
-        onMarkDone={() => handleToggleDone(selected)}
+        onMarkDone={!isReadOnly ? () => handleToggleDone(selected) : undefined}
+        onEdit={!isReadOnly ? (task) => { setSelected(null); setEditingTask(task); } : undefined}
+        onDelete={!isReadOnly ? () => { const task = selected; setSelected(null); setDeletingTask(task); } : undefined}
+      />
+
+      <TaskModal
+        open={Boolean(editingTask)}
+        initialTask={editingTask}
+        workspaceId={workspaceId}
+        workspaces={workspaces}
+        onClose={() => setEditingTask(null)}
+        onSave={handleSaveTask}
+      />
+
+      <DeleteTaskModal
+        open={Boolean(deletingTask)}
+        task={deletingTask}
+        onClose={() => setDeletingTask(null)}
+        onConfirm={handleConfirmDelete}
       />
     </div>
   );
