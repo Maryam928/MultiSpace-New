@@ -1,11 +1,14 @@
 import { Check, Circle } from 'lucide-react';
 import { passwordRules } from '../../../lib/validation';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
 
 /** Live checklist under the "new password" field. Turns green as each rule is met. */
 export default function PasswordRules({ password, id }) {
+  const { t } = useT();
+  const labels = { length: t('auth.passwordRule.label'), letter: t('auth.passwordRule.letter'), number: t('auth.passwordRule.number') };
   return (
-    <ul id={id} aria-label="Password requirements" className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+    <ul id={id} aria-label={t('auth.passwordRule.requirements')} className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
       {passwordRules(password).map((rule) => (
         <li
           key={rule.id}
@@ -16,8 +19,8 @@ export default function PasswordRules({ password, id }) {
         >
           {rule.ok ? <Check className="size-3.5" aria-hidden="true" /> : <Circle className="size-3 opacity-60" aria-hidden="true" />}
           <span>
-            {rule.label}
-            <span className="sr-only">{rule.ok ? ' — done' : ' — not yet'}</span>
+            {labels[rule.id]}
+            <span className="sr-only">{` — ${rule.ok ? t('auth.passwordRule.done') : t('auth.passwordRule.pending')}`}</span>
           </span>
         </li>
       ))}

@@ -13,9 +13,11 @@ import { validateEmail, validateLoginPassword } from '../lib/validation';
 
 export default function LoginPage() {
   const { signIn } = useAuth();
-  const { t } = useT();
+  const { t, lang } = useT();
   const location = useLocation();
-  const notice = location.state?.notice;
+  const notice = location.state?.notice === 'Your email is confirmed. Log in to continue.'
+    ? t('auth.notice.emailConfirmed')
+    : location.state?.notice;
 
   const [values, setValues] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
@@ -31,7 +33,13 @@ export default function LoginPage() {
     e.preventDefault();
     if (submitting) return;
 
-    const next = { email: validateEmail(values.email), password: validateLoginPassword(values.password) };
+    const emailProblem = validateEmail(values.email);
+    const next = {
+      email: emailProblem
+        ? t(emailProblem === 'Enter your email address.' ? 'auth.validation.emailRequired' : 'auth.validation.emailInvalid')
+        : '',
+      password: validateLoginPassword(values.password) ? t('auth.validation.passwordRequired') : '',
+    };
     setErrors(next);
     setFormError({ message: '', code: '' });
     const firstInvalid = ['email', 'password'].find((f) => next[f]);
@@ -45,11 +53,12 @@ export default function LoginPage() {
     setSubmitting(false);
     // On success nothing else is needed: the session changes and <PublicOnlyRoute>
     // sends the user to where they were going (or the Dashboard).
-    if (error) setFormError({ message: friendlyAuthError(error), code: error.code || '' });
+    if (error) setFormError({ message: friendlyAuthError(error, lang), code: error.code || '' });
   }
 
   return (
     <AuthLayout
+      icon={LogIn}
       title={t('auth.welcomeBack')}
       subtitle={t('auth.welcomeBack.sub')}
       footer={
@@ -78,7 +87,7 @@ export default function LoginPage() {
             autoComplete="email"
             inputMode="email"
             dir="ltr"
-            placeholder="you@example.com"
+            placeholder={t('auth.email.placeholder')}
             value={values.email}
             onChange={set('email')}
             disabled={submitting}
@@ -90,7 +99,9 @@ export default function LoginPage() {
             id="login-password"
             name="password"
             autoComplete="current-password"
-            placeholder="••••••••"
+            placeholder={t('auth.password.placeholder')}
+            showPasswordLabel={lang === 'ar' ? 'إظهار كلمة المرور' : 'Show password'}
+            hidePasswordLabel={lang === 'ar' ? 'إخفاء كلمة المرور' : 'Hide password'}
             value={values.password}
             onChange={set('password')}
             disabled={submitting}

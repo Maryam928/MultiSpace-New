@@ -28,26 +28,53 @@ const MESSAGES = {
   reauthentication_needed: 'For your security, please log in again before changing your password.',
 };
 
-const NETWORK_MESSAGE = "We couldn't reach the server. Check your internet connection and try again.";
-const GENERIC_MESSAGE = 'Something went wrong. Please try again in a moment.';
+const ARABIC_MESSAGES = {
+  invalid_credentials: 'البريد الإلكتروني أو كلمة المرور غير صحيحة. حاول مرة أخرى.',
+  email_not_confirmed: 'أكد بريدك الإلكتروني أولاً. تحقّق من رسالة التأكيد في بريدك.',
+  user_already_exists: 'يوجد حساب بهذا البريد بالفعل. جرّب تسجيل الدخول.',
+  email_exists: 'يوجد حساب بهذا البريد بالفعل. جرّب تسجيل الدخول.',
+  weak_password: 'كلمة المرور سهلة التخمين. اختر كلمة أطول تجمع بين الحروف والأرقام.',
+  same_password: 'يجب أن تختلف كلمة المرور الجديدة عن الحالية.',
+  signup_disabled: 'إنشاء الحسابات متوقف حالياً. تواصل مع مسؤول الموقع.',
+  email_address_invalid: 'تعذّر استخدام هذا البريد. راجعه وحاول مرة أخرى.',
+  email_address_not_authorized: 'لا يمكن إرسال بريد إلى هذا العنوان حالياً. استخدم عنواناً آخر.',
+  over_request_rate_limit: 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',
+  over_email_send_rate_limit: 'وصلنا إلى حد إرسال الرسائل حالياً. حاول لاحقاً.',
+  user_banned: 'تم إيقاف هذا الحساب. تواصل مع الدعم.',
+  captcha_failed: 'تعذّر التحقق. حاول مرة أخرى.',
+  otp_expired: 'انتهت صلاحية الرابط. اطلب رابطاً جديداً.',
+  flow_state_expired: 'انتهت صلاحية الرابط. اطلب رابطاً جديداً.',
+  flow_state_not_found: 'الرابط لم يعد صالحاً. اطلب رابطاً جديداً.',
+  bad_code_verifier: 'افتح الرابط من المتصفح نفسه الذي طلبت منه إعادة التعيين.',
+  session_expired: 'انتهت جلستك. سجّل الدخول مرة أخرى.',
+  session_not_found: 'انتهت جلستك. سجّل الدخول مرة أخرى.',
+  refresh_token_not_found: 'انتهت جلستك. سجّل الدخول مرة أخرى.',
+  reauthentication_needed: 'لأمانك، سجّل الدخول مرة أخرى قبل تغيير كلمة المرور.',
+};
 
-export function friendlyAuthError(error) {
+const NETWORK_MESSAGE = "We couldn't reach the server. Check your internet connection and try again.";
+const NETWORK_MESSAGE_AR = 'تعذّر الاتصال بالخادم. تحقّق من اتصال الإنترنت وحاول مرة أخرى.';
+const GENERIC_MESSAGE = 'Something went wrong. Please try again in a moment.';
+const GENERIC_MESSAGE_AR = 'حدث خطأ ما. حاول مرة أخرى بعد قليل.';
+
+export function friendlyAuthError(error, lang = 'en') {
   if (!error) return '';
-  if (error.code && MESSAGES[error.code]) return MESSAGES[error.code];
+  const messages = lang === 'ar' ? ARABIC_MESSAGES : MESSAGES;
+  if (error.code && messages[error.code]) return messages[error.code];
 
   const name = error.name || '';
   const status = error.status;
   const text = String(error.message || '').toLowerCase();
 
   if (name === 'AuthRetryableFetchError' || status === 0 || text.includes('failed to fetch') || text.includes('networkerror') || text.includes('load failed')) {
-    return NETWORK_MESSAGE;
+    return lang === 'ar' ? NETWORK_MESSAGE_AR : NETWORK_MESSAGE;
   }
-  if (name === 'AuthPKCECodeVerifierMissingError') return MESSAGES.bad_code_verifier;
-  if (name === 'AuthWeakPasswordError') return MESSAGES.weak_password;
-  if (name === 'AuthSessionMissingError') return MESSAGES.session_expired;
-  if (status === 429) return MESSAGES.over_request_rate_limit;
-  if (status >= 500) return 'Our servers are having a problem. Please try again in a moment.';
-  return GENERIC_MESSAGE;
+  if (name === 'AuthPKCECodeVerifierMissingError') return messages.bad_code_verifier;
+  if (name === 'AuthWeakPasswordError') return messages.weak_password;
+  if (name === 'AuthSessionMissingError') return messages.session_expired;
+  if (status === 429) return messages.over_request_rate_limit;
+  if (status >= 500) return lang === 'ar' ? 'تواجه خوادمنا مشكلة. حاول مرة أخرى بعد قليل.' : 'Our servers are having a problem. Please try again in a moment.';
+  return lang === 'ar' ? GENERIC_MESSAGE_AR : GENERIC_MESSAGE;
 }
 
 /** Error info Supabase puts in the URL when an e-mail link is invalid or expired. */

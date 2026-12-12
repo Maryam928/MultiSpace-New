@@ -8,6 +8,7 @@ import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import { Field, Input, PasswordInput } from '../components/ui/FormControls';
 import { useAuth } from '../contexts/AuthContext';
+import { useT } from '../contexts/LanguageContext';
 import { friendlyAuthError } from '../lib/authErrors';
 import {
   DISPLAY_NAME_MAX,
@@ -21,6 +22,7 @@ const FIELDS = ['displayName', 'email', 'password', 'confirm'];
 
 export default function RegisterPage() {
   const { signUp } = useAuth();
+  const { t, lang } = useT();
   const [values, setValues] = useState({ displayName: '', email: '', password: '', confirm: '' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -36,12 +38,13 @@ export default function RegisterPage() {
     e.preventDefault();
     if (submitting) return;
 
-    const next = {
+    const raw = {
       displayName: validateDisplayName(values.displayName),
       email: validateEmail(values.email),
       password: validateNewPassword(values.password),
       confirm: validatePasswordConfirm(values.password, values.confirm),
     };
+    const next = Object.fromEntries(Object.entries(raw).map(([field, message]) => [field, localizeValidation(message, lang)]));
     setErrors(next);
     setFormError('');
     const firstInvalid = FIELDS.find((f) => next[f]);
@@ -59,7 +62,7 @@ export default function RegisterPage() {
     setSubmitting(false);
 
     if (error) {
-      setFormError(friendlyAuthError(error));
+      setFormError(friendlyAuthError(error, lang));
       return;
     }
     // If e-mail confirmation is OFF in Supabase we already have a session and
@@ -74,18 +77,17 @@ export default function RegisterPage() {
     return (
       <AuthLayout
         icon={MailCheck}
-        title="Check your email"
-        subtitle={`We sent a confirmation link to ${sentTo}. Click it to activate your account.`}
+        title={t('auth.register.confirmationTitle')}
+        subtitle={t('auth.register.confirmationBody', { email: sentTo })}
         footer={
           <Link to="/login" className="font-semibold text-brand-600 hover:underline dark:text-brand-300">
-            Back to login
+            {t('auth.register.backLogin')}
           </Link>
         }
       >
         <div className="space-y-4">
           <Alert tone="info">
-            Can’t find it? Look in your spam folder. If you already have an account with this email, try logging in or resetting your
-            password instead.
+            {t('auth.register.confirmationHint')}
           </Alert>
           <ResendConfirmation email={sentTo} />
         </div>
@@ -95,13 +97,13 @@ export default function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Create your account"
-      subtitle="It takes less than a minute."
+      title={t('auth.register.title')}
+      subtitle={t('auth.register.subtitle')}
       footer={
         <>
-          Already have an account?{' '}
+          {t('auth.register.haveAccount')}{' '}
           <Link to="/login" className="font-semibold text-brand-600 hover:underline dark:text-brand-300">
-            Log in
+            {t('auth.login')}
           </Link>
         </>
       }
@@ -109,12 +111,12 @@ export default function RegisterPage() {
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError && <Alert tone="error">{formError}</Alert>}
 
-        <Field label="Your name" htmlFor="register-displayName" error={errors.displayName}>
+        <Field label={t('auth.register.name')} htmlFor="register-displayName" error={errors.displayName}>
           <Input
             id="register-displayName"
             name="name"
             autoComplete="name"
-            placeholder="How should we call you?"
+            placeholder={t('auth.register.namePlaceholder')}
             maxLength={DISPLAY_NAME_MAX}
             value={values.displayName}
             onChange={set('displayName')}
@@ -122,14 +124,14 @@ export default function RegisterPage() {
           />
         </Field>
 
-        <Field label="Email" htmlFor="register-email" error={errors.email}>
+        <Field label={t('auth.email')} htmlFor="register-email" error={errors.email}>
           <Input
             id="register-email"
             type="email"
             name="email"
             autoComplete="email"
             inputMode="email"
-            placeholder="you@example.com"
+            placeholder={t('auth.email.placeholder')}
             value={values.email}
             onChange={set('email')}
             disabled={submitting}
@@ -137,12 +139,14 @@ export default function RegisterPage() {
         </Field>
 
         <div>
-          <Field label="Password" htmlFor="register-password" error={errors.password}>
+          <Field label={t('auth.password')} htmlFor="register-password" error={errors.password}>
             <PasswordInput
               id="register-password"
               name="new-password"
               autoComplete="new-password"
-              placeholder="Choose a password"
+              placeholder={t('auth.register.passwordPlaceholder')}
+              showPasswordLabel={lang === 'ar' ? 'إظهار كلمة المرور' : 'Show password'}
+              hidePasswordLabel={lang === 'ar' ? 'إخفاء كلمة المرور' : 'Hide password'}
               value={values.password}
               onChange={set('password')}
               disabled={submitting}
@@ -151,12 +155,14 @@ export default function RegisterPage() {
           <PasswordRules password={values.password} />
         </div>
 
-        <Field label="Confirm password" htmlFor="register-confirm" error={errors.confirm}>
+        <Field label={t('auth.confirmPassword')} htmlFor="register-confirm" error={errors.confirm}>
           <PasswordInput
             id="register-confirm"
             name="confirm-password"
             autoComplete="new-password"
-            placeholder="Type it again"
+            placeholder={t('auth.register.confirmPlaceholder')}
+            showPasswordLabel={lang === 'ar' ? 'إظهار كلمة المرور' : 'Show password'}
+            hidePasswordLabel={lang === 'ar' ? 'إخفاء كلمة المرور' : 'Hide password'}
             value={values.confirm}
             onChange={set('confirm')}
             disabled={submitting}
@@ -164,9 +170,23 @@ export default function RegisterPage() {
         </Field>
 
         <Button type="submit" size="lg" icon={UserPlus} loading={submitting} className="w-full">
-          {submitting ? 'Creating your account…' : 'Create account'}
+          {submitting ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>
       </form>
     </AuthLayout>
   );
+}
+
+function localizeValidation(message, lang) {
+  if (!message || lang !== 'ar') return message;
+  if (message === 'Enter the name you want to be called.') return 'أدخل الاسم الذي تفضّل أن نناديك به.';
+  if (message.startsWith('Keep your name under ')) return `يجب ألا يتجاوز الاسم ${DISPLAY_NAME_MAX} حرفًا.`;
+  if (message === 'Enter your email address.') return 'أدخل بريدك الإلكتروني.';
+  if (message.startsWith("That doesn't look like a valid email address")) return 'تحقّق من صحة البريد الإلكتروني.';
+  if (message === 'Choose a password.') return 'اختر كلمة مرور.';
+  if (message.startsWith('Your password needs at least')) return 'يجب أن تتكوّن كلمة المرور من ٨ أحرف على الأقل.';
+  if (message.startsWith('Your password also needs')) return 'استوفِ متطلبات كلمة المرور الموضحة أسفل الحقل.';
+  if (message === 'Type your password again to confirm it.') return 'أعد كتابة كلمة المرور للتأكيد.';
+  if (message === "The passwords don't match.") return 'كلمتا المرور غير متطابقتين.';
+  return message;
 }

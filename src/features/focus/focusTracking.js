@@ -176,8 +176,9 @@ export function startFocusTimer(state, nowMs = Date.now()) {
   }
 
   const isFocusWithTask = state.phase === 'focus' && Boolean(state.activeTaskId);
-  const sessionKey = isFocusWithTask ? (state.sessionKey || createSessionKey(nowMs)) : state.sessionKey;
-  const sessionStartedAt = isFocusWithTask
+  const startsFocusSession = state.phase === 'focus';
+  const sessionKey = startsFocusSession ? (state.sessionKey || createSessionKey(nowMs)) : state.sessionKey;
+  const sessionStartedAt = startsFocusSession
     ? (state.sessionStartedAt || new Date(nowMs).toISOString())
     : state.sessionStartedAt;
 

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Pause, Play, Timer, Plus } from 'lucide-react';
+import { Languages, Pause, Play, Timer, Plus } from 'lucide-react';
 import IconButton from '../ui/IconButton';
 import GlobalSearch from './GlobalSearch';
 import NotificationsMenu from './NotificationsMenu';
@@ -21,7 +21,7 @@ function fmtMini(sec) {
 }
 
 export default function Topbar() {
-  const { t } = useT();
+  const { t, lang, setLang } = useT();
   const activeMark = useActiveSpaceMark();
   const location = useLocation();
   const navigate = useNavigate();
@@ -70,7 +70,17 @@ export default function Topbar() {
               </button>
             </div>
           )}
-          <ThemeToggle compact />
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+            aria-label={lang === 'ar' ? t('auth.language.english') : t('auth.language.arabic')}
+            title={lang === 'ar' ? t('auth.language.english') : t('auth.language.arabic')}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-ink-600 transition hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white"
+          >
+            <Languages className="size-4" aria-hidden="true" />
+            <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
+          </button>
+          <ThemeToggle />
           <NotificationsMenu />
           <button
             type="button"

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   CircleCheck,
+  Check,
   ArrowRight,
   Braces,
   Plus,
@@ -329,7 +330,7 @@ export default function SpaceOverviewPage() {
                     <li key={task.id}>
                       <button type="button" onClick={() => setSelectedTask(task)} className="flex w-full items-center gap-3 py-3.5 text-start transition hover:bg-ink-50 dark:hover:bg-ink-850">
                         <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', task.status === 'done' ? 'border-[#247761] text-[#247761]' : 'border-ink-300 dark:border-ink-600')}>
-                          {task.status === 'done' && <CircleCheck className="size-3" />}
+                          {task.status === 'done' && <Check className="size-2.5 stroke-[2.5]" aria-hidden="true" />}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-sm text-ink-900 dark:text-white">{task.title}</span>
                         <span className={cn('rounded-md px-2 py-0.5 text-[10px] font-medium', STATUS_CHIP[task.status] || STATUS_CHIP.todo)}>{STATUS_LABEL[task.status] || task.status}</span>

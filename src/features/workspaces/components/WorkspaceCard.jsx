@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2, Lock } from 'lucide-react';
+import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import ProgressBar from '../../../components/ui/ProgressBar';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import WorkspaceIcon from './WorkspaceIcon';
 import SpaceScene from './SpaceScene';
-import SpaceIsolationModal from './SpaceIsolationModal';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { getAccent } from '../../../lib/constants';
@@ -30,7 +29,6 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
   const { getUsageFor } = useWorkspaces();
   const { lang, t } = useT();
   const navigate = useNavigate();
-  const [isolationOpen, setIsolationOpen] = useState(false);
 
   const usage = getUsageFor ? getUsageFor(workspace.id) : {
     tasks_total: 0,
@@ -94,7 +92,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
 
   const handleCardClick = (e) => {
     // Prevent navigation if interacting with the dropdown menu or isolation trigger
-    if (e.target.closest('[data-menu-trigger]') || e.target.closest('[role="menu"]') || e.target.closest('[data-isolate-btn]')) {
+    if (e.target.closest('[data-menu-trigger]') || e.target.closest('[role="menu"]')) {
       return;
     }
     navigate(`/app/w/${workspace.id}`);
@@ -208,26 +206,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
       <div className="mt-3 flex items-center gap-3">
         <ProgressBar value={pct} color={ACCENT_TO_BAR[workspace.color] || 'brand'} size="sm" label={`${workspace.name} progress`} className="flex-1" />
         <span className="text-[11px] font-medium text-ink-500 dark:text-ink-400">{usage.done}/{active}</span>
-        <button
-          type="button"
-          data-isolate-btn
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsolationOpen(true);
-          }}
-          className="inline-flex items-center gap-1 rounded-md bg-ink-100 px-2 py-1 text-[11px] font-semibold text-ink-700 transition hover:bg-brand-600 hover:text-white dark:bg-ink-800 dark:text-ink-200 dark:hover:bg-brand-500"
-          title={isAr ? 'فتح وضع العزل لهذه المساحة' : 'Isolate this space'}
-        >
-          <Lock className="size-3" />
-          {isAr ? 'عزل' : 'Isolate'}
-        </button>
       </div>
-      <SpaceIsolationModal
-        open={isolationOpen}
-        workspace={workspace}
-        onClose={() => setIsolationOpen(false)}
-        readOnly={readOnly}
-      />
     </Card>
   );
 }

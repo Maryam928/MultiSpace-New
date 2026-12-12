@@ -41,7 +41,7 @@ export function Input({ className, ...rest }) {
 }
 
 /** Password field with a show / hide button. Takes the same props as Input. */
-export function PasswordInput({ className, ...rest }) {
+export function PasswordInput({ className, showPasswordLabel = 'Show password', hidePasswordLabel = 'Hide password', ...rest }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -49,7 +49,7 @@ export function PasswordInput({ className, ...rest }) {
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-label={visible ? hidePasswordLabel : showPasswordLabel}
         aria-pressed={visible}
         className="absolute inset-y-0 end-0 grid w-10 place-items-center rounded-e-xl text-ink-400 transition hover:text-ink-700 dark:hover:text-ink-200"
       >

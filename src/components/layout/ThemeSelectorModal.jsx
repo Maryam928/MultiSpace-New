@@ -85,6 +85,11 @@ export default function ThemeSelectorModal({ open, onClose }) {
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {presets.map((p) => {
               const active = preset === p.id;
+              const swatchBackground = {
+                'cyber-midnight': '#f1edfb',
+                'monochrome-luxury': '#f0f0f2',
+                aurora: '#eaf5f3',
+              }[p.id] ?? p.bgColor;
               return (
                 <button
                   key={p.id}
@@ -100,7 +105,7 @@ export default function ThemeSelectorModal({ open, onClose }) {
                     {/* Visual Color Swatch */}
                     <div
                       className="relative flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/20 shadow-sm"
-                      style={{ backgroundColor: p.bgColor }}
+                      style={{ backgroundColor: swatchBackground }}
                     >
                       <span
                         className="size-4 rounded-full ring-2 ring-white/50"

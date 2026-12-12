@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Pencil, Layers, Trash2, Lock, Users, PauseCircle, PlayCircle, AlertCircle } from 'lucide-react';
+import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import { SoonPill } from '../components/ui/Button';
@@ -9,7 +9,6 @@ import Spinner from '../components/ui/Spinner';
 import WorkspaceIcon from '../features/workspaces/components/WorkspaceIcon';
 import SpaceModal from '../features/workspaces/components/SpaceModal';
 import DeleteSpaceModal from '../features/workspaces/components/DeleteSpaceModal';
-import SpaceIsolationModal from '../features/workspaces/components/SpaceIsolationModal';
 import SpacePeopleModal from '../features/workspaces/components/SpacePeopleModal';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
@@ -30,7 +29,6 @@ export default function SpaceLayout() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [isolationOpen, setIsolationOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [togglingSuspend, setTogglingSuspend] = useState(false);
 
@@ -160,15 +158,6 @@ export default function SpaceLayout() {
                   : (lang === 'ar' ? 'تعليق المساحة' : 'Suspend Space')}
               </Button>
             )}
-            <Button
-              size="sm"
-              icon={Lock}
-              variant="secondary"
-              onClick={() => setIsolationOpen(true)}
-              disabled={isSuspended}
-            >
-              {lang === 'ar' ? 'وضع العزل' : 'Isolate Space'}
-            </Button>
             {isOwner && (
               <Button
                 variant="secondary"
@@ -277,14 +266,6 @@ export default function SpaceLayout() {
         space={workspace}
         onClose={() => setDeleteOpen(false)}
         onConfirm={handleDelete}
-      />
-
-      {/* Space Isolation Mode */}
-      <SpaceIsolationModal
-        open={isolationOpen}
-        workspace={workspace}
-        onClose={() => setIsolationOpen(false)}
-        readOnly={isReadOnly}
       />
 
       <SpacePeopleModal

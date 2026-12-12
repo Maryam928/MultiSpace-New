@@ -400,6 +400,7 @@ export function FocusProvider({ children }) {
   const value = useMemo(
     () => ({
       preset: timerState.preset,
+      sessionKey: timerState.sessionKey,
       phase: timerState.phase,
       customMinutes: timerState.customMinutes,
       durationSec: timerState.durationSec,
@@ -423,6 +424,7 @@ export function FocusProvider({ children }) {
     }),
     [
       timerState.preset,
+      timerState.sessionKey,
       timerState.phase,
       timerState.customMinutes,
       timerState.durationSec,

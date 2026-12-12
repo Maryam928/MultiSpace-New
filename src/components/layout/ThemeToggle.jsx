@@ -3,6 +3,7 @@ import { Moon, Sun, Palette } from 'lucide-react';
 import IconButton from '../ui/IconButton';
 import { useTheme } from '../../contexts/ThemeContext';
 import ThemeSelectorModal from './ThemeSelectorModal';
+import { useT } from '../../contexts/LanguageContext';
 
 /**
  * Switches between light and dark, and opens the theme preset selector.
@@ -10,6 +11,7 @@ import ThemeSelectorModal from './ThemeSelectorModal';
  */
 export default function ThemeToggle({ compact = false }) {
   const { resolved, toggleTheme, preset, presets } = useTheme();
+  const { t } = useT();
   const [modalOpen, setModalOpen] = useState(false);
   const currentPreset = presets.find((p) => p.id === preset);
 
@@ -19,7 +21,7 @@ export default function ThemeToggle({ compact = false }) {
         {!compact && <div className="relative">
           <IconButton
             icon={Palette}
-            label="Themes & Styles"
+            label={t('theme.styles')}
             onClick={() => setModalOpen(true)}
             className="text-brand-600 hover:bg-brand-50 hover:text-brand-700 dark:text-brand-400 dark:hover:bg-brand-500/15"
           />
@@ -32,7 +34,7 @@ export default function ThemeToggle({ compact = false }) {
         </div>}
         <IconButton
           icon={resolved === 'dark' ? Sun : Moon}
-          label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          label={resolved === 'dark' ? t('menu.lightMode') : t('menu.darkMode')}
           onClick={toggleTheme}
         />
       </div>
