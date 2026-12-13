@@ -185,6 +185,9 @@
 .auth-particle:nth-child(4) { left: 88%; top: 72%; animation-delay: -1s; }
 .auth-star-orbit { position: absolute; inset: 0; animation: auth-star-path 28s linear infinite; }
 .auth-star-orbit--two { animation-duration: 38s; animation-direction: reverse; }
+.auth-star-orbit--two .auth-particle--star { top: calc(50% - 7px); left: 4%; }
+.auth-star-orbit--three { animation-duration: 32s; }
+.auth-star-orbit--three .auth-particle--star { top: calc(96% - 7px); left: calc(50% - 7px); }
 .auth-star-orbit .auth-particle--star { left: calc(50% - 7px); top: 4%; }
 @keyframes auth-particle-drift {
   0%, 100% { opacity: 0.35; transform: translate3d(0, 0, 0); }

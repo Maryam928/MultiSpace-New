@@ -117,11 +117,6 @@ export default function ThemeSelectorModal({ open, onClose }) {
                         <span className="truncate text-xs font-bold text-ink-900 dark:text-white">
                           {isAr ? p.nameAr : p.name}
                         </span>
-                        {p.mode === 'light' && (
-                          <span className="rounded-md bg-amber-100 px-1 py-0.2 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                            Light
-                          </span>
-                        )}
                       </div>
                       <p className="truncate text-[11px] text-ink-500 dark:text-ink-400">
                         {isAr ? p.taglineAr : p.tagline}

@@ -104,7 +104,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
   }, [lang]);
 
   return (
-    <div dir="ltr" className="relative flex min-h-screen flex-col overflow-hidden bg-[#faf9fd] text-ink-900 transition-colors dark:bg-[#111018] dark:text-white">
+    <div dir="ltr" className="relative flex min-h-[100svh] flex-col overflow-hidden bg-[#faf9fd] text-ink-900 transition-colors dark:bg-[#111018] dark:text-white">
       <div className="pointer-events-none absolute -bottom-72 left-1/2 size-[38rem] -translate-x-1/2 rounded-full bg-brand-300/20 blur-[110px] dark:bg-brand-600/20" />
 
       <header className="relative z-20 mx-auto flex w-full max-w-[1120px] items-center justify-between gap-4 px-5 pt-5 sm:px-8 lg:pt-6">
@@ -115,8 +115,8 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid w-full max-w-[1040px] flex-1 content-start items-center gap-6 px-4 py-6 sm:px-8 sm:py-8 lg:min-h-[calc(100vh-116px)] lg:grid-cols-[1.18fr_0.92fr] lg:content-center lg:gap-16 lg:py-8">
-        <div dir={contentDir} className="order-1 mx-auto w-full max-w-[400px] lg:hidden">
+      <main className="relative z-10 mx-auto grid w-full max-w-[1040px] flex-1 content-center items-center gap-5 px-4 py-5 sm:px-8 sm:py-8 lg:min-h-[calc(100vh-116px)] lg:grid-cols-[1.18fr_0.92fr] lg:content-center lg:gap-16 lg:py-8">
+        <div dir={contentDir} className="order-1 mx-auto w-full max-w-[400px] text-center lg:hidden">
           <h2 className={cn('text-[25px] leading-tight font-bold tracking-[-0.035em] text-ink-950 dark:text-white', isRTL && 'text-[23px]')}>
             {brandTitle.join(' ')} <span className="font-serif font-medium italic text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>
           </h2>
@@ -152,9 +152,9 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
         </aside>
 
         <section ref={formPanelRef} dir={contentDir} className={cn('relative order-2 mx-auto w-full max-w-[400px] lg:order-2', isRTL && 'lg:order-1')}>
-          <div className="auth-orbit pointer-events-none absolute left-1/2 top-1/2 z-0 hidden size-[min(68vw,620px)] -translate-x-1/2 -translate-y-1/2 lg:block" aria-hidden="true">
-            <div className="absolute inset-[4%] rounded-full border border-brand-500/20 dark:border-brand-400/20" />
-            <div className="absolute inset-[17%] rounded-full border border-dashed border-brand-500/20 dark:border-brand-400/20" />
+          <div className="auth-orbit pointer-events-none absolute left-1/2 top-1/2 z-0 size-[min(125vw,520px)] -translate-x-1/2 -translate-y-1/2 lg:size-[min(68vw,620px)]" aria-hidden="true">
+            <div className="absolute inset-[3%] rounded-full border border-brand-500/35 dark:border-brand-400/30" />
+            <div className="absolute inset-[16%] rounded-full border border-dashed border-brand-500/30 dark:border-brand-400/25" />
             <div className="auth-orbit__ring--dot absolute inset-[4%] rounded-full" />
             <div className="auth-particles absolute inset-0 overflow-visible">
               <span className="auth-particle auth-particle--dot" />
@@ -163,6 +163,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
               <span className="auth-particle auth-particle--dot" />
               <span className="auth-star-orbit auth-star-orbit--one"><span className="auth-particle auth-particle--star" /></span>
               <span className="auth-star-orbit auth-star-orbit--two"><span className="auth-particle auth-particle--star" /></span>
+              <span className="auth-star-orbit auth-star-orbit--three"><span className="auth-particle auth-particle--star" /></span>
             </div>
           </div>
           <Card className="relative z-10 animate-pop-in rounded-[22px] border border-ink-200/70 bg-white/65 p-6 shadow-[0_18px_60px_rgba(48,35,84,0.10)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#17151f]/72 dark:shadow-[0_22px_70px_rgba(0,0,0,0.3)] sm:p-[30px]">
