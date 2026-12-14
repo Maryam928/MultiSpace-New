@@ -112,8 +112,8 @@ export function buildPlan(tasks = [], options = {}) {
   const warnings = [];
   const results = [];
 
-  // 1) Scope: one space or all, and only the current user's work.
-  //    Shared tasks become the user's personal view (their status and estimate).
+  // 1) Scope: one space or all, and only the current user's work is scheduled.
+  //    A Space view may still show the other tasks as reference rows.
   const scoped = [];
   const teammateTasks = [];
   for (const t of Array.isArray(tasks) ? tasks : []) {
@@ -124,23 +124,34 @@ export function buildPlan(tasks = [], options = {}) {
       if (mine) {
         scoped.push(mine);
       } else if (includeOthers) {
-        const st = normalizeStatus(t.status);
-        if (st !== 'done' && st !== 'cancelled') {
-          teammateTasks.push({
-            taskId: String(t.id),
-            title: t.title || '',
-            workspaceId: t.workspace_id ?? null,
-            taskStatus: st,
-            deadline: t.deadline || null,
-            assignees: t.assignees.length,
-          });
-        }
+        teammateTasks.push({
+          taskId: String(t.id),
+          title: t.title || '',
+          workspaceId: t.workspace_id ?? null,
+          taskStatus: normalizeStatus(t.status),
+          deadline: t.deadline || null,
+          assignees: t.assignees.length,
+          creatorId: t.user_id || null,
+        });
       }
       continue;
     }
-    // Rows without assignee data (database not migrated yet): previous behaviour.
-    if (!includeOthers && userId && t.user_id && String(t.user_id) !== String(userId)) continue;
-    scoped.push(t);
+    // Legacy rows without assignment data belong to their creator only. In a
+    // Space plan, show other creators' tasks as reference, never schedule them
+    // against the signed-in member's work hours.
+    const mine = userId ? personalTaskView(t, userId) : t;
+    if (mine) scoped.push(mine);
+    else if (includeOthers) {
+      teammateTasks.push({
+        taskId: String(t.id),
+        title: t.title || '',
+        workspaceId: t.workspace_id ?? null,
+        taskStatus: normalizeStatus(t.status),
+        deadline: t.deadline || null,
+        assignees: 0,
+        creatorId: t.user_id || null,
+      });
+    }
   }
 
   // 2) Classify.

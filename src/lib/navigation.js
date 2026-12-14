@@ -9,7 +9,7 @@ import { ContactRound, LayoutDashboard, Layers, ListTodo, FolderOpen, Braces, Pl
 export const MAIN_NAV = [
   { to: '/app',            key: 'nav.dashboard', label: 'Dashboard',      icon: LayoutDashboard, end: true },
   { to: '/app/spaces',     key: 'nav.spaces',    label: 'My Spaces',      icon: Layers },
-  { to: '/app/contacts',   key: 'nav.contacts',  label: 'Contacts',       icon: ContactRound, group: 'tools' },
+  { to: '/app/contacts',   key: 'nav.contacts',  label: 'Contacts',       icon: ContactRound, group: 'tools', hidden: true },
   { to: '/app/chat',       key: 'nav.chat',      label: 'Chat',           icon: MessageCircle, group: 'tools' },
   { to: '/app/tasks',      key: 'nav.tasks',     label: 'Task Manager',   icon: ListTodo },
   { to: '/app/journey',    key: 'nav.journey',   label: 'My Journey',     icon: Map },

@@ -18,6 +18,7 @@ import Badge, { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import ProgressBar from '../components/ui/ProgressBar';
 import { Input } from '../components/ui/FormControls';
 import { useFocus, FOCUS_PRESETS } from '../contexts/FocusContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useT } from '../contexts/LanguageContext';
@@ -25,6 +26,7 @@ import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/
 import { getAccent } from '../lib/constants';
 import { formatMinutes } from '../utils/format';
 import { cn } from '../utils/cn';
+import { isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -48,9 +50,11 @@ const QUOTES_AR = [
 
 export default function FocusPage() {
   const { workspaceId, workspace, scoped } = useSpaceScope();
+  const { user } = useAuth();
   const { tasks, workspaces } = useWorkspaces();
   const { lang } = useT();
   const isAr = lang === 'ar';
+  const spaceById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
 
   const {
     preset,
@@ -91,13 +95,26 @@ export default function FocusPage() {
 
   const openTasks = useMemo(() => {
     return tasks
-      .filter((tk) => tk.status !== 'done' && tk.status !== 'cancelled')
       .filter((tk) => !scoped || tk.workspace_id === workspaceId)
+      .flatMap((tk) => {
+        const space = tk.workspace_id ? spaceById.get(tk.workspace_id) : null;
+        if (space?.my_role === 'editor') {
+          const mine = personalTaskView(tk, user?.id);
+          return mine && mine.status !== 'done' && mine.status !== 'cancelled' ? [mine] : [];
+        }
+        return tk.status !== 'done' && tk.status !== 'cancelled' ? [tk] : [];
+      })
       .sort((a, b) => (a.priority || 3) - (b.priority || 3));
-  }, [tasks, scoped, workspaceId]);
-
-  const spaceById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
+  }, [tasks, scoped, workspaceId, spaceById, user?.id]);
   const spaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
+
+  const isTaskReadOnly = (task) => {
+    if (!task?.workspace_id) return false;
+    const taskSpace = spaceById.get(task.workspace_id);
+    if (!taskSpace) return false;
+    if (taskSpace.my_role === 'viewer' || taskSpace.is_readonly) return true;
+    return taskSpace.my_role === 'editor' && !isTaskAssignee(task, user?.id);
+  };
 
   const activeTaskMetrics = useMemo(
     () =>
@@ -107,6 +124,7 @@ export default function FocusPage() {
     [activeTask, liveTaskFocusSeconds, unfinalizedSessionSeconds],
   );
   const activeTaskSpace = activeTask?.workspace_id ? spaceById.get(activeTask.workspace_id) : null;
+  const activeTaskReadOnly = isTaskReadOnly(activeTask);
 
   const progress = durationSec > 0 ? Math.max(0, Math.min(1, (durationSec - secondsLeft) / durationSec)) : 0;
   const radius = 108;
@@ -240,19 +258,25 @@ export default function FocusPage() {
 
             {/* Controls */}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" onClick={toggleRunning} className="inline-flex h-11 min-w-32 items-center justify-center gap-2 rounded-lg bg-brand-100 px-5 text-[13px] font-semibold text-brand-900 transition hover:bg-white">
+              <button
+                type="button"
+                onClick={toggleRunning}
+                disabled={activeTaskReadOnly && !running}
+                title={activeTaskReadOnly && !running ? (isAr ? 'لا يمكن تشغيل المؤقّت على مهمة للقراءة فقط' : 'Focus timer is unavailable for a read-only task') : undefined}
+                className="inline-flex h-11 min-w-32 items-center justify-center gap-2 rounded-lg bg-brand-100 px-5 text-[13px] font-semibold text-brand-900 transition hover:bg-white disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-white/50 disabled:hover:bg-white/20"
+              >
                 {running ? <Pause key="pause" className="ms-pop size-4" /> : <Play key="play" className="ms-pop size-4" />}
                 {running ? (isAr ? 'إيقاف مؤقت' : 'Pause session') : started ? (isAr ? 'استئناف' : 'Resume') : (isAr ? 'ابدأ التركيز' : 'Start focus')}
               </button>
               {phase === 'focus' && started && (
-                <button type="button" onClick={stopTimer} title={isAr ? 'إنهاء وحفظ' : 'Stop and save'} aria-label={isAr ? 'إنهاء وحفظ' : 'Stop and save'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20">
+                <button type="button" onClick={stopTimer} disabled={activeTaskReadOnly} title={isAr ? 'إنهاء وحفظ' : 'Stop and save'} aria-label={isAr ? 'إنهاء وحفظ' : 'Stop and save'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40">
                   <Square className="size-4" />
                 </button>
               )}
-              <button type="button" onClick={resetTimer} title={isAr ? 'إعادة' : 'Reset'} aria-label={isAr ? 'إعادة' : 'Reset'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20">
+              <button type="button" onClick={resetTimer} disabled={activeTaskReadOnly} title={isAr ? 'إعادة' : 'Reset'} aria-label={isAr ? 'إعادة' : 'Reset'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40">
                 <RotateCcw className="size-4" />
               </button>
-              <button type="button" onClick={skipPhase} className="inline-flex h-11 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-brand-50 transition hover:bg-white/10">
+              <button type="button" onClick={skipPhase} disabled={activeTaskReadOnly} className="inline-flex h-11 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-brand-50 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">
                 <SkipForward className="size-4" />
                 {phase === 'focus' ? (isAr ? 'تخطي للاستراحة' : 'Skip to break') : (isAr ? 'تخطي للتركيز' : 'Back to focus')}
               </button>
@@ -376,6 +400,11 @@ export default function FocusPage() {
           <div>
             <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'ركّز على مهمة' : 'Focus on a task'}</h3>
             <p className="text-xs text-ink-500 dark:text-ink-400">{isAr ? 'اختار مهمة مفتوحة عشان تربطها بالمؤقت' : 'Link an open task to this timer'}</p>
+            {activeTaskReadOnly && (
+              <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                {isAr ? 'دور المشاهد لا يسمح بتسجيل وقت على هذه المهمة.' : 'Viewers cannot track focus time on this task.'}
+              </p>
+            )}
           </div>
           {activeTask && (
             <button type="button" onClick={() => setActiveTask(null)} className="rounded-md bg-ink-100 px-2.5 py-1 text-xs font-medium text-ink-700 hover:bg-ink-200 dark:bg-ink-800 dark:text-ink-200">
@@ -389,6 +418,7 @@ export default function FocusPage() {
           <ul className="max-h-80 divide-y divide-ink-100 overflow-y-auto dark:divide-ink-800">
             {openTasks.map((tk) => {
               const selected = activeTask?.id === tk.id;
+              const readOnly = isTaskReadOnly(tk);
               const tkMetrics = computeTaskFocusMetrics(tk, selected ? liveTaskFocusSeconds : 0, selected ? unfinalizedSessionSeconds : 0);
               const space = spaceById.get(tk.workspace_id);
               const accent = getAccent(space?.color);
@@ -397,8 +427,10 @@ export default function FocusPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTask(selected ? null : tk)}
+                    disabled={readOnly && !selected}
                     aria-pressed={selected}
-                    className={cn('flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-start transition hover:bg-ink-50 dark:hover:bg-ink-850', selected && 'bg-brand-50/60 dark:bg-brand-500/10')}
+                    title={readOnly && !selected ? (isAr ? 'لا يمكن ربط مهمة للقراءة فقط بالمؤقّت' : 'Read-only tasks cannot be linked to the focus timer') : undefined}
+                    className={cn('flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-start transition hover:bg-ink-50 dark:hover:bg-ink-850 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent', selected && 'bg-brand-50/60 dark:bg-brand-500/10')}
                   >
                     <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg', selected ? 'bg-brand-600 text-white' : cn(accent.soft, accent.text))}>
                       {selected ? <CheckCircle2 className="size-4" /> : <Target className="size-3.5" />}

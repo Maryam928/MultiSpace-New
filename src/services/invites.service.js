@@ -4,6 +4,7 @@
  * with that same email. There is no separate invite email.
  */
 import { supabase } from '../lib/supabase';
+import { DEFAULT_SPACE_VIEW_PERMISSIONS, normalizeSpaceViewPermissions } from '../lib/spaceViewPermissions';
 
 function missingClient() {
   return { data: null, error: new Error('Supabase client is not configured') };
@@ -12,6 +13,9 @@ function missingClient() {
 function normalizeRpcError(error) {
   if (!error) return null;
   const message = error.message || 'Request failed';
+  if (message.includes('update_space_member_access')) {
+    return new Error('Member access editing is not enabled in Supabase yet. Apply 20261225120000_manage_space_member_access.sql after 20261224120000_viewer_space_content_permissions.sql.');
+  }
   if (message.includes('invite_to_workspace') || message.includes('list_my_invites') || error.code === 'PGRST202') {
     return new Error('Space invites are not set up in Supabase yet. Run the space invites SQL migration, then try again.');
   }
@@ -49,7 +53,7 @@ export function getLocalSpaceRole(workspaceId, fallback = 'viewer') {
   return roles[workspaceId] || fallback;
 }
 
-export async function inviteToWorkspace(workspaceId, emails, role = 'viewer') {
+export async function inviteToWorkspace(workspaceId, emails, role = 'viewer', viewPermissions = DEFAULT_SPACE_VIEW_PERMISSIONS) {
   if (!supabase) return missingClient();
   // Record assigned role locally for these space invites/members
   try {
@@ -65,6 +69,7 @@ export async function inviteToWorkspace(workspaceId, emails, role = 'viewer') {
     p_workspace_id: workspaceId,
     p_emails: emails,
     p_role: role,
+    p_view_permissions: normalizeSpaceViewPermissions(viewPermissions),
   });
   return { data: res.data || [], error: normalizeRpcError(res.error) };
 }
@@ -107,6 +112,17 @@ export async function removeSpaceMember(workspaceId, userId) {
   const res = await supabase.rpc('remove_space_member', {
     p_workspace_id: workspaceId,
     p_user_id: userId,
+  });
+  return { data: res.data, error: normalizeRpcError(res.error) };
+}
+
+export async function updateSpaceMemberAccess(workspaceId, userId, role, viewPermissions) {
+  if (!supabase) return missingClient();
+  const res = await supabase.rpc('update_space_member_access', {
+    p_workspace_id: workspaceId,
+    p_user_id: userId,
+    p_role: role,
+    p_view_permissions: viewPermissions == null ? null : normalizeSpaceViewPermissions(viewPermissions),
   });
   return { data: res.data, error: normalizeRpcError(res.error) };
 }

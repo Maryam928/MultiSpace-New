@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  CircleCheck,
   Check,
   ArrowRight,
   Braces,
   Plus,
   Plug,
-  FolderOpen,
   CalendarDays,
 } from 'lucide-react';
-import { getAccent, WORKSPACE_ICONS } from '../lib/constants';
+import { getAccent } from '../lib/constants';
 import { cn } from '../utils/cn';
 import CountUp from '../components/ui/CountUp';
 import Card, { CardHeader } from '../components/ui/Card';
 import Spinner from '../components/ui/Spinner';
+import SpaceScene from '../features/workspaces/components/SpaceScene';
 import Button from '../components/ui/Button';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
@@ -34,6 +33,7 @@ import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.servic
 import { getAppsForWorkspace } from '../services/connectedApps.service';
 import { getProjectsForWorkspace } from '../services/codeVault.service';
 import { formatBytes, formatMinutes } from '../utils/format';
+import { canViewSpaceContent } from '../lib/spaceViewPermissions';
 
 function SeeAll({ to, children = 'See all' }) {
   return (
@@ -65,6 +65,10 @@ export default function SpaceOverviewPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const base = `/app/w/${workspace?.id}`;
+  const canViewTasks = canViewSpaceContent(workspace, 'tasks');
+  const canViewFiles = canViewSpaceContent(workspace, 'files');
+  const canViewApps = canViewSpaceContent(workspace, 'connected_apps');
+  const canViewCode = canViewSpaceContent(workspace, 'code_vault');
 
   // Load real independent data for this specific space
   useEffect(() => {
@@ -80,10 +84,10 @@ export default function SpaceOverviewPage() {
       try {
         await ensureHiddenLoaded(user.id);
         const [tasksRes, filesRes, appsRes, projectsRes] = await Promise.all([
-          getTasksForWorkspace(workspace.id, user.id),
-          getFilesForWorkspace(workspace.id, user.id),
-          getAppsForWorkspace(workspace.id, user.id),
-          workspace.type === 'coding'
+          canViewTasks ? getTasksForWorkspace(workspace.id, user.id) : Promise.resolve({ data: [] }),
+          canViewFiles ? getFilesForWorkspace(workspace.id, user.id) : Promise.resolve({ data: [] }),
+          canViewApps ? getAppsForWorkspace(workspace.id) : Promise.resolve({ data: [] }),
+          canViewCode && workspace.type === 'coding'
             ? getProjectsForWorkspace(workspace.id, user.id)
             : Promise.resolve({ data: [] }),
         ]);
@@ -122,7 +126,28 @@ export default function SpaceOverviewPage() {
     return () => {
       active = false;
     };
-  }, [workspace?.id, workspace?.type, user?.id, reloadKey]);
+  }, [workspace?.id, workspace?.type, user?.id, reloadKey, canViewTasks, canViewFiles, canViewApps, canViewCode]);
+
+  useEffect(() => {
+    const onSharedVisibilityChange = (event) => {
+      const detail = event.detail || {};
+      if (detail.kind === 'task' && detail.hidden) {
+        setSelectedTask((current) => current?.id === detail.id ? null : current);
+        setEditingTask((current) => current?.id === detail.id ? null : current);
+        setDeletingTask((current) => current?.id === detail.id ? null : current);
+      }
+      if (detail.kind === 'space' && detail.id === workspace?.id && detail.hidden) {
+        setSelectedTask(null);
+        setEditingTask(null);
+        setDeletingTask(null);
+      }
+      if (detail.workspaceId === workspace?.id || detail.kind === 'space' && detail.id === workspace?.id) {
+        setReloadKey((key) => key + 1);
+      }
+    };
+    window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+    return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+  }, [workspace?.id]);
 
   if (!workspace) return null;
 
@@ -169,7 +194,7 @@ export default function SpaceOverviewPage() {
   };
   const handleConfirmDelete = async (task) => {
     if (!user?.id || !task) return { error: new Error('Missing task') };
-    const { error: apiErr } = await softDeleteTask(task, user.id);
+    const { error: apiErr, shared } = await softDeleteTask(task, user.id);
     if (apiErr) {
       toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
       return { error: apiErr };
@@ -178,7 +203,9 @@ export default function SpaceOverviewPage() {
     await reload();
     toast({
       title: 'Task moved to trash',
-      description: `“${task.title}” unlinked.`,
+      description: shared
+        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
+        : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
         label: 'Undo',
@@ -240,7 +267,6 @@ export default function SpaceOverviewPage() {
   const topApps = apps.slice(0, 4);
 
   const accent = getAccent(workspace.color);
-  const WsIcon = WORKSPACE_ICONS[workspace.icon] || FolderOpen;
   const activeTotal = Math.max(0, usage.tasks_total - (usage.cancelled || 0));
   const readiness = activeTotal ? Math.round((usage.done / activeTotal) * 100) : 0;
   const nextDue = tasks
@@ -265,19 +291,21 @@ export default function SpaceOverviewPage() {
   return (
     <div className="space-y-5">
       {/* Stats strip (Figma) */}
-      <section className="grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
+      {(canViewTasks || canViewFiles) && <section className="grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
         {[
-          { value: usage.todo + usage.in_progress, label: `Open tasks · ${usage.overdue} overdue` },
-          { value: usage.done, label: `Completed · ${usage.tasks_total} total` },
-          { value: formatMinutes(usage.planned_minutes), label: `Time load · ${formatMinutes(usage.completed_minutes)} done` },
-          { value: formatBytes(usage.files_bytes + usage.vault_bytes), label: `Storage · ${usage.files_count} files` },
+          ...(canViewTasks ? [
+            { value: usage.todo + usage.in_progress, label: `Open tasks · ${usage.overdue} overdue` },
+            { value: usage.done, label: `Completed · ${usage.tasks_total} total` },
+            { value: formatMinutes(usage.planned_minutes), label: `Time load · ${formatMinutes(usage.completed_minutes)} done` },
+          ] : []),
+          ...(canViewFiles ? [{ value: formatBytes(usage.files_bytes + usage.vault_bytes), label: `Storage · ${usage.files_count} files` }] : []),
         ].map((item, i) => (
           <div key={item.label} className={i > 0 ? 'px-4 py-1 md:border-s md:border-ink-200 md:dark:border-ink-800' : 'px-4 py-1'}>
             <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
             <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{item.label}</p>
           </div>
         ))}
-      </section>
+      </section>}
 
       {loading ? (
         <div className="flex min-h-48 items-center justify-center rounded-xl border border-ink-200 bg-white p-8 dark:border-ink-800 dark:bg-ink-900">
@@ -286,7 +314,7 @@ export default function SpaceOverviewPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+          {canViewTasks && <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
             {/* Featured progress card */}
             <section className="flex flex-col gap-5 rounded-xl border border-brand-100 bg-brand-50 p-5 sm:flex-row dark:border-brand-500/20 dark:bg-brand-500/10">
               <div className="min-w-0 flex-1">
@@ -303,20 +331,17 @@ export default function SpaceOverviewPage() {
                   {nextDue ? `Next due · ${nextDue.title} · ${dateText(nextDue.deadline || nextDue.due_at)}` : 'No upcoming deadlines'}
                 </p>
               </div>
-              <div className="relative hidden h-[150px] w-[180px] shrink-0 overflow-hidden rounded-lg bg-white/50 sm:block dark:bg-ink-900/40" aria-hidden="true">
-                <span className="absolute start-1/2 top-1/2 size-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-brand-200 rtl:translate-x-1/2 dark:border-brand-500/30" />
-                <span className={cn('absolute start-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-xl rtl:translate-x-1/2', accent.soft, accent.text)}><WsIcon className="size-6" strokeWidth={1.6} /></span>
-                <span className="absolute start-5 top-12 grid size-8 place-items-center rounded-lg bg-white text-brand-600 shadow-soft dark:bg-ink-850"><FolderOpen className="size-3.5" /></span>
-                <span className="absolute end-5 top-[84px] grid size-8 place-items-center rounded-full bg-white text-brand-600 shadow-soft dark:bg-ink-850"><CircleCheck className="size-3.5" /></span>
-                <span className="absolute end-7 top-8 size-1.5 rounded-full bg-brand-600" />
+              {/* Same picture as the space's card on the Spaces page. */}
+              <div className="relative hidden h-[130px] w-[300px] shrink-0 self-center overflow-hidden rounded-[10px] border border-ink-900/5 sm:block dark:border-white/5" aria-hidden="true">
+                <SpaceScene icon={workspace.icon} hex={accent.hex} animated />
               </div>
             </section>
-            <TaskStatusChart usage={usage} height={170} />
-          </div>
+            <TaskStatusChart usage={usage} height={170} plainIcon />
+          </div>}
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+          {(canViewTasks || canViewFiles) && <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
             {/* Upcoming tasks */}
-            <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
+            {canViewTasks && <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
               <div className="flex items-start justify-between">
                 <div>
                   <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">Upcoming tasks</h2>
@@ -342,13 +367,13 @@ export default function SpaceOverviewPage() {
               ) : (
                 <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">No tasks in this space yet.</p>
               )}
-              <Button variant="secondary" icon={Plus} className="mt-3" onClick={() => navigate(`${base}/tasks`, { state: { quickAddTask: true } })}>
+              <Button variant="secondary" icon={Plus} className="mt-3" disabled={isReadOnly} title={isReadOnly ? 'You have view-only access to this Space' : undefined} onClick={() => navigate(`${base}/tasks`, { state: { quickAddTask: true } })}>
                 Add task
               </Button>
-            </section>
+            </section>}
 
             {/* Recent activity: latest files */}
-            <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
+            {canViewFiles && <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
               <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">Recent files</h2>
               <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">Latest uploads in the {workspace.name} space</p>
               {recentFiles.length ? (
@@ -368,11 +393,11 @@ export default function SpaceOverviewPage() {
                 <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">No files uploaded yet.</p>
               )}
               <SeeAll to={`${base}/files`}>See all files</SeeAll>
-            </section>
-          </div>
+            </section>}
+          </div>}
 
           {/* Coding Space: Code Vault Projects */}
-          {workspace.type === 'coding' && (
+          {canViewCode && workspace.type === 'coding' && (
             <Card>
               <CardHeader
                 title="Code Vault"
@@ -414,7 +439,7 @@ export default function SpaceOverviewPage() {
           )}
 
           {/* Files & Connected Apps Grid */}
-          <div>
+          {canViewApps && <div>
             {/* Connected Apps Card */}
             <Card>
               <CardHeader
@@ -428,6 +453,7 @@ export default function SpaceOverviewPage() {
                     <ShortcutCard
                       key={s.id}
                       shortcut={s}
+                      readOnly={isReadOnly}
                       workspaceName={workspace?.name}
                       onOpenViewer={(app) => setSelectedApp(app)}
                     />
@@ -442,6 +468,8 @@ export default function SpaceOverviewPage() {
                     size="sm"
                     variant="secondary"
                     className="mt-2"
+                    disabled={isReadOnly}
+                    title={isReadOnly ? 'You have view-only access to this Space' : undefined}
                     onClick={() => navigate(`${base}/apps`)}
                   >
                     Connect an App
@@ -449,7 +477,7 @@ export default function SpaceOverviewPage() {
                 </div>
               )}
             </Card>
-          </div>
+          </div>}
         </>
       )}
 

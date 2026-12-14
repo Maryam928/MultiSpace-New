@@ -26,10 +26,13 @@ export default function Topbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { workspaces } = useWorkspaces();
-  const { running, secondsLeft, durationSec, phase, toggleRunning } = useFocus();
+  const { running, secondsLeft, durationSec, phase, activeTask, toggleRunning } = useFocus();
+  const activeTaskSpace = activeTask?.workspace_id ? workspaces.find((item) => item.id === activeTask.workspace_id) : null;
+  const activeTaskReadOnly = Boolean(activeTaskSpace && (activeTaskSpace.my_role === 'viewer' || activeTaskSpace.is_readonly));
   const showMiniTimer = running || (secondsLeft > 0 && secondsLeft < durationSec);
   const path = location.pathname.split('/').filter(Boolean);
   const workspace = path[1] === 'w' ? workspaces.find((item) => item.id === path[2]) : null;
+  const quickAddDisabled = Boolean(workspace && (workspace.my_role === 'viewer' || workspace.is_readonly));
   // Longest nav prefix wins, so /app/chat/:id still reads "Chat".
   const page = [...MAIN_NAV, ...SECONDARY_NAV]
     .filter((item) => location.pathname === item.to || (!item.end && location.pathname.startsWith(`${item.to}/`)))
@@ -63,8 +66,10 @@ export default function Topbar() {
               <button
                 type="button"
                 onClick={toggleRunning}
+                disabled={!running && activeTaskReadOnly}
                 aria-label={running ? 'Pause timer' : 'Resume timer'}
-                className="rounded-full p-0.5 transition hover:bg-black/10 dark:hover:bg-white/10"
+                title={!running && activeTaskReadOnly ? (lang === 'ar' ? 'لا يمكن تشغيل المؤقّت على مهمة للقراءة فقط' : 'Focus timer is unavailable for a read-only task') : undefined}
+                className="rounded-full p-0.5 transition hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/10"
               >
                 {running ? <Pause className="size-3" /> : <Play className="size-3" />}
               </button>
@@ -84,8 +89,9 @@ export default function Topbar() {
           <NotificationsMenu />
           <button
             type="button"
+            disabled={quickAddDisabled}
             onClick={() => navigate(workspace ? `/app/w/${workspace.id}/tasks` : '/app/tasks', { state: { quickAddTask: true } })}
-            className="hidden h-10 items-center gap-1.5 rounded-[10px] bg-brand-600 px-4 text-[13px] font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ms-1 lg:inline-flex"
+            className="hidden h-10 items-center gap-1.5 rounded-[10px] bg-brand-600 px-4 text-[13px] font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500 disabled:opacity-100 dark:disabled:bg-ink-800 dark:disabled:text-ink-500 ms-1 lg:inline-flex"
           >
             <Plus className="size-4" /> {t('topbar.quickAdd')}
           </button>

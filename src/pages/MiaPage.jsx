@@ -52,7 +52,7 @@ export default function MiaPage() {
   }
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-6xl">
       <PageHeader
         eyebrow={t('mia.page.eyebrow')}
         title={t('nav.mia')}

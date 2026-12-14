@@ -5,7 +5,7 @@
  * - Google Calendar busy time, only when the user asks for it
  * and returns a proposal from `buildPlan`. Nothing here writes to tasks.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFocus } from '../../contexts/FocusContext';
 import {
@@ -45,10 +45,19 @@ import { personalTaskView } from '../../lib/taskAssignees';
 
 const MAX_HORIZON_DAYS = 60;
 
-export function usePlanningData({ tasks = [], scoped = false, workspaceId = null, includeOthers = false, viewEnd = null }) {
+export function usePlanningData({
+  tasks = [],
+  scoped = false,
+  workspaceId = null,
+  includeOthers = false,
+  viewEnd = null,
+  readOnly = false,
+}) {
   const { user } = useAuth();
   const { activeTask, phase, running, unfinalizedSessionSeconds } = useFocus();
   const userId = user?.id || null;
+  // Every Space member plans against their own work hours, calendar and task assignments.
+  const planningUserId = userId;
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -116,16 +125,26 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
   // Important events -----------------------------------------------------------
   const [events, setEvents] = useState([]);
   const [eventsError, setEventsError] = useState(null);
+  const eventRequestId = useRef(0);
   const loadEvents = useCallback(async () => {
-    if (!userId) return;
-    // Load every event the user can see: a personal appointment blocks time in a
-    // Space plan too. Events outside the current scope are shown only as "Busy".
-    const { data, error } = await listImportantEvents(null);
+    const requestId = ++eventRequestId.current;
+    if (!userId) {
+      setEvents([]);
+      setEventsError(null);
+      return;
+    }
+    // Space plans load their shared events plus the caller's own events. Events
+    // outside the current Space keep their titles private and remain Busy blocks.
+    const { data, error } = await listImportantEvents(scoped ? workspaceId : null, scoped ? userId : null);
+    if (requestId !== eventRequestId.current) return;
     setEventsError(error ? error.message : null);
     setEvents(data || []);
-  }, [userId]);
+  }, [userId, scoped, workspaceId]);
   useEffect(() => {
+    setEvents([]);
+    setEventsError(null);
     loadEvents();
+    return () => { eventRequestId.current += 1; };
   }, [loadEvents]);
 
   const saveEvent = useCallback(
@@ -188,7 +207,7 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
   }
   const style = styleState.value;
   const setStyle = useCallback(
-    (value) => {
+    async (value) => {
       if (!PLAN_STYLES.includes(value)) return;
       try {
         if (styleKey) globalThis.localStorage?.setItem(styleKey, value);
@@ -196,8 +215,17 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
         /* keep it for this session only */
       }
       setStyleState({ key: styleKey, value });
+      return { error: null };
     },
     [styleKey],
+  );
+  const setViewMode = useCallback(
+    (value) => {
+      if (!userId || !['day', 'week'].includes(value)) return;
+      try { globalThis.localStorage?.setItem(`ms-schedule-view:${userId}`, value); } catch { /* optional preference */ }
+      return { error: null };
+    },
+    [userId],
   );
 
   // Google Calendar ------------------------------------------------------------
@@ -229,7 +257,9 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
 
   // Plan ------------------------------------------------------------------------
   const focusTaskId =
-    phase === 'focus' && activeTask?.id != null && (running || unfinalizedSessionSeconds > 0) ? activeTask.id : null;
+    planningUserId === userId && phase === 'focus' && activeTask?.id != null && (running || unfinalizedSessionSeconds > 0)
+      ? activeTask.id
+      : null;
 
   const eventBusy = useMemo(() => {
     const relevant = events.filter((e) => e.user_id === userId || e.workspace_id);
@@ -314,7 +344,7 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
     }
     setBaselineState({ key: baselineKey, value: isValidBaseline(value) ? value : null });
   }
-  const baseline = baselineState.key === baselineKey ? baselineState.value : null;
+  const baseline = !readOnly && baselineState.key === baselineKey ? baselineState.value : null;
 
   const planOptions = useMemo(
     () => ({
@@ -322,7 +352,7 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
       availability,
       busy,
       calendar: calendarState,
-      userId,
+      userId: planningUserId,
       includeOthers,
       workspaceId: scoped ? workspaceId : null,
       unfinalizedFocusTaskId: focusTaskId,
@@ -333,20 +363,23 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
       eventPrep: prepLinks,
       style,
     }),
-    [now, availability, busy, calendarState, userId, includeOthers, scoped, workspaceId, focusTaskId, horizonDays, dependencies, pins, events, prepLinks, style],
+    [now, availability, busy, calendarState, planningUserId, includeOthers, scoped, workspaceId, focusTaskId, horizonDays, dependencies, pins, events, prepLinks, style],
   );
   const freshPlan = useMemo(() => buildPlan(tasks, planOptions), [tasks, planOptions]);
   const plan = useMemo(
     () => (baseline ? buildPlan(tasks, { ...planOptions, keepBlocks: baselineKeepBlocks(baseline, now) }) : freshPlan),
     [baseline, tasks, planOptions, now, freshPlan],
   );
-  // The accepted plan compares MY status and estimate, not the shared summary.
-  const personalTasks = useMemo(() => tasks.map((t) => personalTaskView(t, userId) || t), [tasks, userId]);
+  // A viewer sees the Space owner's task perspective, while task controls stay read-only.
+  const personalTasks = useMemo(() => tasks.flatMap((task) => {
+    const personal = personalTaskView(task, planningUserId);
+    return personal ? [personal] : [];
+  }), [tasks, planningUserId]);
   const changes = useMemo(() => diffBaseline(baseline, plan, personalTasks, now), [baseline, plan, personalTasks, now]);
 
   const storeBaseline = useCallback(
     (value) => {
-      if (!baselineKey) return;
+      if (!baselineKey || readOnly) return;
       try {
         if (value) globalThis.localStorage?.setItem(baselineKey, JSON.stringify(value));
         else globalThis.localStorage?.removeItem(baselineKey);
@@ -355,7 +388,7 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
       }
       setBaselineState({ key: baselineKey, value });
     },
-    [baselineKey],
+    [baselineKey, readOnly],
   );
   /** Accept what is shown now (keeps steady blocks). */
   const acceptPlan = useCallback(() => storeBaseline(createBaseline(plan, personalTasks, Date.now())), [storeBaseline, plan, personalTasks]);
@@ -383,6 +416,8 @@ export function usePlanningData({ tasks = [], scoped = false, workspaceId = null
     unlinkPrep,
     style,
     setStyle,
+    setViewMode,
+    schedulePreferenceStatus: 'local',
     dependencies,
     addDependency,
     removeDependency,

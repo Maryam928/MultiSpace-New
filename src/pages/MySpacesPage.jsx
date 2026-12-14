@@ -13,13 +13,16 @@ import SpaceModal from '../features/workspaces/components/SpaceModal';
 import DeleteSpaceModal from '../features/workspaces/components/DeleteSpaceModal';
 import TrashBinModal from '../features/files/components/TrashBinModal';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useT } from '../contexts/LanguageContext';
+import { personalTaskView } from '../lib/taskAssignees';
 
 const TYPE_FILTERS = ['all', 'study', 'coding', 'work', 'personal', 'custom'];
 
 export default function MySpacesPage() {
   const {
     workspaces,
+    tasks,
     loading,
     error,
     refreshWorkspaces,
@@ -32,6 +35,7 @@ export default function MySpacesPage() {
     respondToSpaceInvite,
     getUsageFor,
   } = useWorkspaces();
+  const { user } = useAuth();
   const { t, lang } = useT();
   const ar = lang === 'ar';
 
@@ -55,12 +59,38 @@ export default function MySpacesPage() {
 
   const totals = useMemo(() => workspaces.reduce((acc, w) => {
     const u = getUsageFor ? getUsageFor(w.id) : {};
-    acc.open += (u.todo || 0) + (u.in_progress || 0);
+    const workspaceTasks = tasks.filter((task) => task.workspace_id === w.id);
+    const visibleTasks = w.my_role === 'editor'
+      ? workspaceTasks.map((task) => personalTaskView(task, user?.id)).filter(Boolean)
+      : workspaceTasks;
+    if (w.my_role !== 'viewer' && !w.is_readonly) {
+      acc.open += visibleTasks.filter((task) => task.status === 'todo' || task.status === 'in_progress').length;
+    }
     acc.files += u.files_count || 0;
-    acc.done += u.done || 0;
+    acc.done += w.my_role === 'editor'
+      ? visibleTasks.filter((task) => task.status === 'done').length
+      : u.done || 0;
     if (!w.is_suspended) acc.active += 1;
     return acc;
-  }, { active: 0, open: 0, files: 0, done: 0 }), [workspaces, getUsageFor]);
+  }, { active: 0, open: 0, files: 0, done: 0 }), [workspaces, tasks, getUsageFor, user?.id]);
+
+  const usageForSpace = (workspace) => {
+    const usage = getUsageFor ? getUsageFor(workspace.id) : {};
+    if (workspace.my_role !== 'editor') return usage;
+    const personalTasks = tasks
+      .filter((task) => task.workspace_id === workspace.id)
+      .map((task) => personalTaskView(task, user?.id))
+      .filter(Boolean);
+    return {
+      ...usage,
+      tasks_total: personalTasks.length,
+      todo: personalTasks.filter((task) => task.status === 'todo').length,
+      in_progress: personalTasks.filter((task) => task.status === 'in_progress').length,
+      done: personalTasks.filter((task) => task.status === 'done').length,
+      cancelled: personalTasks.filter((task) => task.status === 'cancelled' || task.status === 'canceled').length,
+      overdue: personalTasks.filter((task) => task.deadline && !['done', 'cancelled', 'canceled'].includes(task.status) && new Date(task.deadline) < new Date()).length,
+    };
+  };
   const summary = [
     { value: totals.active, label: ar ? 'مساحات نشطة' : 'Active spaces' },
     { value: totals.open, label: ar ? 'مهام مفتوحة' : 'Open tasks' },
@@ -239,6 +269,7 @@ export default function MySpacesPage() {
             <WorkspaceCard
               key={w.id}
               workspace={w}
+              usage={usageForSpace(w)}
               onEdit={w.my_role === 'owner' ? (space) => setEditingSpace(space) : undefined}
               onDelete={w.my_role === 'owner' ? (space) => setDeletingSpace(space) : undefined}
             />

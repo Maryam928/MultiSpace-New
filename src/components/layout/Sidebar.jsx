@@ -7,7 +7,9 @@ import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { useChatNotifications } from '../../contexts/ChatNotificationsContext';
 import { useT } from '../../contexts/LanguageContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { getAccent } from '../../lib/constants';
+import { personalTaskView } from '../../lib/taskAssignees';
 import SpaceModal from '../../features/workspaces/components/SpaceModal';
 import { cn } from '../../utils/cn';
 
@@ -30,7 +32,8 @@ function navClass({ isActive }) {
  * `collapsed` (desktop only) leaves the icons; names appear as tooltips.
  */
 export default function Sidebar({ onNavigate, collapsed = false, onToggleCollapse, toggleLabel }) {
-  const { workspaces, createSpace, getUsageFor } = useWorkspaces();
+  const { workspaces, tasks, createSpace } = useWorkspaces();
+  const { user } = useAuth();
   const { unreadCount, contactNotificationCount } = useChatNotifications();
   const { t } = useT();
   const location = useLocation();
@@ -57,18 +60,19 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
   const renderNavItem = ({ to, key, label, icon: Icon, end }) => {
     const isChat = key === 'nav.chat';
     const isContacts = key === 'nav.contacts';
-    const notificationCount = isChat ? unreadCount : isContacts ? contactNotificationCount : 0;
+    // Contacts now live inside the Chat page, so Chat shows both counts.
+    const notificationCount = isChat ? unreadCount + contactNotificationCount : isContacts ? contactNotificationCount : 0;
     const countLabel = notificationCount > 99 ? '99+' : notificationCount;
     return (
       <NavLink
         key={to}
         to={to}
         end={end}
-        className={navClass}
+        className={({ isActive }) => navClass({ isActive: isActive || (isChat && location.pathname.startsWith('/app/contacts')) })}
         onClick={onNavigate}
         {...tip(t(key) || label)}
         aria-label={notificationCount > 0
-          ? t(isChat ? 'nav.chat.unreadCount' : 'nav.contacts.unreadCount', { count: notificationCount })
+          ? t(isChat ? 'nav.chat.notificationCount' : 'nav.contacts.unreadCount', { count: notificationCount })
           : undefined}
       >
         <span className="relative grid size-[18px] shrink-0 place-items-center">
@@ -88,6 +92,35 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
       </NavLink>
     );
   };
+
+  const renderSpaceLink = (w) => {
+    const assignedOpenCount = tasks
+      .filter((task) => String(task.workspace_id) === String(w.id))
+      .map((task) => personalTaskView(task, user?.id))
+      .filter((task) => task && (task.status === 'todo' || task.status === 'in_progress')).length;
+    const accent = getAccent(w.color);
+    return (
+      <li key={w.id}>
+        <NavLink
+          to={`/app/w/${w.id}`}
+          onClick={onNavigate}
+          className={({ isActive }) => cn(
+            'flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] transition-colors',
+            w.is_suspended && 'italic opacity-60',
+            isActive ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-700 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800',
+          )}
+        >
+          <span className={cn('size-2 shrink-0 rounded-full', w.is_suspended ? 'bg-amber-400' : accent.solid)} />
+          <span className="min-w-0 flex-1 truncate">{w.name}</span>
+          <span className="text-[11px] text-ink-400">{assignedOpenCount}</span>
+        </NavLink>
+      </li>
+    );
+  };
+
+  const ownedSpaces = workspaces.filter((w) => w.my_role !== 'editor' && w.my_role !== 'viewer' && !w.is_readonly);
+  const editorSpaces = workspaces.filter((w) => w.my_role === 'editor' && !w.is_readonly);
+  const viewerSpaces = workspaces.filter((w) => w.my_role === 'viewer' || w.is_readonly);
 
   const renderSpacesItem = (item) => (
     <div key={item.to}>
@@ -120,34 +153,30 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
       </div>
       {!collapsed && spacesOpen && workspaces.length > 0 && (
         <ul id="sidebar-space-list" className={cn('mt-1 ms-[20px] space-y-0.5 border-s border-ink-200 ps-2 dark:border-ink-800', fade)} aria-label={t('nav.section.spaces')}>
-          {workspaces.map((w) => {
-            const u = getUsageFor ? getUsageFor(w.id) : { todo: 0, in_progress: 0 };
-            const accent = getAccent(w.color);
-            return (
-              <li key={w.id}>
-                <NavLink
-                  to={`/app/w/${w.id}`}
-                  onClick={onNavigate}
-                  className={({ isActive }) => cn(
-                    'flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] transition-colors',
-                    w.is_suspended && 'italic opacity-60',
-                    isActive ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-700 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800',
-                  )}
-                >
-                  <span className={cn('size-2 shrink-0 rounded-full', w.is_suspended ? 'bg-amber-400' : accent.solid)} />
-                  <span className="min-w-0 flex-1 truncate">{w.name}</span>
-                  <span className="text-[11px] text-ink-400">{(u.todo || 0) + (u.in_progress || 0)}</span>
-                </NavLink>
-              </li>
-            );
-          })}
+          {ownedSpaces.map(renderSpaceLink)}
+          {editorSpaces.length > 0 && (
+            <li className="mt-2 border-t border-ink-200 px-2 pt-2 dark:border-ink-800">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400 dark:text-ink-500">
+                {t('nav.spaces.editorGroup')}
+              </span>
+            </li>
+          )}
+          {editorSpaces.map(renderSpaceLink)}
+          {viewerSpaces.length > 0 && (
+            <li className="mt-2 border-t border-ink-200 px-2 pt-2 dark:border-ink-800">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400 dark:text-ink-500">
+                {t('nav.spaces.viewerGroup')}
+              </span>
+            </li>
+          )}
+          {viewerSpaces.map(renderSpaceLink)}
         </ul>
       )}
     </div>
   );
 
-  const workspaceNav = MAIN_NAV.filter((item) => item.group !== 'tools');
-  const toolsNav = [...MAIN_NAV.filter((item) => item.group === 'tools'), ...SECONDARY_NAV];
+  const workspaceNav = MAIN_NAV.filter((item) => !item.hidden && item.group !== 'tools');
+  const toolsNav = [...MAIN_NAV.filter((item) => !item.hidden && item.group === 'tools'), ...SECONDARY_NAV];
 
   return (
     // The scrollbar is hidden (wheel/touch/keyboard still scroll) so the icon column stays centred.

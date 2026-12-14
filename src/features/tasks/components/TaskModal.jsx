@@ -171,6 +171,10 @@ export default function TaskModal({
     // An existing deadline that has already passed may be kept as is while editing other fields.
     const deadlineMs = deadline ? new Date(deadline).getTime() : null;
     const keptDeadline = isEdit && deadline && deadline === toLocalDatetimeString(initialTask?.deadline);
+    if (deadlineMs === null) {
+      setError(t('tasks.deadline.requiredError'));
+      return;
+    }
     if (deadlineMs !== null && Number.isNaN(deadlineMs)) {
       setError('Please enter a valid deadline.');
       return;
@@ -209,7 +213,7 @@ export default function TaskModal({
     // Shared task: the task row only changes when it is cancelled / un-cancelled;
     // my own status and estimate go to my assignment.
     const wantsCancel = status === 'cancelled';
-    const sharedStatus = wantsCancel ? 'cancelled' : isCancelledTask ? status : initialTask?.status;
+    const sharedStatus = wantsCancel ? 'cancelled' : isCancelledTask ? status : undefined;
     const initialIds = hasAssignees(initialTask) ? initialTask.assignees.map((a) => String(a.user_id)).sort().join(',') : null;
     const assigneesChanged = isEdit ? initialIds !== [...assigneeIds].sort().join(',') : true;
 
@@ -379,13 +383,14 @@ export default function TaskModal({
         </div>
 
         <Field
-          label="Deadline (Optional)"
+          label={t('tasks.deadline.required')}
           htmlFor={dueId}
           hint="Target date and time for task delivery"
         >
           <Input
             id={dueId}
             type="datetime-local"
+            required
             value={deadline}
             // The picker starts from now (or "Available from"); an old deadline being kept is left alone.
             min={isEdit && deadline && deadline === toLocalDatetimeString(initialTask?.deadline) ? undefined : arrivalAt && new Date(arrivalAt).getTime() > Date.now() ? arrivalAt : toLocalDatetimeString(new Date().toISOString())}

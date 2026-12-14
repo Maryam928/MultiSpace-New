@@ -4,7 +4,7 @@ import Button from '../../../components/ui/Button';
 import { PLAN_STYLES } from '../../../lib/planning';
 
 /** Plain-language guide to the schedule page. Every section uses existing app actions only. */
-export default function ScheduleGuideModal({ open, onClose, onOpenHours, t }) {
+export default function ScheduleGuideModal({ open, onClose, onOpenHours, readOnly = false, t }) {
   const Section = ({ icon: Icon, title, children }) => (
     <section className="flex gap-3">
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
@@ -43,6 +43,7 @@ export default function ScheduleGuideModal({ open, onClose, onOpenHours, t }) {
             variant="secondary"
             size="sm"
             icon={Settings2}
+            disabled={readOnly}
             onClick={() => {
               onClose();
               onOpenHours();

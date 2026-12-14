@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarClock, ExternalLink, Info, MoveRight, Pencil, Pin, PinOff, Target } from 'lucide-react';
+import { CalendarClock, ExternalLink, Info, MoveRight, Pencil, Pin, PinOff, Target, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Input, Select } from '../../../components/ui/FormControls';
@@ -20,12 +20,19 @@ export default function ScheduledTaskModal({
   reason,
   event,
   canWrite,
+  canChangeStatus = canWrite,
+  canAssignToMe = false,
+  assignedToMe = false,
+  canRemoveMyAssignment = false,
   pinsAvailable,
   now,
   getSpace,
   onClose,
   onStatus,
+  onAssignToMe,
+  onRemoveMe,
   onEdit,
+  onDelete,
   onOpenSpace,
   onOpenEvent,
   onFullDetails = null,
@@ -39,6 +46,7 @@ export default function ScheduledTaskModal({
   const [moveAt, setMoveAt] = useState('');
   const [moveMinutes, setMoveMinutes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [moveError, setMoveError] = useState('');
   if (!task) return null;
 
@@ -62,6 +70,12 @@ export default function ScheduledTaskModal({
       setMoveAt('');
       setMoveMinutes('');
     }
+  };
+
+  const updateAssignment = async (remove = false) => {
+    setAssignmentBusy(true);
+    await (remove ? onRemoveMe?.() : onAssignToMe?.());
+    setAssignmentBusy(false);
   };
 
   const facts = [
@@ -95,12 +109,29 @@ export default function ScheduledTaskModal({
               {t('schedule.task.fullDetails')}
             </Button>
           )}
+          {canWrite && onDelete && <Button size="sm" variant="ghost" icon={Trash2} onClick={onDelete}>{t('files.trash')}</Button>}
           {canWrite && <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit}>{t('schedule.task.edit')}</Button>}
           <Button size="sm" onClick={onClose}>{t('schedule.close')}</Button>
         </div>
       }
     >
       <div className="space-y-5">
+        {canAssignToMe && (!assignedToMe || canRemoveMyAssignment) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-50/70 px-3 py-2.5 dark:bg-brand-500/10">
+            <p className="text-xs text-ink-600 dark:text-ink-300">
+              {assignedToMe ? t('tasks.assignees.myHint') : t('tasks.assignees.notAssignedHint')}
+            </p>
+            {assignedToMe ? (
+              <Button size="sm" variant="secondary" icon={UserMinus} loading={assignmentBusy} onClick={() => updateAssignment(true)}>
+                {t('tasks.assignees.removeMe')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" icon={UserPlus} loading={assignmentBusy} onClick={() => updateAssignment(false)}>
+                {t('tasks.assignees.assignMe')}
+              </Button>
+            )}
+          </div>
+        )}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
           {facts.map(([k, v]) => (
             <div key={k}>
@@ -111,7 +142,7 @@ export default function ScheduledTaskModal({
           <div>
             <dt className="text-xs text-ink-500 dark:text-ink-400">{t('schedule.task.status')}</dt>
             <dd>
-              {canWrite ? (
+              {canChangeStatus ? (
                 <Select
                   aria-label={t('schedule.task.status')}
                   value={task.status || 'todo'}
@@ -163,7 +194,7 @@ export default function ScheduledTaskModal({
                         {b.pinned && <> · {t('planner.pin.pinned')}</>}
                       </span>
                     </span>
-                    {pinsAvailable && future && (
+                    {canWrite && pinsAvailable && future && (
                       <Button
                         size="sm"
                         variant={b.pinned ? 'secondary' : 'ghost'}
@@ -181,10 +212,10 @@ export default function ScheduledTaskModal({
           ) : (
             !reason && <p className="text-sm text-ink-500 dark:text-ink-400">{t('schedule.task.noSessions')}</p>
           )}
-          {pinsAvailable && blocks.some((b) => b.pinned) && <p className="text-xs text-ink-500 dark:text-ink-400">{t('schedule.task.pinNote')}</p>}
+          {canWrite && pinsAvailable && blocks.some((b) => b.pinned) && <p className="text-xs text-ink-500 dark:text-ink-400">{t('schedule.task.pinNote')}</p>}
         </section>
 
-        {pinsAvailable && remaining > 0 && !['done', 'cancelled'].includes(task.status) && (
+        {canWrite && pinsAvailable && remaining > 0 && !['done', 'cancelled'].includes(task.status) && (
           <form onSubmit={move} className={cn('space-y-2 rounded-xl bg-ink-50 p-3 dark:bg-ink-800/50')}>
             <p className="text-sm font-medium text-ink-800 dark:text-ink-100">{t('schedule.task.move.title')}</p>
             <div className="grid gap-2 sm:grid-cols-[1fr_7rem_auto] sm:items-center">

@@ -30,6 +30,7 @@ export default function EventDetailsModal({
   userId,
   prepAvailable,
   canWriteSpace,
+  readOnly = false,
   getSpace,
   workspaces,
   onClose,
@@ -65,7 +66,7 @@ export default function EventDetailsModal({
   const linkChoices = tasks.filter(
     (task) => OPEN(task) && !linkedIds.has(String(task.id)) && canWriteSpace(task.workspace_id) && (!event.workspace_id || task.workspace_id === event.workspace_id),
   );
-  const canManage = isOwner && prepAvailable && event.status === 'scheduled';
+  const canManage = !readOnly && isOwner && prepAvailable && event.status === 'scheduled';
   const pct = prep.progress === null ? 0 : Math.round(prep.progress * 100);
 
   const create = async (e) => {
@@ -115,7 +116,7 @@ export default function EventDetailsModal({
       description={t(`schedule.event.type.${event.event_type || 'other'}`)}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          {isOwner ? (
+          {!readOnly && isOwner ? (
             confirmDelete ? (
               <span className="flex items-center gap-2 text-sm text-rose-600 dark:text-rose-400">
                 {t('schedule.event.deleteConfirm')}
@@ -127,7 +128,7 @@ export default function EventDetailsModal({
             )
           ) : <span />}
           <div className="flex gap-2">
-            {isOwner && <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit}>{t('schedule.event.edit')}</Button>}
+            {!readOnly && isOwner && <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit}>{t('schedule.event.edit')}</Button>}
             <Button size="sm" onClick={onClose}>{t('schedule.close')}</Button>
           </div>
         </div>
@@ -156,7 +157,7 @@ export default function EventDetailsModal({
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-ink-500 dark:text-ink-400">{t('schedule.event.field.status')}</span>
-          {isOwner ? (
+          {!readOnly && isOwner ? (
             <Select
               aria-label={t('schedule.event.field.status')}
               className="w-auto!"
@@ -209,7 +210,7 @@ export default function EventDetailsModal({
                       <span className={cn('block truncate text-sm font-medium', OPEN(task) ? 'text-ink-900 dark:text-white' : 'text-ink-400 line-through')}>{task.title}</span>
                       <span className={cn('block truncate text-xs', tone[line.tone])}>{line.text}</span>
                     </button>
-                    {prepAvailable && (isOwner || canWriteSpace(task.workspace_id)) && (
+                    {!readOnly && prepAvailable && (isOwner || canWriteSpace(task.workspace_id)) && (
                       <Button size="sm" variant="ghost" icon={X} aria-label={t('schedule.prep.unlink', { task: task.title })} onClick={() => onUnlink(task.id)} />
                     )}
                   </li>

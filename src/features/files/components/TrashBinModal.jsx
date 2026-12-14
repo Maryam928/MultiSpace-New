@@ -24,8 +24,8 @@ import { useT } from '../../../contexts/LanguageContext';
 import { cn } from '../../../utils/cn';
 
 /**
- * Personal Trash.
- *  - Restore: un-hide for me.
+ * Trash.
+ *  - Restore: un-hide personal items, or restore an owner-hidden item for the Space.
  *  - Delete permanently: removes the item for EVERY member of its Space (shared),
  *    only when the existing permissions allow it, after an explicit confirmation.
  *  - Empty trash: permanent deletion of the selected items, same confirmation,
@@ -68,7 +68,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
       if (item.kind === 'space' || item.kind === 'archived') return item.row.user_id === user.id;
       const role = roleOf(item.row.workspace_id);
       if (item.kind === 'task') return role === 'owner' || role === 'editor';
-      if (item.kind === 'file') return role === 'owner' || (role === 'editor' && item.row.user_id === user.id);
+      if (item.kind === 'file') return role === 'owner' || role === 'editor';
       return false;
     },
     [user, roleOf],
@@ -168,7 +168,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
     deleted: tr('Deleted for everyone', 'اتحذفت عند كل الأعضاء'),
     deleted_forgotten: tr('Deleted for everyone and removed from your MIA memory', 'اتحذفت عند كل الأعضاء واتشالت من ذاكرة MIA بتاعتك'),
     memory_unavailable: tr('Not deleted: removing from MIA memory is not available on this server yet', 'ماتحذفتش: المسح من ذاكرة MIA مش متاح على السيرفر لسه'),
-    not_permitted: tr('Not allowed: only the uploader / an editor / the space owner can delete it', 'مش مسموح: الحذف للي رفعها أو للمحرر أو لصاحب المساحة بس'),
+    not_permitted: tr('Not allowed: only a Space editor or owner can delete shared content', 'مش مسموح: حذف المحتوى المشترك متاح لمحرر المساحة أو صاحبها بس'),
     not_found: tr('Already gone', 'مش موجودة أصلاً'),
     no_access: tr('You are no longer a member of this space, so you can’t delete it for others', 'العضوية في المساحة دي انتهت، فمينفعش تتحذف عند الباقيين'),
     error: tr('Failed — try again', 'فشل — إعادة المحاولة'),
@@ -202,8 +202,8 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
       onClose={onClose}
       title={tr('Trash', 'سلة المهملات')}
       description={tr(
-        'Items here are hidden for you only. Other members of shared spaces still see them.',
-        'الحاجات هنا مخفية عندك بس. باقي أعضاء المساحات المشتركة لسه شايفينها.',
+        'Your personal hides stay private. Items moved to Trash by a Space owner are hidden from every member until restored. Completed tasks move to the Space owner’s Trash after 30 days; restoring one starts a new 30-day period.',
+        'العناصر اللي بتخفيها لنفسك تفضل ظاهرة لباقي الأعضاء. العناصر اللي ينقلها مالك المساحة للسلة بتختفي من عند الكل لحد ما يستعيدها. المهام المكتملة تنتقل لسلة مالك المساحة بعد 30 يوم، واستعادتها تبدأ مهلة 30 يوم جديدة.',
       )}
       size="lg"
     >

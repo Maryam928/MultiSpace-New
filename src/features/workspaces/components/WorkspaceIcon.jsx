@@ -3,7 +3,7 @@ import { WORKSPACE_ICONS, getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
 /** Soft tinted tile with the workspace's icon in its accent color (Figma style). */
-export default function WorkspaceIcon({ workspace, size = 'md', className }) {
+export default function WorkspaceIcon({ workspace, size = 'md', className, plain = false }) {
   const Icon = WORKSPACE_ICONS[workspace.icon] || Folder;
   const accent = getAccent(workspace.color);
   const sizes = {
@@ -14,7 +14,7 @@ export default function WorkspaceIcon({ workspace, size = 'md', className }) {
   };
   return (
     <span
-      className={cn('grid shrink-0 place-items-center [&>svg]:stroke-[1.75]', accent.soft, accent.text, sizes[size], className)}
+      className={cn('grid shrink-0 place-items-center [&>svg]:stroke-[1.75]', !plain && accent.soft, accent.text, sizes[size], className)}
       aria-hidden="true"
     >
       <Icon />

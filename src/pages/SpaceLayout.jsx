@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -7,6 +7,7 @@ import { SoonPill } from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import Spinner from '../components/ui/Spinner';
 import WorkspaceIcon from '../features/workspaces/components/WorkspaceIcon';
+import Avatar from '../components/ui/Avatar';
 import SpaceModal from '../features/workspaces/components/SpaceModal';
 import DeleteSpaceModal from '../features/workspaces/components/DeleteSpaceModal';
 import SpacePeopleModal from '../features/workspaces/components/SpacePeopleModal';
@@ -17,6 +18,8 @@ import { getAccent, PHASES } from '../lib/constants';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { cn } from '../utils/cn';
+import { canViewSpaceContent } from '../lib/spaceViewPermissions';
+import { listSpacePeople } from '../services/invites.service';
 
 /** Reusable frame for a space: header with accent gradient, edit/delete actions, and navigation tabs. */
 export default function SpaceLayout() {
@@ -30,7 +33,20 @@ export default function SpaceLayout() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [spacePeople, setSpacePeople] = useState(null);
   const [togglingSuspend, setTogglingSuspend] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setSpacePeople(null);
+    if (!workspace?.id) return () => { active = false; };
+
+    listSpacePeople(workspace.id).then(({ data, error }) => {
+      if (active && !error) setSpacePeople(data);
+    });
+
+    return () => { active = false; };
+  }, [workspace?.id]);
 
   const isSuspended = Boolean(workspace?.is_suspended);
 
@@ -69,9 +85,27 @@ export default function SpaceLayout() {
   }
 
   const accent = getAccent(workspace.color);
-  const tabs = SPACE_TABS.filter((tab) => !tab.codingOnly || workspace.type === 'coding');
+  const tabs = SPACE_TABS.filter((tab) => {
+    if (tab.codingOnly && workspace.type !== 'coding') return false;
+    const areaByPath = {
+      tasks: 'tasks',
+      focus: 'tasks',
+      files: 'files',
+      apps: 'connected_apps',
+      vault: 'code_vault',
+      scheduler: 'smart_scheduling',
+      deadlines: 'tasks',
+      notes: 'notes',
+    };
+    const area = areaByPath[tab.path];
+    return !area || canViewSpaceContent(workspace, area);
+  });
   const isOwner = workspace.my_role === 'owner';
   const isReadOnly = workspace.my_role === 'viewer' || workspace.is_readonly;
+  const sharedMembers = Array.isArray(spacePeople?.members) ? spacePeople.members : [];
+  const sharedAccounts = [spacePeople?.owner, ...sharedMembers].filter((person, index, list) => (
+    person?.user_id && list.findIndex((candidate) => candidate?.user_id === person.user_id) === index
+  ));
 
   const handleUpdate = async (data) => {
     return updateSpace(workspace.id, data);
@@ -109,7 +143,7 @@ export default function SpaceLayout() {
 
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <WorkspaceIcon workspace={workspace} size="md" />
+            <WorkspaceIcon workspace={workspace} size="md" plain />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-[26px] leading-tight font-bold tracking-tight text-ink-900 sm:text-[28px] dark:text-white">
@@ -137,6 +171,37 @@ export default function SpaceLayout() {
 
           {/* Action buttons */}
           <div className="flex flex-wrap items-center gap-2">
+            {sharedMembers.length > 0 && sharedAccounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPeopleOpen(true)}
+                aria-label={lang === 'ar' ? 'عرض أعضاء المساحة' : 'View Space members'}
+                title={lang === 'ar' ? 'أعضاء المساحة' : 'Space members'}
+                className="flex h-10 items-center rounded-xl px-1.5 transition-colors hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-ink-800/70"
+              >
+                <span className="flex items-center -space-x-2 rtl:space-x-reverse">
+                  {sharedAccounts.slice(0, 4).map((person) => (
+                    <span
+                      key={person.user_id}
+                      title={person.display_name || (lang === 'ar' ? 'عضو مساحة' : 'Space member')}
+                      className="relative rounded-full transition-transform duration-200 hover:z-10 hover:-translate-y-1 hover:scale-110"
+                    >
+                      <Avatar
+                        name={person.display_name || ''}
+                        src={person.avatar_url || ''}
+                        size="sm"
+                        className="size-8"
+                      />
+                    </span>
+                  ))}
+                  {sharedAccounts.length > 4 && (
+                    <span className="grid size-8 place-items-center rounded-full bg-ink-100 text-[10px] font-bold text-ink-700 ring-2 ring-white dark:bg-ink-700 dark:text-ink-100 dark:ring-ink-950">
+                      +{sharedAccounts.length - 4}
+                    </span>
+                  )}
+                </span>
+              </button>
+            )}
             <Button
               size="sm"
               icon={Users}

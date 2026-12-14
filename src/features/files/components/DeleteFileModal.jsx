@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
@@ -6,6 +6,13 @@ import Button from '../../../components/ui/Button';
 export default function DeleteFileModal({ open, onClose, file, onConfirm }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (open) {
+      setDeleting(false);
+      setError(null);
+    }
+  }, [open, file?.id]);
 
   if (!file) return null;
 
@@ -18,6 +25,8 @@ export default function DeleteFileModal({ open, onClose, file, onConfirm }) {
         setError(res.error.message || 'Failed to delete file');
         setDeleting(false);
       } else {
+        setDeleting(false);
+        setError(null);
         onClose();
       }
     } catch (err) {
@@ -31,7 +40,7 @@ export default function DeleteFileModal({ open, onClose, file, onConfirm }) {
       open={open}
       onClose={onClose}
       title="Delete File"
-      description="This action cannot be undone."
+      description="Move this file to Trash. Space owners hide it from every member; other members hide it only from their own view."
       size="sm"
       footer={
         <div className="flex w-full items-center justify-end gap-2">
@@ -60,9 +69,9 @@ export default function DeleteFileModal({ open, onClose, file, onConfirm }) {
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5 dark:border-rose-900/40 dark:bg-rose-500/5">
           <AlertTriangle className="size-5 shrink-0 text-rose-600 dark:text-rose-400" />
           <div className="text-xs text-rose-800 dark:text-rose-200">
-            <p className="font-semibold">Permanent deletion</p>
+            <p className="font-semibold">Move to Trash</p>
             <p className="mt-0.5">
-              Are you sure you want to delete <span className="font-semibold">“{file.title || file.name || file.file_name}”</span> from your storage?
+              Move <span className="font-semibold">“{file.title || file.name || file.file_name}”</span> to Trash? If you own the Space, it will disappear for every member until restored.
             </p>
           </div>
         </div>

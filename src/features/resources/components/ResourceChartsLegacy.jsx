@@ -36,7 +36,7 @@ export function ActivityChart({ data = [], height = 260 }) {
 const STATUS_COLORS = { todo: '#a27cec', in_progress: '#3b8beb', done: '#22ad80', cancelled: '#f26d3d' };
 const STATUS_LABELS = { todo: 'To do', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' };
 
-export function TaskStatusChart({ usage = {}, height = 220 }) {
+export function TaskStatusChart({ usage = {}, height = 220, plainIcon = false }) {
   const t = useChartTheme();
   const total = usage.tasks_total || 0;
   const doneCount = usage.done || 0;
@@ -56,6 +56,7 @@ export function TaskStatusChart({ usage = {}, height = 220 }) {
       subtitle={`${total} tasks · ${donePct}% done`}
       icon={PieIcon}
       height={height}
+      plainIcon={plainIcon}
       footer={
         <ChartLegend
           items={rows.map((r) => ({

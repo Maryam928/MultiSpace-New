@@ -36,7 +36,7 @@ import {
   taskErrorMessage,
   updateMyTaskAssignment,
 } from '../services/tasks.service';
-import { hasAssignees, personalTaskView } from '../lib/taskAssignees';
+import { hasAssignees, isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
 
 const DEFAULT_FILTERS = { query: '', status: 'all', priority: 'all', sort: 'priority', space: 'all' };
 
@@ -80,9 +80,11 @@ export default function TasksPage() {
 
   useEffect(() => {
     if (!location.state?.quickAddTask) return;
-    setCreateOpen(true);
+    if (scoped && !workspace) return;
+    const readOnlyTarget = scoped && (workspace.my_role === 'viewer' || workspace.is_readonly);
+    if (!readOnlyTarget) setCreateOpen(true);
     navigate(location.pathname, { replace: true, state: null });
-  }, [location.pathname, location.state, navigate]);
+  }, [location.pathname, location.state, navigate, scoped, workspace]);
 
   const fetchTasks = useCallback(async () => {
     if (!user?.id) return;
@@ -113,6 +115,27 @@ export default function TasksPage() {
   }, [fetchTasks]);
 
   useEffect(() => {
+    const onSharedVisibilityChange = (event) => {
+      const detail = event.detail || {};
+      if (detail.kind === 'task' && detail.hidden) {
+        setSelected((current) => current?.id === detail.id ? null : current);
+        setEditingTask((current) => current?.id === detail.id ? null : current);
+        setDeletingTask((current) => current?.id === detail.id ? null : current);
+      }
+      if (detail.kind === 'space' && detail.hidden) {
+        setSelected((current) => current?.workspace_id === detail.id ? null : current);
+        setEditingTask((current) => current?.workspace_id === detail.id ? null : current);
+        setDeletingTask((current) => current?.workspace_id === detail.id ? null : current);
+      }
+      if (!scoped || !detail.workspaceId || detail.workspaceId === workspaceId || detail.kind === 'space') {
+        fetchTasks();
+      }
+    };
+    window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+    return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+  }, [fetchTasks, scoped, workspaceId]);
+
+  useEffect(() => {
     const onFocusUpdated = (e) => {
       const { taskId, task: updatedPatch, focus_seconds: nextFocusSeconds } = e.detail || {};
       if (!taskId) return;
@@ -129,8 +152,28 @@ export default function TasksPage() {
     return () => window.removeEventListener('ms:task-focus-updated', onFocusUpdated);
   }, []);
 
+  const canManageTask = (task) => {
+    const taskSpace = task?.workspace_id ? getSpace(task.workspace_id) : null;
+    if (!taskSpace || taskSpace.is_readonly) return false;
+    if (taskSpace.my_role === 'owner') return true;
+    if (taskSpace.my_role !== 'editor') return false;
+    // The Space Task Manager is collaborative for Editors; the global view is
+    // personal and is filtered to this user's own assignments below.
+    return scoped || Boolean(personalTaskView(task, user?.id));
+  };
+  const taskManagerTasks = scoped
+    ? tasks
+    : tasks.flatMap((task) => {
+        const taskSpace = task?.workspace_id ? getSpace(task.workspace_id) : null;
+        if (!taskSpace || taskSpace.is_readonly || !['owner', 'editor'].includes(taskSpace.my_role)) return [];
+        const personalTask = personalTaskView(task, user?.id);
+        return personalTask ? [personalTask] : [];
+      });
+  const writableWorkspaces = workspaces.filter((space) => space.my_role && space.my_role !== 'viewer' && !space.is_readonly);
+
   const handleSaveTask = async (data, initialTask) => {
     if (initialTask) {
+      if (!canManageTask(initialTask)) return { error: new Error('This task is read-only in this Space.') };
       // Edit existing task
       const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
         title: data.title,
@@ -164,6 +207,9 @@ export default function TasksPage() {
       // Keep the window open and show the problem inside it.
       return { error: new Error('Please choose the space this task belongs to.') };
     }
+    if (!canManageTask({ workspace_id: targetSpace })) {
+      return { error: new Error('You do not have permission to create tasks in this Space.') };
+    }
 
     const { data: created, error: apiErr } = await createTask({
       userId: user.id,
@@ -192,8 +238,9 @@ export default function TasksPage() {
   };
 
   const handleToggleStatus = async (task) => {
-    // A task shared by several people: the checkbox completes or reopens MY part only.
-    const shared = hasAssignees(task) && task.assignees.length > 1;
+    if (!canManageTask(task) || !isTaskAssignee(task, user?.id)) return;
+    // Status is personal for every assigned task, including a single assignee.
+    const shared = hasAssignees(task);
     const personal = shared ? personalTaskView(task, user.id) : null;
     if (shared && !personal) {
       toast({ title: t('tasks.assignees.saveError'), description: t('tasks.assignees.error.task_not_assignee'), type: 'error' });
@@ -221,7 +268,8 @@ export default function TasksPage() {
   };
 
   const handleConfirmDelete = async (task) => {
-    const { error: apiErr } = await softDeleteTask(task, user.id);
+    if (!canManageTask(task)) return { error: new Error('This task is read-only in this Space.') };
+    const { error: apiErr, shared } = await softDeleteTask(task, user.id);
     if (apiErr) {
       toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
       return { error: apiErr };
@@ -232,7 +280,9 @@ export default function TasksPage() {
     if (selected?.id === task.id) setSelected(null);
     toast({
       title: 'Task moved to trash',
-      description: `“${task.title}” unlinked.`,
+      description: shared
+        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
+        : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
         label: 'Undo',
@@ -248,8 +298,8 @@ export default function TasksPage() {
   };
 
   const inSpace = scoped || filters.space === 'all'
-    ? tasks
-    : tasks.filter((t) => t.workspace_id === filters.space);
+    ? taskManagerTasks
+    : taskManagerTasks.filter((t) => t.workspace_id === filters.space);
 
   const visible = useMemo(() => {
     const q = filters.query.trim().toLowerCase();
@@ -270,19 +320,34 @@ export default function TasksPage() {
     cancelled: inSpace.filter((t) => t.status === 'cancelled').length,
   };
 
-  const isReadOnly = scoped && (workspace?.my_role === 'viewer' || workspace?.is_readonly);
+  const isReadOnly = scoped && (!workspace || workspace.my_role === 'viewer' || workspace.is_readonly);
+  const isViewerSpace = scoped && Boolean(workspace && (workspace.my_role === 'viewer' || workspace.is_readonly));
+  const selectedTaskReadOnly = selected ? !canManageTask(selected) : true;
+  const canCreateTask = scoped ? !isReadOnly : writableWorkspaces.length > 0;
+  const canOpenTrash = !isReadOnly && (scoped || writableWorkspaces.length > 0);
+  useEffect(() => {
+    if (!canOpenTrash) setTrashOpen(false);
+  }, [canOpenTrash]);
+  useEffect(() => {
+    if (!isViewerSpace) return;
+    setCreateOpen(false);
+    setEditingTask(null);
+    setDeletingTask(null);
+  }, [isViewerSpace]);
 
   const actions = (
     <>
-      <Button
-        variant="secondary"
-        icon={Trash2}
-        onClick={() => setTrashOpen(true)}
-        className="h-10"
-      >
-        {t('files.trash') || 'Trash'}
-      </Button>
-      {!isReadOnly && (
+      {canOpenTrash && (
+        <Button
+          variant="secondary"
+          icon={Trash2}
+          onClick={() => setTrashOpen(true)}
+          className="h-10"
+        >
+          {t('files.trash') || 'Trash'}
+        </Button>
+      )}
+      {canCreateTask && (
         <Button icon={Plus} onClick={() => setCreateOpen(true)} className="h-10 px-4">
           {t('tasks.add')}
         </Button>
@@ -340,7 +405,7 @@ export default function TasksPage() {
           ]}
         />
         <span className="text-xs text-ink-400 hidden sm:inline">
-          {t('tasks.totalCount', { n: tasks.length })}
+          {t('tasks.totalCount', { n: taskManagerTasks.length })}
         </span>
       </div>
 
@@ -364,7 +429,7 @@ export default function TasksPage() {
       {activeTab === 'scheduler' ? (
         <div className="space-y-6">
         <SmartPlanner
-          tasks={tasks}
+          tasks={taskManagerTasks}
           onTasksChange={setTasks}
           scoped={scoped}
           workspaceId={scoped ? workspaceId : null}
@@ -386,7 +451,7 @@ export default function TasksPage() {
                   ? null
                   : [
                       { value: 'all', label: 'All spaces' },
-                      ...workspaces.map((w) => ({ value: w.id, label: w.name })),
+                      ...writableWorkspaces.map((w) => ({ value: w.id, label: w.name })),
                     ]
               }
             />
@@ -400,15 +465,15 @@ export default function TasksPage() {
           ) : visible.length === 0 ? (
             <EmptyState
               icon={ListTodo}
-              title={tasks.length === 0 ? 'No tasks yet' : 'No tasks match'}
+              title={taskManagerTasks.length === 0 ? 'No tasks yet' : 'No tasks match'}
               description={
-                tasks.length === 0
+                taskManagerTasks.length === 0
                   ? 'Get started by creating your first task in this space.'
                   : 'Try a different search or filter.'
               }
               action={
-                tasks.length === 0 ? (
-                  !isReadOnly ? (
+                  taskManagerTasks.length === 0 ? (
+                  canCreateTask ? (
                     <Button icon={Plus} onClick={() => setCreateOpen(true)}>
                       Create task
                     </Button>
@@ -425,8 +490,11 @@ export default function TasksPage() {
               tasks={visible}
               onSelect={setSelected}
               onEdit={!isReadOnly ? (t) => setEditingTask(t) : undefined}
-              onDelete={!isReadOnly ? (t) => setDeletingTask(t) : undefined}
+              onDelete={!isReadOnly ? (task) => canManageTask(task) && setDeletingTask(task) : undefined}
               onToggleStatus={!isReadOnly ? handleToggleStatus : undefined}
+              canToggleStatus={(task) => canManageTask(task) && isTaskAssignee(task, user?.id)}
+              canEditTask={canManageTask}
+              canDeleteTask={canManageTask}
               showSpace={!scoped}
               getSpace={getSpace}
             />
@@ -468,13 +536,13 @@ export default function TasksPage() {
               task={selected}
               onClose={() => setSelected(null)}
               onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
-              onMarkDone={!isReadOnly ? () => handleToggleStatus(selected) : undefined}
-              onDelete={!isReadOnly ? () => {
+              onMarkDone={!selectedTaskReadOnly && isTaskAssignee(selected, user?.id) ? () => handleToggleStatus(selected) : undefined}
+              onDelete={!selectedTaskReadOnly ? () => {
                 const t = selected;
                 setSelected(null);
                 setDeletingTask(t);
               } : undefined}
-              onEdit={!isReadOnly ? (t) => {
+              onEdit={!selectedTaskReadOnly ? (t) => {
                 setSelected(null);
                 setEditingTask(t);
               } : undefined}
@@ -487,7 +555,7 @@ export default function TasksPage() {
         initialTask={editingTask}
         workspaceId={scoped ? workspaceId : null}
         defaultWorkspaceId={!scoped && filters.space !== 'all' ? filters.space : null}
-        workspaces={workspaces}
+        workspaces={scoped ? workspaces : writableWorkspaces}
         onClose={() => {
           setCreateOpen(false);
           setEditingTask(null);
@@ -505,7 +573,7 @@ export default function TasksPage() {
 
       {/* Trash Bin Modal */}
       <TrashBinModal
-        open={trashOpen}
+        open={trashOpen && canOpenTrash}
         onClose={() => setTrashOpen(false)}
         onRestored={() => {
           fetchTasks();

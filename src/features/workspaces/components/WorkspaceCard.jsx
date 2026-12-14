@@ -25,12 +25,12 @@ const ACCENT_TO_BAR = {
  * Summary card for one space.
  * Whole card opens the space; three-dot menu allows editing or deleting.
  */
-export default function WorkspaceCard({ workspace, compact = false, onEdit, onDelete }) {
+export default function WorkspaceCard({ workspace, usage: suppliedUsage, compact = false, onEdit, onDelete }) {
   const { getUsageFor } = useWorkspaces();
   const { lang, t } = useT();
   const navigate = useNavigate();
 
-  const usage = getUsageFor ? getUsageFor(workspace.id) : {
+  const usage = suppliedUsage || (getUsageFor ? getUsageFor(workspace.id) : {
     tasks_total: 0,
     todo: 0,
     in_progress: 0,
@@ -38,7 +38,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
     cancelled: 0,
     files_count: 0,
     overdue: 0,
-  };
+  });
 
   const accent = getAccent(workspace.color);
   const active = usage.tasks_total - usage.cancelled;
@@ -115,6 +115,7 @@ export default function WorkspaceCard({ workspace, compact = false, onEdit, onDe
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="truncate text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h3>
             {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
+            {workspace.my_role === 'editor' && <Badge tone="neutral">{t('invites.role.editor')}</Badge>}
             {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
           </div>
           {!compact && (

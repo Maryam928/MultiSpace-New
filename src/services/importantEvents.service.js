@@ -16,11 +16,22 @@ function isMissingTable(error, table) {
   return error.code === '42P01' || error.code === 'PGRST205' || (message.includes(table) && /not find|does not exist/i.test(message));
 }
 
-export async function listImportantEvents(workspaceId = null) {
+export async function listImportantEvents(workspaceId = null, userId = null) {
   const run = (columns) => {
     let query = supabase.from('important_events').select(columns);
-    // A Space view must never include personal/unscoped events or another Space's events.
-    if (workspaceId) query = query.eq('workspace_id', workspaceId);
+    if (workspaceId && userId) {
+      // In a Space schedule, load that Space's shared events plus the caller's
+      // own events (which remain private Busy blocks there). RLS still decides
+      // which shared events a Viewer is allowed to read.
+      const isUuid = (value) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(String(value));
+      if (isUuid(workspaceId) && isUuid(userId)) {
+        query = query.or(`workspace_id.eq.${workspaceId},user_id.eq.${userId}`);
+      } else {
+        query = query.eq('workspace_id', workspaceId);
+      }
+    } else if (workspaceId) {
+      query = query.eq('workspace_id', workspaceId);
+    }
     return query.order('starts_at', { ascending: true });
   };
   const res = await run(COLUMNS);

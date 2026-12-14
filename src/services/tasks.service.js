@@ -4,7 +4,7 @@
  * Handles task management for individual spaces using Supabase.
  */
 import { supabase } from '../lib/supabase';
-import { hideItem, unhideItem, purgeEntity } from './hiddenItems.service';
+import { hideItem, unhideItem, purgeEntity, setOwnerSharedItemVisibility, isMissingSharedVisibilitySupport } from './hiddenItems.service';
 import {
   applyFinalizedFocusToTask,
   applyFocusCheckpointToTask,
@@ -59,6 +59,36 @@ export async function setTaskAssignees(taskId, userIds) {
   const res = await supabase.rpc('set_task_assignees', { p_task_id: taskId, p_user_ids: ids });
   if (res.error) return { data: null, error: res.error };
   return getTaskById(taskId);
+}
+
+/** Add the signed-in owner/editor to a shared task without replacing other assignees. */
+export async function assignTaskToMe(task, userId) {
+  if (!task?.id || !userId) return { data: null, error: new Error('Missing task or user') };
+  const ids = hasAssignees(task)
+    ? task.assignees.map((a) => String(a.user_id))
+    : [task.user_id, userId].filter(Boolean).map(String);
+  if (ids.includes(String(userId))) return getTaskById(task.id);
+  return setTaskAssignees(task.id, [...ids, String(userId)]);
+}
+
+/** Remove only the signed-in user's assignment; keep one eligible assignee on the task. */
+export async function removeMyTaskAssignment(task, userId) {
+  if (!task?.id || !userId || !hasAssignees(task)) {
+    return { data: null, error: new Error('This task has no removable personal assignment.') };
+  }
+  const ids = task.assignees.map((a) => String(a.user_id));
+  if (!ids.includes(String(userId))) return { data: null, error: new Error('You are not assigned to this task.') };
+  const remaining = ids.filter((id) => id !== String(userId));
+  if (!remaining.length) {
+    // The task model intentionally keeps at least one assignee. Return it to
+    // its creator when possible; otherwise ask the user to assign someone first.
+    const creatorId = task.user_id ? String(task.user_id) : null;
+    if (!creatorId || creatorId === String(userId)) {
+      return { data: null, error: new Error('Assign another person before removing yourself.') };
+    }
+    remaining.push(creatorId);
+  }
+  return setTaskAssignees(task.id, remaining);
 }
 
 /** Updates the caller's OWN part of a task: status ('todo'|'in_progress'|'done') and/or estimate. */
@@ -205,6 +235,10 @@ export async function getAllTasksForUser(userId) {
 
 export async function createTask({ userId, workspaceId, title, description, status, priority, estimatedMinutes, deadline, arrivalAt, assigneeIds }) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
+  const deadlineMs = deadline ? new Date(deadline).getTime() : NaN;
+  if (!Number.isFinite(deadlineMs)) {
+    return { data: null, error: new Error('A valid task deadline is required.') };
+  }
 
   const est = estimatedMinutes !== undefined ? Math.max(0, Number(estimatedMinutes) || 0) : 30;
   const baseRow = {
@@ -215,7 +249,7 @@ export async function createTask({ userId, workspaceId, title, description, stat
     status: status || 'todo',
     priority: priority ? Number(priority) : 3,
     estimated_minutes: est,
-    deadline: deadline ? new Date(deadline).toISOString() : null,
+    deadline: new Date(deadlineMs).toISOString(),
     arrival_at: arrivalAt ? new Date(arrivalAt).toISOString() : new Date().toISOString(),
   };
 
@@ -264,6 +298,13 @@ export async function createTask({ userId, workspaceId, title, description, stat
 export async function updateTask(taskId, userId, patch) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
 
+  if (patch.deadline !== undefined) {
+    const deadlineMs = patch.deadline ? new Date(patch.deadline).getTime() : NaN;
+    if (!Number.isFinite(deadlineMs)) {
+      return { data: null, error: new Error('A valid task deadline is required.') };
+    }
+  }
+
   const updates = {
     updated_at: new Date().toISOString(),
   };
@@ -288,7 +329,7 @@ export async function updateTask(taskId, userId, patch) {
   if (patch.originalEstimatedMinutes !== undefined) {
     updates.original_estimated_minutes = Math.max(0, Number(patch.originalEstimatedMinutes) || 0);
   }
-  if (patch.deadline !== undefined) updates.deadline = patch.deadline ? new Date(patch.deadline).toISOString() : null;
+  if (patch.deadline !== undefined) updates.deadline = new Date(patch.deadline).toISOString();
   if (patch.arrivalAt !== undefined || patch.arrival_at !== undefined) {
     const rawArr = patch.arrivalAt ?? patch.arrival_at;
     updates.arrival_at = rawArr ? new Date(rawArr).toISOString() : new Date().toISOString();
@@ -624,12 +665,35 @@ export async function deleteTask(taskId, userId, options) {
   return purgeEntity('task', taskId, options);
 }
 
-/** "Move to trash": hides the task for the current user only. */
+/** Space writers hide a task for every member; read-only members hide it personally. */
 export async function softDeleteTask(task, userId) {
+  if (task?.workspace_id && userId) {
+    const shared = await setOwnerSharedItemVisibility({ type: 'task', id: task.id, isHidden: true, userId });
+    if (shared.error) return { error: shared.error };
+    if (shared.shared) return { error: null, shared: true };
+  }
   return hideItem({ type: 'task', id: task.id, workspaceId: task.workspace_id, userId });
 }
 
-/** Restores a task the current user had hidden. */
+/** Restores the owner's shared hide, or the caller's personal hide. */
 export async function restoreTask(taskId, userId) {
+  if (supabase && userId) {
+    const hidden = await supabase
+      .from('user_hidden_items')
+      .select('workspace_id')
+      .eq('user_id', userId)
+      .eq('entity_type', 'task')
+      .eq('entity_id', taskId)
+      .maybeSingle();
+    if (hidden.error) return { error: hidden.error };
+    if (hidden.data?.workspace_id) {
+      const shared = await setOwnerSharedItemVisibility({ type: 'task', id: taskId, isHidden: false, userId });
+      if (shared.error) {
+        if (isMissingSharedVisibilitySupport(shared.error)) return unhideItem({ type: 'task', id: taskId, userId });
+        return { error: shared.error };
+      }
+      if (shared.shared) return { error: null };
+    }
+  }
   return unhideItem({ type: 'task', id: taskId, userId });
 }

@@ -14,9 +14,9 @@ import FocusPage from '../pages/FocusPage';
 import { SpaceSchedulerPage, SpaceNotesPage, SpaceDeadlinesPage } from '../pages/SpaceExtrasPages';
 import SettingsPage from '../pages/SettingsPage';
 import JourneyPage from '../pages/JourneyPage';
-import ContactsPage from '../pages/ContactsPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import AnimatedLogo from '../components/ui/AnimatedLogo';
+import SpaceContentGate from '../features/workspaces/components/SpaceContentGate';
 
 // MIA is loaded only when a space's MIA tab is opened.
 const SpaceMiaPage = lazy(() => import('../pages/SpaceMiaPage'));
@@ -56,15 +56,18 @@ export default function AppRoutes() {
       <Route path="/app" element={<AppShell />}>
         <Route index element={<DashboardPage />} />
         <Route path="spaces" element={<MySpacesPage />} />
-        <Route path="contacts" element={<ContactsPage />} />
-        <Route
-          path="chat/:conversationId?"
-          element={(
-            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
-              <ChatPage />
-            </Suspense>
-          )}
-        />
+        {/* Contacts are a tab of the Chat page; both paths render the same page. */}
+        {['contacts', 'chat/:conversationId?'].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={(
+              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
+                <ChatPage />
+              </Suspense>
+            )}
+          />
+        ))}
         <Route path="tasks" element={<TasksPage />} />
         <Route path="journey" element={<JourneyPage />} />
         <Route path="focus" element={<FocusPage />} />
@@ -91,15 +94,15 @@ export default function AppRoutes() {
               </Suspense>
             }
           />
-          <Route path="tasks" element={<TasksPage />} />
-          <Route path="focus" element={<FocusPage />} />
-          <Route path="files" element={<FilesPage />} />
-          <Route path="vault" element={<CodeVaultPage />} />
-          <Route path="apps" element={<ConnectedAppsPage />} />
+          <Route path="tasks" element={<SpaceContentGate area="tasks"><TasksPage /></SpaceContentGate>} />
+          <Route path="focus" element={<SpaceContentGate area="tasks"><FocusPage /></SpaceContentGate>} />
+          <Route path="files" element={<SpaceContentGate area="files"><FilesPage /></SpaceContentGate>} />
+          <Route path="vault" element={<SpaceContentGate area="code_vault"><CodeVaultPage /></SpaceContentGate>} />
+          <Route path="apps" element={<SpaceContentGate area="connected_apps"><ConnectedAppsPage /></SpaceContentGate>} />
           <Route path="resources" element={<ResourcesPage />} />
-          <Route path="scheduler" element={<SpaceSchedulerPage />} />
-          <Route path="notes" element={<SpaceNotesPage />} />
-          <Route path="deadlines" element={<SpaceDeadlinesPage />} />
+          <Route path="scheduler" element={<SpaceContentGate area="smart_scheduling"><SpaceSchedulerPage /></SpaceContentGate>} />
+          <Route path="notes" element={<SpaceContentGate area="notes"><SpaceNotesPage /></SpaceContentGate>} />
+          <Route path="deadlines" element={<SpaceContentGate area="tasks"><SpaceDeadlinesPage /></SpaceContentGate>} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

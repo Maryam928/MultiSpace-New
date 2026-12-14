@@ -21,10 +21,10 @@ export default function FileUploadModal({
   const [selectedFile, setSelectedFile] = useState(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('General');
-  const [priority, setPriority] = useState(2);
+  const [priority, setPriority] = useState('');
   const [personalNote, setPersonalNote] = useState('');
   const [deadline, setDeadline] = useState('');
-  const [status, setStatus] = useState('todo');
+  const [status, setStatus] = useState('');
   const [createLinkedTask, setCreateLinkedTask] = useState(false);
   const [selectedWorkspace, setSelectedWorkspace] = useState('');
   const [error, setError] = useState(null);
@@ -48,10 +48,10 @@ export default function FileUploadModal({
         setTitle('');
       }
       setCategory('General');
-      setPriority(2);
+      setPriority('');
       setPersonalNote('');
       setDeadline('');
-      setStatus('todo');
+      setStatus('');
       setCreateLinkedTask(false);
       setSelectedWorkspace(workspaceId || (workspaces[0]?.id || ''));
       setError(null);
@@ -89,6 +89,10 @@ export default function FileUploadModal({
       setError('Please select a space for this file.');
       return;
     }
+    if (createLinkedTask && (!priority || !status || !deadline)) {
+      setError('Choose a task priority, status, and deadline before creating the linked task.');
+      return;
+    }
 
     setUploading(true);
     setError(null);
@@ -99,10 +103,10 @@ export default function FileUploadModal({
         workspaceId: targetSpace,
         title: title.trim() || selectedFile.name,
         category,
-        priority: Number(priority),
+        priority: createLinkedTask ? Number(priority) : null,
         personalNote: personalNote.trim() || null,
-        deadline: deadline ? new Date(deadline).toISOString() : null,
-        status,
+        deadline: createLinkedTask && deadline ? new Date(deadline).toISOString() : null,
+        status: createLinkedTask ? status : null,
         createLinkedTask,
       });
 
@@ -134,7 +138,7 @@ export default function FileUploadModal({
             type="submit"
             form="file-upload-form"
             loading={uploading}
-            disabled={!selectedFile}
+            disabled={!selectedFile || (createLinkedTask && (!priority || !status))}
             icon={Upload}
           >
             Upload File
@@ -209,45 +213,14 @@ export default function FileUploadModal({
           />
         </Field>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Category / Subject" htmlFor={catId}>
-            <Select
-              id={catId}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              options={FILE_CATEGORIES.map((c) => ({ value: c, label: c }))}
-            />
-          </Field>
-
-          <Field label="Priority" htmlFor={priorityId}>
-            <Select
-              id={priorityId}
-              value={priority}
-              onChange={(e) => setPriority(Number(e.target.value))}
-              options={PRIORITY_SELECT_OPTIONS}
-            />
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Status" htmlFor={statusId}>
-            <Select
-              id={statusId}
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              options={TASK_STATUSES}
-            />
-          </Field>
-
-          <Field label="Deadline (Optional)" htmlFor={dueId}>
-            <Input
-              id={dueId}
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-            />
-          </Field>
-        </div>
+        <Field label="Category / Subject" htmlFor={catId}>
+          <Select
+            id={catId}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            options={FILE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+          />
+        </Field>
 
         <Field label="Personal Note (Optional)" htmlFor={noteId}>
           <Input
@@ -276,6 +249,39 @@ export default function FileUploadModal({
               </p>
             </div>
           </label>
+          {createLinkedTask && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Task priority (Required)" htmlFor={priorityId}>
+                <Select
+                  id={priorityId}
+                  required
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  options={[{ value: '', label: 'Choose priority…' }, ...PRIORITY_SELECT_OPTIONS]}
+                />
+              </Field>
+              <Field label="Task status (Required)" htmlFor={statusId}>
+                <Select
+                  id={statusId}
+                  required
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  options={[{ value: '', label: 'Choose status…' }, ...TASK_STATUSES]}
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Task deadline (Required)" htmlFor={dueId}>
+                  <Input
+                    id={dueId}
+                    type="datetime-local"
+                    required
+                    value={deadline}
+                    onChange={(e) => setDeadline(e.target.value)}
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
         </div>
       </form>
     </Modal>

@@ -6,6 +6,8 @@ import Modal from '../../../components/ui/Modal';
 import Spinner from '../../../components/ui/Spinner';
 import { getMyWorkspaces } from '../../../services/workspaces.service';
 import { inviteContactToWorkspace } from '../../../services/chat.service';
+import { DEFAULT_SPACE_VIEW_PERMISSIONS } from '../../../lib/spaceViewPermissions';
+import ViewerContentPermissionsFields from '../../workspaces/components/ViewerContentPermissionsFields';
 
 export default function ShareSpaceModal({ open, onClose, conversationId, recipientUserId, userId, t, onShared }) {
   const [spaces, setSpaces] = useState([]);
@@ -13,6 +15,7 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
   const [spacesError, setSpacesError] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [role, setRole] = useState('viewer');
+  const [viewPermissions, setViewPermissions] = useState({ ...DEFAULT_SPACE_VIEW_PERMISSIONS });
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorKey, setErrorKey] = useState('');
@@ -38,6 +41,7 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
     if (!open) return;
     setSelectedId('');
     setRole('viewer');
+    setViewPermissions({ ...DEFAULT_SPACE_VIEW_PERMISSIONS });
     setConfirming(false);
     setErrorKey('');
     setResultKey('');
@@ -56,6 +60,7 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
         workspaceId: selectedSpace.id,
         recipientUserId,
         role,
+        viewPermissions,
       });
       if (error) throw error;
       const key = {
@@ -155,6 +160,14 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
                 ))}
               </div>
             </fieldset>
+            {role === 'viewer' && (
+              <ViewerContentPermissionsFields
+                value={viewPermissions}
+                onChange={setViewPermissions}
+                t={t}
+                idPrefix="chat-share-view"
+              />
+            )}
           </>
         )}
       </div>

@@ -57,13 +57,14 @@ export async function getRelatedProfiles(userIds) {
   return supabase.rpc('get_related_profiles', { p_user_ids: userIds });
 }
 
-export async function inviteContactToWorkspace({ conversationId, workspaceId, recipientUserId, role }) {
+export async function inviteContactToWorkspace({ conversationId, workspaceId, recipientUserId, role, viewPermissions }) {
   if (!supabase) return unavailable();
   return supabase.rpc('invite_contact_to_workspace', {
     p_conversation_id: conversationId,
     p_workspace_id: workspaceId,
     p_recipient_user_id: recipientUserId,
     p_role: role,
+    p_view_permissions: viewPermissions,
   });
 }
 

@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Download, Eye, Pencil, Trash2, CheckCircle2, ListTodo, Calendar, Tag, FileText } from 'lucide-react';
+import { Download, Eye, Pencil, Trash2, ListTodo } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
-import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
-import DueLabel from '../../tasks/components/DueLabel';
 import FileTypeIcon, { fileKind } from './FileTypeIcon';
 import { FILE_CATEGORIES } from '../../../services/files.service';
-import { TASK_STATUSES } from '../../../lib/constants';
 import { PRIORITY_SELECT_OPTIONS } from '../../tasks/components/TaskModal';
+import { TASK_STATUSES } from '../../../lib/constants';
 import { formatBytes } from '../../../utils/format';
 
 export default function FileDetailsModal({
@@ -20,6 +18,7 @@ export default function FileDetailsModal({
   onDelete,
   onUpdateMetadata,
   onConvertToTask,
+  readOnly = false,
   folderOptions = null,
   folderLabel = 'Folder',
   onMove,
@@ -27,10 +26,11 @@ export default function FileDetailsModal({
   const [isEditing, setIsEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('General');
-  const [priority, setPriority] = useState(2);
   const [personalNote, setPersonalNote] = useState('');
-  const [deadline, setDeadline] = useState('');
-  const [status, setStatus] = useState('todo');
+  const [showConvertOptions, setShowConvertOptions] = useState(false);
+  const [convertPriority, setConvertPriority] = useState('');
+  const [convertStatus, setConvertStatus] = useState('');
+  const [convertDeadline, setConvertDeadline] = useState('');
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
 
@@ -38,13 +38,18 @@ export default function FileDetailsModal({
     if (file) {
       setTitle(file.title || file.name || file.file_name || '');
       setCategory(file.category || 'General');
-      setPriority(Number(file.priority) || 2);
       setPersonalNote(file.personal_note || file.personalNote || '');
-      setDeadline(file.deadline ? file.deadline.slice(0, 16) : '');
-      setStatus(file.status || 'todo');
+      setShowConvertOptions(false);
+      setConvertPriority('');
+      setConvertStatus('');
+      setConvertDeadline('');
       setIsEditing(false);
     }
   }, [file]);
+
+  useEffect(() => {
+    if (readOnly) setIsEditing(false);
+  }, [readOnly]);
 
   if (!file) return null;
 
@@ -55,10 +60,7 @@ export default function FileDetailsModal({
       await onUpdateMetadata?.(file.id, {
         title: title.trim(),
         category,
-        priority: Number(priority),
         personalNote: personalNote.trim() || null,
-        deadline: deadline ? new Date(deadline).toISOString() : null,
-        status,
       });
       setIsEditing(false);
     } finally {
@@ -67,9 +69,14 @@ export default function FileDetailsModal({
   };
 
   const handleConvert = async () => {
+    if (!convertStatus || !convertPriority || !convertDeadline) return;
     setConverting(true);
     try {
-      await onConvertToTask?.(file);
+      await onConvertToTask?.(file, {
+        status: convertStatus,
+        priority: Number(convertPriority),
+        deadline: convertDeadline ? new Date(convertDeadline).toISOString() : null,
+      });
     } finally {
       setConverting(false);
     }
@@ -80,7 +87,7 @@ export default function FileDetailsModal({
       open={Boolean(file)}
       onClose={onClose}
       title={isEditing ? 'Edit File Details' : (file.title || file.name || file.file_name)}
-      description={isEditing ? 'Update metadata, category, and task parameters.' : `${fileKind(file.mime_type).label} · ${formatBytes(file.file_size || file.size_bytes)}`}
+      description={isEditing ? 'Update file details and metadata.' : `${fileKind(file.mime_type).label} · ${formatBytes(file.file_size || file.size_bytes)}`}
       size="md"
       footer={
         <div className="flex w-full items-center justify-between gap-2">
@@ -99,6 +106,7 @@ export default function FileDetailsModal({
                 variant="ghost"
                 icon={Trash2}
                 onClick={() => onDelete?.(file)}
+                disabled={readOnly || !onDelete}
                 className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
               >
                 Delete
@@ -109,6 +117,7 @@ export default function FileDetailsModal({
                   variant="secondary"
                   icon={Pencil}
                   onClick={() => setIsEditing(true)}
+                  disabled={readOnly || !onUpdateMetadata}
                 >
                   Edit
                 </Button>
@@ -142,41 +151,13 @@ export default function FileDetailsModal({
             />
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Category / Subject">
-              <Select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                options={FILE_CATEGORIES.map((c) => ({ value: c, label: c }))}
-              />
-            </Field>
-
-            <Field label="Priority">
-              <Select
-                value={priority}
-                onChange={(e) => setPriority(Number(e.target.value))}
-                options={PRIORITY_SELECT_OPTIONS}
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Status">
-              <Select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                options={TASK_STATUSES}
-              />
-            </Field>
-
-            <Field label="Deadline">
-              <Input
-                type="datetime-local"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-              />
-            </Field>
-          </div>
+          <Field label="Category / Subject">
+            <Select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              options={FILE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            />
+          </Field>
 
           <Field label="Personal Note">
             <Input
@@ -195,8 +176,6 @@ export default function FileDetailsModal({
                 {file.file_name || file.name}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <StatusBadge status={file.status || 'todo'} />
-                <PriorityBadge priority={file.priority || 2} compact />
                 <span className="rounded-md bg-ink-100 px-2 py-0.5 text-xs text-ink-600 dark:bg-ink-800 dark:text-ink-300 font-medium">
                   {file.category || 'General'}
                 </span>
@@ -241,14 +220,6 @@ export default function FileDetailsModal({
                 {new Date(file.created_at).toLocaleString()}
               </dd>
             </div>
-            {file.deadline && (
-              <div className="flex items-center justify-between py-2">
-                <dt className="text-ink-500">Deadline</dt>
-                <dd>
-                  <DueLabel date={file.deadline} />
-                </dd>
-              </div>
-            )}
           </dl>
 
           {/* Personal Note */}
@@ -264,17 +235,17 @@ export default function FileDetailsModal({
           )}
 
           {/* Task Integration Box */}
-          <div className="flex items-center justify-between rounded-2xl border border-brand-200/80 bg-brand-50/50 p-3.5 dark:border-brand-500/20 dark:bg-brand-500/5">
-            <div className="flex items-center gap-2.5">
+          <div className="rounded-2xl border border-brand-200/80 bg-brand-50/50 p-3.5 dark:border-brand-500/20 dark:bg-brand-500/5">
+            <div className="flex items-center justify-between gap-2.5">
               <ListTodo className="size-5 text-brand-600 dark:text-brand-400" />
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-ink-900 dark:text-white">
                   {file.linked_task_id ? 'Task Linked' : 'Task Integration'}
                 </p>
                 <p className="text-[11px] text-ink-500 dark:text-ink-400">
                   {file.linked_task_id
                     ? 'This document is connected to an active space task.'
-                    : 'Optionally convert this document into a trackable space task.'}
+                    : 'Convert this file into a task and choose its required priority and status.'}
                 </p>
               </div>
             </div>
@@ -282,11 +253,52 @@ export default function FileDetailsModal({
               <Button
                 size="sm"
                 variant="secondary"
-                loading={converting}
-                onClick={handleConvert}
+                onClick={() => setShowConvertOptions((visible) => !visible)}
+                disabled={readOnly || !onConvertToTask}
+                className="mt-3 ms-7"
               >
-                Convert to Task
+                {showConvertOptions ? 'Cancel conversion' : 'Convert to Task'}
               </Button>
+            )}
+            {!file.linked_task_id && showConvertOptions && (
+              <div className="mt-3 grid grid-cols-1 gap-3 border-t border-brand-200/70 pt-3 dark:border-brand-500/20 sm:grid-cols-2">
+                <Field label="Task priority (Required)">
+                  <Select
+                    required
+                    value={convertPriority}
+                    onChange={(e) => setConvertPriority(e.target.value)}
+                    options={[{ value: '', label: 'Choose priority…' }, ...PRIORITY_SELECT_OPTIONS]}
+                  />
+                </Field>
+                <Field label="Task status (Required)">
+                  <Select
+                    required
+                    value={convertStatus}
+                    onChange={(e) => setConvertStatus(e.target.value)}
+                    options={[{ value: '', label: 'Choose status…' }, ...TASK_STATUSES]}
+                  />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Task deadline (Required)">
+                    <Input
+                      type="datetime-local"
+                      required
+                      value={convertDeadline}
+                      onChange={(e) => setConvertDeadline(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <div className="flex justify-end gap-2 sm:col-span-2">
+                  <Button
+                    size="sm"
+                    loading={converting}
+                    disabled={!convertPriority || !convertStatus || !convertDeadline}
+                    onClick={handleConvert}
+                  >
+                    Create Task
+                  </Button>
+                </div>
+              </div>
             )}
           </div>
         </div>

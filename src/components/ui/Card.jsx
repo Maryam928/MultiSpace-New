@@ -19,12 +19,12 @@ export default function Card({ as: Tag = 'div', interactive = false, padded = tr
 }
 
 /** Title row for a card: title, optional subtitle and actions on the end side. */
-export function CardHeader({ title, subtitle, icon: Icon, action, className }) {
+export function CardHeader({ title, subtitle, icon: Icon, action, className, plainIcon = false }) {
   return (
     <div className={cn('mb-4 flex items-start justify-between gap-3', className)}>
       <div className="flex min-w-0 items-center gap-3">
         {Icon && (
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+          <span className={cn('grid size-9 shrink-0 place-items-center text-brand-600 dark:text-brand-300', !plainIcon && 'rounded-xl bg-brand-50 dark:bg-brand-500/15')}>
             <Icon className="size-[18px]" />
           </span>
         )}

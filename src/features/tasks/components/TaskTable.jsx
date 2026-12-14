@@ -34,6 +34,9 @@ export default function TaskTable({
   onEdit,
   onDelete,
   onToggleStatus,
+  canToggleStatus = null,
+  canEditTask = null,
+  canDeleteTask = null,
   showSpace = false,
   getSpace = null,
 }) {
@@ -181,7 +184,8 @@ export default function TaskTable({
                       onToggleStatus?.(task);
                     }}
                     title={done ? 'Mark as to do' : 'Mark as done'}
-                    className="inline-flex items-center justify-center rounded-lg p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink-800 dark:hover:bg-ink-800 dark:hover:text-ink-200"
+                    disabled={!onToggleStatus || (canToggleStatus && !canToggleStatus(task))}
+                    className="inline-flex items-center justify-center rounded-lg p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink-800 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-ink-800 dark:hover:text-ink-200 dark:disabled:hover:bg-transparent"
                   >
                     <StatusGlyph status={task.status} className="size-4.5" />
                   </button>
@@ -266,7 +270,8 @@ export default function TaskTable({
                         e.stopPropagation();
                         onEdit?.(task);
                       }}
-                      className="rounded-lg p-1.5 text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
+                      disabled={!onEdit || (canEditTask && !canEditTask(task))}
+                      className="rounded-lg p-1.5 text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-ink-800 dark:hover:text-ink-200 dark:disabled:hover:bg-transparent"
                       title="Edit task"
                     >
                       <Pencil className="size-4" />
@@ -277,7 +282,8 @@ export default function TaskTable({
                         e.stopPropagation();
                         onDelete?.(task);
                       }}
-                      className="rounded-lg p-1.5 text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                      disabled={!onDelete || (canDeleteTask && !canDeleteTask(task))}
+                      className="rounded-lg p-1.5 text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 dark:disabled:hover:bg-transparent"
                       title="Delete task"
                     >
                       <Trash2 className="size-4" />

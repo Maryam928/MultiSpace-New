@@ -5,7 +5,8 @@
  * Respects Row Level Security and filters by user_id.
  */
 import { supabase } from '../lib/supabase';
-import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs } from './hiddenItems.service';
+import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs, isSpaceOwnerForUser } from './hiddenItems.service';
+import { normalizeSpaceViewPermissions } from '../lib/spaceViewPermissions';
 
 const WORKSPACE_COLUMNS = 'id, user_id, name, description, icon, color, type, is_archived, created_at, updated_at';
 const SUSPENDED_SPACES_KEY = 'ms-suspended-spaces';
@@ -80,18 +81,22 @@ export async function getMyWorkspaces(userId) {
       .order('created_at', { ascending: true }),
     // RLS lets a member read only their own membership rows. `role` is the
     // source of truth for viewer / editor, so the UI never guesses it again.
-    supabase.from('workspace_members').select('workspace_id, role').eq('user_id', userId),
+    supabase.from('workspace_members').select('workspace_id, role, view_permissions').eq('user_id', userId),
   ]);
 
   if (spacesRes.error) return { data: [], error: spacesRes.error };
 
   const roles = new Map(
-    (membersRes.data || []).map((row) => [row.workspace_id, row.role]),
+    (membersRes.data || []).map((row) => [row.workspace_id, {
+      role: row.role,
+      view_permissions: normalizeSpaceViewPermissions(row.view_permissions),
+    }]),
   );
   return {
     data: (spacesRes.data || []).map((space) => ({
       ...space,
-      role: roles.get(space.id) || null,
+      role: roles.get(space.id)?.role || null,
+      view_permissions: roles.get(space.id)?.view_permissions || null,
     })),
     error: null,
   };
@@ -157,11 +162,24 @@ export async function updateWorkspace(workspaceId, userId, patch) {
     .single();
 }
 
-/**
- * "Move to trash" for a Space: hides it for the current user only.
- * Other members keep seeing it. workspaces.is_archived is no longer set here.
- */
+/** Space owners archive a Space for everyone; members can hide it personally. */
 export async function softDeleteWorkspace(space, userId) {
+  if (space?.id && userId) {
+    const owner = await isSpaceOwnerForUser(space.id, userId);
+    if (owner.error) return { error: owner.error };
+    if (owner.isOwner) {
+      const { data, error } = await supabase
+        .from('workspaces')
+        .update({ is_archived: true, updated_at: new Date().toISOString() })
+        .eq('id', space.id)
+        .eq('user_id', userId)
+        .select('id')
+        .maybeSingle();
+      if (error) return { error };
+      if (!data) return { error: new Error('Only the Space owner can delete this Space.') };
+      return { error: null, shared: true };
+    }
+  }
   return hideItem({ type: 'space', id: space.id, workspaceId: space.id, userId });
 }
 

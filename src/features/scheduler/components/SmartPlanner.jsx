@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -34,11 +34,12 @@ import {
   zonedParts,
   zonedTimeToUtc,
 } from '../../../lib/planning';
-import { createTask, friendlyTaskError, updateTask } from '../../../services/tasks.service';
-import { isTaskAssignee } from '../../../lib/taskAssignees';
+import { assignTaskToMe, createTask, friendlyTaskError, removeMyTaskAssignment, softDeleteTask, updateMyTaskAssignment, updateTask } from '../../../services/tasks.service';
+import { hasAssignees, isTaskAssignee, personalTaskView } from '../../../lib/taskAssignees';
 import { cn } from '../../../utils/cn';
 import { formatDurationLabel } from '../schedulerHelpers';
 import { usePlanningData } from '../usePlanningData';
+import { listSpacePeople } from '../../../services/invites.service';
 import TaskModal from '../../tasks/components/TaskModal';
 import ScheduleTimeline from './ScheduleTimeline';
 import AvailabilityModal from './AvailabilityModal';
@@ -47,6 +48,8 @@ import EventFormModal from './EventFormModal';
 import EventDetailsModal from './EventDetailsModal';
 import ScheduledTaskModal from './ScheduledTaskModal';
 import ScheduleGuideModal from './ScheduleGuideModal';
+import { useSpacePeople } from '../../tasks/components/AssigneeSelector';
+import DeleteTaskModal from '../../tasks/components/DeleteTaskModal';
 
 const ACTIVE_EVENT = (e) => !['cancelled', 'canceled', 'completed', 'done'].includes(String(e.status || '').toLowerCase());
 const PROBLEMS = [
@@ -71,21 +74,99 @@ const RISK_TYPES = new Set(['deadline_infeasible', 'deadline_at_risk', 'insuffic
  * Important Events. A proposal only; it never changes task dates or event times.
  * Task status, new tasks, events and preparation links are saved only on request.
  */
-export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped = false, workspaceId = null, workspaceName = '', onSelectTask = null }) {
+export default function SmartPlanner({
+  tasks = [],
+  onTasksChange = null,
+  scoped = false,
+  workspaceId = null,
+  workspaceName = '',
+  workspaceOwnerId = null,
+  readOnly = false,
+  onSelectTask = null,
+}) {
   const { t, lang } = useT();
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, displayName } = useAuth();
   const { getSpace, workspaces, refreshWorkspaces } = useWorkspaces();
   const navigate = useNavigate();
+  const { people: spacePeople } = useSpacePeople(scoped ? workspaceId : null);
+  const scheduleTasks = tasks;
+  const scheduleWorkspaceIds = useMemo(() => {
+    const authorizedIds = new Set((workspaces || []).map((space) => String(space.id)));
+    return [...new Set(scheduleTasks
+      .map((task) => task.workspace_id && String(task.workspace_id))
+      .filter((id) => id && authorizedIds.has(id)))].sort();
+  }, [scheduleTasks, workspaces]);
+  const [globalSpacePeople, setGlobalSpacePeople] = useState(() => new Map());
+  useEffect(() => {
+    let active = true;
+    if (scoped || scheduleWorkspaceIds.length === 0) {
+      setGlobalSpacePeople(new Map());
+      return () => { active = false; };
+    }
+    Promise.all(scheduleWorkspaceIds.map((id) => listSpacePeople(id)))
+      .then((results) => {
+        if (!active) return;
+        const names = new Map();
+        for (const { data, error } of results) {
+          if (error || !data) continue;
+          if (data.owner?.user_id && data.owner.display_name) names.set(String(data.owner.user_id), data.owner.display_name);
+          for (const member of data.members || []) {
+            if (member?.user_id && member.display_name) names.set(String(member.user_id), member.display_name);
+          }
+        }
+        setGlobalSpacePeople(names);
+      })
+      .catch(() => {
+        if (active) setGlobalSpacePeople(new Map());
+      });
+    return () => { active = false; };
+  }, [scoped, scheduleWorkspaceIds]);
+  const assigneeNames = useMemo(() => {
+    const names = new Map(globalSpacePeople);
+    if (user?.id && displayName) names.set(String(user.id), displayName);
+    if (spacePeople?.owner?.user_id) names.set(String(spacePeople.owner.user_id), spacePeople.owner.display_name);
+    for (const member of spacePeople?.members || []) {
+      if (member?.user_id) names.set(String(member.user_id), member.display_name);
+    }
+    return names;
+  }, [globalSpacePeople, spacePeople, user?.id, displayName]);
+  const canWriteSpace = (id) => {
+    if (readOnly) return false;
+    const space = getSpace?.(id);
+    return Boolean(space) && space.my_role !== 'viewer' && space.my_role !== 'member' && !space.is_readonly;
+  };
+  // The planner filters to the signed-in person's tasks by default; scoped
+  // Space schedules also retain the full list for reference rows.
   const locale = lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US';
   const dur = (m) => formatDurationLabel(m, lang);
 
-  const [view, setView] = useState('week');
+  const viewKey = `ms-schedule-view:${user?.id || 'anon'}`;
+  const [localView, setLocalView] = useState('week');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(viewKey);
+      setLocalView(saved === 'day' || saved === 'week' ? saved : 'week');
+    } catch {
+      setLocalView('week');
+    }
+  }, [viewKey]);
+  const view = localView;
+  const notifyPreferenceSave = (result) => {
+    if (result?.missing) toast({ title: t('schedule.preferences.needsUpdate'), type: 'info' });
+    else if (result?.error) toast({ title: t('schedule.preferences.saveError'), description: result.error.message, type: 'error' });
+  };
+  const changeView = async (next) => {
+    if (next !== 'day' && next !== 'week') return;
+    setLocalView(next);
+    try { localStorage.setItem(viewKey, next); } catch { /* per-user view preference is optional */ }
+  };
   const [offsetDays, setOffsetDays] = useState(0);
   const [includeOthers, setIncludeOthers] = useState(false);
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [eventForm, setEventForm] = useState({ open: false, event: null });
   const [taskForm, setTaskForm] = useState({ open: false, task: null });
+  const [deletingTask, setDeletingTask] = useState(null);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [selectedEventId, setSelectedEventId] = useState(null);
   // The guide opens by itself the first time someone visits the schedule.
@@ -122,7 +203,14 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   const viewStart = days[0].startMs;
   const viewEnd = days[days.length - 1].endMs;
 
-  const data = usePlanningData({ tasks, scoped, workspaceId, includeOthers, viewEnd });
+  const data = usePlanningData({
+    tasks: scheduleTasks,
+    scoped,
+    workspaceId,
+    includeOthers: scoped || includeOthers,
+    viewEnd,
+    readOnly,
+  });
   const { plan, availability, now } = data;
   if (availability.timeZone !== viewTz) setViewTz(availability.timeZone);
 
@@ -132,20 +220,40 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   const dayFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: tz }), [locale, tz]);
   const rangeFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: view === 'day' ? 'long' : undefined, day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }), [locale, tz, view]);
 
-  const tasksById = useMemo(() => new Map(tasks.map((task) => [String(task.id), task])), [tasks]);
+  const tasksById = useMemo(() => new Map(scheduleTasks.map((task) => [String(task.id), task])), [scheduleTasks]);
   const results = useMemo(() => new Map(plan.tasks.map((r) => [String(r.taskId), r])), [plan.tasks]);
   const titleOf = (id) => tasksById.get(String(id))?.title || '';
   // Tasks the user is not assigned to (shared tasks of teammates, or older rows created by others).
-  const hasOthers = useMemo(() => !!data.userId && tasks.some((task) => !isTaskAssignee(task, data.userId)), [tasks, data.userId]);
-  const teammateTasks = includeOthers ? plan.teammateTasks || [] : [];
-  const canWriteSpace = (id) => {
-    const space = getSpace?.(id);
-    return Boolean(space) && space.my_role !== 'viewer' && space.my_role !== 'member' && !space.is_readonly;
-  };
-
+  const hasOthers = useMemo(() => !!data.userId && scheduleTasks.some((task) => !isTaskAssignee(task, data.userId)), [scheduleTasks, data.userId]);
+  const showOthers = scoped || includeOthers;
+  const spaceReferenceTasks = useMemo(() => {
+    if (!scoped) return [];
+    const scheduledIds = new Set(plan.blocks.map((block) => String(block.taskId)));
+    return scheduleTasks.flatMap((task) => {
+      const personal = data.userId ? personalTaskView(task, data.userId) : null;
+      const personalStatus = personal?.status || task.status || 'todo';
+      const terminal = ['done', 'cancelled', 'canceled'].includes(String(personalStatus).toLowerCase());
+      if (terminal) return [];
+      if (personal && !terminal && scheduledIds.has(String(task.id))) return [];
+      return [{
+        taskId: String(task.id),
+        title: task.title || '',
+        workspaceId: task.workspace_id ?? null,
+        taskStatus: task.status || 'todo',
+        deadline: task.deadline || null,
+        assignees: task.assignees?.length ?? (task.user_id ? 1 : 0),
+        creatorId: task.user_id || null,
+      }];
+    });
+  }, [scoped, scheduleTasks, plan.blocks, data.userId]);
+  const teammateTasks = scoped ? spaceReferenceTasks : showOthers ? plan.teammateTasks || [] : [];
   // Events & preparation ------------------------------------------------------------
   const scopeEvents = useMemo(
-    () => data.events.filter((e) => (scoped ? String(e.workspace_id) === String(workspaceId) : e.user_id === data.userId || e.workspace_id)),
+    () => data.events.filter((e) => (
+      scoped
+        ? String(e.workspace_id) === String(workspaceId)
+        : String(e.user_id) === String(data.userId) || Boolean(e.workspace_id)
+    )),
     [data.events, scoped, workspaceId, data.userId],
   );
   const prepByEvent = useMemo(() => groupPrepLinks(data.prepLinks), [data.prepLinks]);
@@ -303,17 +411,27 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
 
   // Actions ---------------------------------------------------------------------------
   const setTasks = (updater) => onTasksChange?.(updater);
+  const canManageScheduleTask = (task) => {
+    return Boolean(!readOnly && task?.workspace_id && canWriteSpace(task.workspace_id) && isTaskAssignee(task, user?.id));
+  };
+  const canChangeTaskProgress = (task) => canManageScheduleTask(task);
+  const manageableTaskIds = new Set(
+    scheduleTasks.filter(canManageScheduleTask).map((task) => String(task.id)),
+  );
   const openTask = (id) => {
     if (tasksById.has(String(id))) setSelectedTaskId(String(id));
   };
 
   const updatePlan = () => {
+    if (readOnly) return;
     data.replanFromScratch();
     toast({ title: t('schedule.updated'), type: 'success' });
   };
 
   const saveTask = async (form, initialTask) => {
+    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
     if (initialTask) {
+      if (!canManageScheduleTask(initialTask)) return { error: new Error('Assign this task to yourself before editing it.') };
       const { data: updated, error } = await updateTask(initialTask.id, user.id, {
         title: form.title,
         description: form.description,
@@ -362,7 +480,11 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   };
 
   const setStatus = async (task, status) => {
-    const { data: updated, error } = await updateTask(task.id, user.id, { status });
+    if (!canChangeTaskProgress(task)) return;
+    const shared = hasAssignees(task);
+    const { data: updated, error } = shared
+      ? await updateMyTaskAssignment(task.id, { status })
+      : await updateTask(task.id, user.id, { status });
     if (error) {
       toast({ title: t('schedule.task.saveError'), description: friendlyTaskError(error).message, type: 'error' });
       return;
@@ -370,13 +492,45 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
     setTasks((prev) => prev.map((x) => (x.id === task.id ? updated : x)));
     refreshWorkspaces?.(true);
   };
+  const confirmDeleteTask = async (task) => {
+    if (!canManageScheduleTask(task)) return { error: new Error('Assign this task to yourself before deleting it.') };
+    const { error } = await softDeleteTask(task, user?.id);
+    if (error) return { error };
+    setTasks((prev) => prev.filter((item) => item.id !== task.id));
+    setDeletingTask(null);
+    setSelectedTaskId(null);
+    refreshWorkspaces?.(true);
+    toast({ title: 'Task moved to trash', type: 'success' });
+    return { error: null };
+  };
+
+  const changeMyAssignment = async (task, remove = false) => {
+    if (readOnly || !canWriteSpace(task?.workspace_id)) return { error: new Error('This Space is read-only.') };
+    const result = remove
+      ? await removeMyTaskAssignment(task, user?.id)
+      : await assignTaskToMe(task, user?.id);
+    if (result.error) {
+      toast({ title: t('tasks.assignees.saveError'), description: result.error.message, type: 'error' });
+      return result;
+    }
+    if (result.data) {
+      setTasks((prev) => prev.map((item) => item.id === task.id ? result.data : item));
+      refreshWorkspaces?.(true);
+      toast({ title: t(remove ? 'tasks.assignees.removedMe' : 'tasks.assignees.assignedMe'), type: 'success' });
+    }
+    return result;
+  };
 
   const togglePin = async (block) => {
+    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
+    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error('Only the task assignees can change its schedule.') };
     const res = block.pinned ? await data.unpin(block.pinId) : await data.pin(block);
     if (res.error) toast({ title: t(block.pinned ? 'planner.pin.unpinError' : 'planner.pin.error'), description: res.error.message, type: 'error' });
     return res;
   };
   const moveTask = async (block) => {
+    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
+    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error('Only the task assignees can change its schedule.') };
     const res = await data.pin(block);
     if (res.error) toast({ title: t('schedule.task.move.error'), description: res.error.message, type: 'error' });
     else toast({ title: t('schedule.task.move.done'), type: 'success' });
@@ -384,6 +538,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   };
 
   const saveEvent = async (payload, id) => {
+    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
     const res = await data.saveEvent(payload, id);
     if (res.error) return res;
     toast({ title: id ? t('schedule.event.saved') : t('schedule.event.created'), type: 'success' });
@@ -393,7 +548,12 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
   const selectedEvent = data.events.find((e) => String(e.id) === String(selectedEventId)) || null;
 
   const createPrepTask = async ({ title, minutes, workspaceId: target }) => {
-    const { data: created, error } = await createTask({ userId: user.id, workspaceId: target, title, status: 'todo', priority: 3, estimatedMinutes: minutes });
+    if (readOnly || !canWriteSpace(target)) return { error: new Error('This Space schedule is read-only.') };
+    const eventStart = toMs(selectedEvent?.starts_at);
+    if (eventStart === null) return { error: new Error('A preparation task needs a valid event time.') };
+    const prepLead = Math.max(0, Number(selectedEvent.prep_lead_minutes) || 0);
+    const deadline = new Date(eventStart - prepLead * MINUTE_MS).toISOString();
+    const { data: created, error } = await createTask({ userId: user.id, workspaceId: target, title, status: 'todo', priority: 3, estimatedMinutes: minutes, deadline });
     if (error) {
       toast({ title: t('schedule.task.createError'), description: friendlyTaskError(error).message, type: 'error' });
       return { error };
@@ -408,11 +568,13 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
     return { data: created };
   };
   const linkTask = async (taskId) => {
+    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
     const res = await data.linkPrep(selectedEvent.id, taskId);
     if (res.error) toast({ title: t('schedule.prep.linkError'), description: res.error.message, type: 'error' });
     return res;
   };
   const unlinkTask = async (taskId) => {
+    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
     const res = await data.unlinkPrep(taskId);
     if (res.error) toast({ title: t('schedule.prep.unlinkError'), description: res.error.message, type: 'error' });
     return res;
@@ -451,16 +613,16 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
               {t('schedule.addTask')}
             </Button>
           )}
-          <Button variant="secondary" size="sm" icon={CalendarPlus} onClick={() => setEventForm({ open: true, event: null })}>
+          <Button variant="secondary" size="sm" icon={CalendarPlus} disabled={readOnly} onClick={() => setEventForm({ open: true, event: null })}>
             {t('schedule.addEvent')}
           </Button>
           <Button variant="ghost" size="sm" icon={CircleHelp} onClick={() => setGuideOpen(true)}>
             {t('schedule.guide.open')}
           </Button>
-          <Button variant="ghost" size="sm" icon={Settings2} onClick={() => setAvailabilityOpen(true)}>
+          <Button variant="ghost" size="sm" icon={Settings2} disabled={readOnly} onClick={() => setAvailabilityOpen(true)}>
             {t('planner.availability')}
           </Button>
-          <Button size="sm" icon={RefreshCw} onClick={updatePlan}>
+          <Button size="sm" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>
             {t('schedule.update')}
           </Button>
         </div>
@@ -516,7 +678,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
                 aria-label={t('schedule.style.label')}
                 className="w-auto!"
                 value={data.style}
-                onChange={(e) => data.setStyle(e.target.value)}
+                onChange={async (e) => notifyPreferenceSave(await data.setStyle(e.target.value))}
                 options={PLAN_STYLES.map((s) => ({ value: s, label: t(`schedule.style.${s}`) }))}
               />
             </label>
@@ -525,7 +687,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
               label={t('planner.view.label')}
               value={view}
               onChange={(v) => {
-                setView(v);
+                changeView(v);
                 setOffsetDays(0);
               }}
               options={[
@@ -539,7 +701,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
         {data.baseline && data.changes.count > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/5">
             <span className="text-ink-700 dark:text-ink-200">{t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}</span>
-            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={updatePlan}>{t('schedule.update')}</Button>
+            <Button size="sm" variant="secondary" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>{t('schedule.update')}</Button>
           </div>
         )}
         {severeCount > 0 && (
@@ -567,6 +729,11 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
           prepTaskIds={prepTaskIds}
           sessionLabel={sessionLabel}
           tasksById={tasksById}
+          assigneeNames={assigneeNames}
+          currentUserId={user?.id}
+          currentUserLabel={t('invites.you')}
+          teamTasks={scoped ? teammateTasks : []}
+          scoped={scoped}
           onSelectTask={openTask}
           onSelectEvent={setSelectedEventId}
           timeFmt={timeFmt}
@@ -575,7 +742,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
           onOpenDay={(day) => {
             const p = zonedParts(nowForView, tz);
             const today0 = zonedTimeToUtc(p.year, p.month, p.day, 0, tz);
-            setView('day');
+            if (!readOnly) changeView('day');
             setOffsetDays(Math.round((day.startMs - today0) / DAY_MS));
           }}
           t={t}
@@ -602,7 +769,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
           <section aria-labelledby="schedule-events-h">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 id="schedule-events-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.events.title')}</h3>
-              <Button variant="ghost" size="sm" icon={CalendarPlus} onClick={() => setEventForm({ open: true, event: null })}>{t('schedule.events.add')}</Button>
+              <Button variant="ghost" size="sm" icon={CalendarPlus} disabled={readOnly} onClick={() => setEventForm({ open: true, event: null })}>{t('schedule.events.add')}</Button>
             </div>
             {upcomingEvents.length ? (
               <ul className="space-y-1.5">
@@ -669,12 +836,12 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
                         <span className="block truncate text-sm font-medium text-ink-900 dark:text-white">{r.title}</span>
                         <span className="block text-xs text-ink-500 dark:text-ink-400">{reason?.text}</span>
                       </button>
-                      {reason?.action === 'hours' && (
+                      {reason?.action === 'hours' && !readOnly && (
                         <button type="button" className="mt-0.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300" onClick={() => setAvailabilityOpen(true)}>
                           {t('schedule.unscheduled.fixHours')}
                         </button>
                       )}
-                      {reason?.action === 'estimate' && tasksById.get(String(r.taskId)) && canWriteSpace(r.workspaceId) && (
+                      {reason?.action === 'estimate' && tasksById.get(String(r.taskId)) && canManageScheduleTask(tasksById.get(String(r.taskId))) && (
                         <button type="button" className="mt-0.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300" onClick={() => setTaskForm({ open: true, task: tasksById.get(String(r.taskId)) })}>
                           {t('schedule.unscheduled.fixEstimate')}
                         </button>
@@ -696,31 +863,13 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
             )}
           </section>
 
-          {teammateTasks.length > 0 && (
-            <section aria-labelledby="schedule-teammates-h">
-              <h3 id="schedule-teammates-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('tasks.assignees.teammates.title')}</h3>
-              <p className="mb-2 text-xs text-ink-500 dark:text-ink-400">{t('tasks.assignees.teammates.hint')}</p>
-              <ul className="space-y-1.5">
-                {teammateTasks.map((r) => (
-                  <li key={r.taskId} className="rounded-lg px-2 py-1.5 hover:bg-ink-50 dark:hover:bg-ink-800/60">
-                    <button type="button" onClick={() => openTask(r.taskId)} className="block w-full text-start">
-                      <span className="block truncate text-sm font-medium text-ink-700 dark:text-ink-200">{r.title}</span>
-                      <span className="block text-xs text-ink-500 dark:text-ink-400">
-                        {t(`tasks.status.${r.taskStatus}`)} · {t('tasks.assignees.teammates.people', { n: r.assignees })}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
 
         <div className="space-y-2">
-          {data.linksAvailable && plan.tasks.length > 1 && (
+          {!readOnly && data.linksAvailable && plan.tasks.length > 1 && (
             <TaskOrderPanel
-              tasks={tasks}
-              dependencies={data.dependencies}
+              tasks={scheduleTasks.filter(canManageScheduleTask)}
+              dependencies={data.dependencies.filter((dependency) => manageableTaskIds.has(String(dependency.task_id)) && manageableTaskIds.has(String(dependency.depends_on_task_id)))}
               getSpace={getSpace}
               scoped={scoped}
               workspaceId={workspaceId}
@@ -733,9 +882,9 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
         </div>
       </div>
 
-      <ScheduleGuideModal open={guideOpen} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} t={t} />
+      <ScheduleGuideModal open={guideOpen} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} readOnly={readOnly} t={t} />
       <AvailabilityModal
-        open={availabilityOpen}
+        open={availabilityOpen && !readOnly}
         onClose={() => setAvailabilityOpen(false)}
         value={data.availabilityRaw}
         onSave={data.updateAvailability}
@@ -744,7 +893,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
         locale={locale}
       />
       <EventFormModal
-        open={eventForm.open}
+        open={eventForm.open && !readOnly}
         event={eventForm.event}
         onClose={() => setEventForm({ open: false, event: null })}
         scoped={scoped}
@@ -754,7 +903,7 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
         t={t}
       />
       <TaskModal
-        open={taskForm.open}
+        open={taskForm.open && !readOnly}
         initialTask={taskForm.task}
         workspaceId={scoped ? workspaceId : null}
         workspaces={writableSpaces}
@@ -767,9 +916,10 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
           event={selectedEvent}
           prep={prepSummaries.get(String(selectedEvent.id))}
           results={results}
-          tasks={tasks}
+          tasks={scheduleTasks}
           userId={data.userId}
           prepAvailable={data.prepAvailable}
+          readOnly={readOnly}
           canWriteSpace={canWriteSpace}
           getSpace={getSpace}
           workspaces={workspaces}
@@ -807,16 +957,24 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
           result={results.get(String(selectedTask.id))}
           reason={reasonOf(results.get(String(selectedTask.id)))?.text || null}
           event={eventOfTask(selectedTask.id)}
-          canWrite={canWriteSpace(selectedTask.workspace_id)}
-          pinsAvailable={data.linksAvailable}
+          canWrite={canManageScheduleTask(selectedTask)}
+          canChangeStatus={canChangeTaskProgress(selectedTask)}
+          canAssignToMe={!readOnly && canWriteSpace(selectedTask.workspace_id)}
+          assignedToMe={isTaskAssignee(selectedTask, user?.id)}
+          canRemoveMyAssignment={hasAssignees(selectedTask) && selectedTask.assignees.length > 0 && isTaskAssignee(selectedTask, user?.id) &&
+            (selectedTask.assignees.length > 1 || (selectedTask.user_id && String(selectedTask.user_id) !== String(user?.id)))}
+          pinsAvailable={data.linksAvailable && canManageScheduleTask(selectedTask)}
           now={now}
           getSpace={getSpace}
           onClose={() => setSelectedTaskId(null)}
           onStatus={(status) => setStatus(selectedTask, status)}
+          onAssignToMe={() => changeMyAssignment(selectedTask, false)}
+          onRemoveMe={() => changeMyAssignment(selectedTask, true)}
           onEdit={() => {
             setTaskForm({ open: true, task: selectedTask });
             setSelectedTaskId(null);
           }}
+          onDelete={() => setDeletingTask(selectedTask)}
           onOpenSpace={() => navigate(`/app/w/${selectedTask.workspace_id}/tasks`)}
           onOpenEvent={() => {
             const ev = eventOfTask(selectedTask.id);
@@ -832,6 +990,12 @@ export default function SmartPlanner({ tasks = [], onTasksChange = null, scoped 
           t={t}
         />
       )}
+      <DeleteTaskModal
+        open={Boolean(deletingTask)}
+        task={deletingTask}
+        onClose={() => setDeletingTask(null)}
+        onConfirm={confirmDeleteTask}
+      />
     </Card>
   );
 }

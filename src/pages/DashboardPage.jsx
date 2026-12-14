@@ -19,7 +19,8 @@ import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { useFocus } from '../contexts/FocusContext';
-import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
+import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, updateMyTaskAssignment } from '../services/tasks.service';
+import { hasAssignees, isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
 
 function greeting(t) {
@@ -42,6 +43,19 @@ export default function DashboardPage() {
   const { lang, t } = useT();
   const { stats: focusStats } = useFocus();
   const firstName = displayName.split(' ')[0];
+  const canManageTask = (task) => {
+    const space = workspaces.find((item) => item.id === task?.workspace_id);
+    if (!space || space.is_readonly) return false;
+    if (space.my_role === 'owner') return true;
+    return space.my_role === 'editor' && isTaskAssignee(task, user?.id);
+  };
+  const writableWorkspaces = workspaces.filter((space) => space.my_role && space.my_role !== 'viewer' && !space.is_readonly);
+  const dashboardTasks = useMemo(() => realTasks.flatMap((task) => {
+    const space = workspaces.find((item) => item.id === task?.workspace_id);
+    if (!space || space.is_readonly || !['owner', 'editor'].includes(space.my_role)) return [];
+    const personalTask = personalTaskView(task, user?.id);
+    return personalTask ? [personalTask] : [];
+  }), [realTasks, workspaces, user?.id]);
 
   // ── Streak & Daily Goal ──────────────────────────────────────────────
   const [streak, setStreak] = useState(() => {
@@ -56,7 +70,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const today = new Date().toDateString();
-    const doneTodayCount = realTasks.filter(
+    const doneTodayCount = dashboardTasks.filter(
       (task) => task.status === 'done' &&
         task.updated_at && new Date(task.updated_at).toDateString() === today
     ).length;
@@ -72,7 +86,7 @@ export default function DashboardPage() {
     setStreak(next);
     try { localStorage.setItem('ms-streak', JSON.stringify(next)); } catch {}
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusStats.sessions, realTasks]);
+  }, [focusStats.sessions, dashboardTasks]);
 
   // Quick launch uses the signed-in user's real connected apps.
   useEffect(() => {
@@ -92,6 +106,7 @@ export default function DashboardPage() {
   const handleSaveTask = async (data, initialTask) => {
     if (!user?.id) return { error: new Error('Not signed in') };
     if (initialTask) {
+      if (!canManageTask(initialTask)) return { error: new Error('This task is read-only in this Space.') };
       const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
         title: data.title,
         description: data.description,
@@ -115,10 +130,13 @@ export default function DashboardPage() {
       return { data: updated, error: null };
     }
 
-    const targetSpace = data.workspaceId || workspaces[0]?.id;
+    const targetSpace = data.workspaceId || writableWorkspaces[0]?.id;
     if (!targetSpace) {
       toast({ title: 'Please create a space first', type: 'error' });
       return { error: new Error('No space available') };
+    }
+    if (!canManageTask({ workspace_id: targetSpace })) {
+      return { error: new Error('You do not have permission to create tasks in this Space.') };
     }
     const { data: created, error: apiErr } = await createTask({
       userId: user.id,
@@ -144,9 +162,12 @@ export default function DashboardPage() {
   };
 
   const handleToggleDone = async (task) => {
-    if (!user?.id || !task) return;
-    const nextStatus = task.status === 'done' ? 'todo' : 'done';
-    const { error: apiErr } = await updateTask(task.id, user.id, { status: nextStatus });
+    if (!user?.id || !canManageTask(task) || !isTaskAssignee(task, user.id)) return;
+    const assignment = hasAssignees(task) ? personalTaskView(task, user.id) : null;
+    const nextStatus = (assignment?.status || task.status) === 'done' ? 'todo' : 'done';
+    const { error: apiErr } = assignment
+      ? await updateMyTaskAssignment(task.id, { status: nextStatus })
+      : await updateTask(task.id, user.id, { status: nextStatus });
     if (apiErr) {
       toast({ title: 'Failed to update task', description: apiErr.message, type: 'error' });
       return;
@@ -157,8 +178,8 @@ export default function DashboardPage() {
   };
 
   const handleConfirmDelete = async (task) => {
-    if (!user?.id || !task) return { error: new Error('Missing task') };
-    const { error: apiErr } = await softDeleteTask(task, user.id);
+    if (!user?.id || !task || !canManageTask(task)) return { error: new Error('This task is read-only in this Space.') };
+    const { error: apiErr, shared } = await softDeleteTask(task, user.id);
     if (apiErr) {
       toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
       return { error: apiErr };
@@ -167,7 +188,9 @@ export default function DashboardPage() {
     await refreshWorkspaces(true);
     toast({
       title: 'Task moved to trash',
-      description: `“${task.title}” unlinked.`,
+      description: shared
+        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
+        : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
         label: 'Undo',
@@ -187,16 +210,16 @@ export default function DashboardPage() {
   );
 
   const activeWorkspaces = workspaces.filter((w) => !w.is_suspended);
-  const tasks = realTasks;
+  const tasks = dashboardTasks;
   const today = new Date().toDateString();
-  const doneTodayCount = realTasks.filter(
+  const doneTodayCount = dashboardTasks.filter(
     (task) => task.status === 'done' &&
       task.updated_at && new Date(task.updated_at).toDateString() === today
   ).length;
   const files = realFiles;
   const activityData = useMemo(
-    () => buildRealActivitySeries(realTasks, realFiles, 7),
-    [realTasks, realFiles],
+    () => buildRealActivitySeries(dashboardTasks, realFiles, 7),
+    [dashboardTasks, realFiles],
   );
 
   // Exclude tasks from suspended spaces from active overdue/open counts
@@ -346,7 +369,7 @@ export default function DashboardPage() {
                   const accent = getAccent(space?.color);
                   return (
                     <li key={task.id} className="flex min-w-0 items-center gap-3 py-3">
-                      <button type="button" onClick={() => handleToggleDone(task)} aria-label={ar ? `إكمال ${task.title}` : `Complete ${task.title}`} className="grid size-4 shrink-0 place-items-center rounded border border-ink-300 text-transparent transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-600 dark:border-ink-700 dark:hover:bg-brand-500/10"><Check className="size-3" /></button>
+                      <button type="button" onClick={() => handleToggleDone(task)} disabled={!canManageTask(task) || !isTaskAssignee(task, user?.id)} aria-label={ar ? `إكمال ${task.title}` : `Complete ${task.title}`} className="grid size-4 shrink-0 place-items-center rounded border border-ink-300 text-transparent transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:border-ink-700 dark:hover:bg-brand-500/10 dark:disabled:hover:bg-transparent"><Check className="size-3" /></button>
                       <button type="button" onClick={() => setSelected(task)} className="min-w-0 flex-1 truncate text-start text-[13.5px] font-medium text-ink-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300">{task.title}</button>
                       {space && <span className={`hidden max-w-24 truncate rounded px-2.5 py-1 text-[10px] font-medium sm:block ${accent.soft} ${accent.text}`}>{space.name}</span>}
                       <span className="hidden w-20 shrink-0 text-end text-[11px] text-ink-600 sm:block dark:text-ink-400">{(task.deadline || task.due_at) ? timeOf(task) : formatMinutes(task.estimated_minutes)}</span>
@@ -419,9 +442,9 @@ export default function DashboardPage() {
         task={selected}
         onClose={() => setSelected(null)}
         onTaskUpdated={(u) => { setSelected(u); refreshWorkspaces(true); }}
-        onMarkDone={realTasks.length > 0 ? () => handleToggleDone(selected) : undefined}
-        onEdit={realTasks.length > 0 ? (tItem) => setEditingTask(tItem) : undefined}
-        onDelete={realTasks.length > 0 ? () => setDeletingTask(selected) : undefined}
+        onMarkDone={selected && canManageTask(selected) && isTaskAssignee(selected, user?.id) ? () => handleToggleDone(selected) : undefined}
+        onEdit={selected && canManageTask(selected) ? (tItem) => setEditingTask(tItem) : undefined}
+        onDelete={selected && canManageTask(selected) ? () => setDeletingTask(selected) : undefined}
       />
 
       <TaskModal
@@ -431,7 +454,7 @@ export default function DashboardPage() {
           setEditingTask(null);
         }}
         initialTask={editingTask}
-        workspaces={workspaces}
+        workspaces={writableWorkspaces}
         onSave={handleSaveTask}
       />
 

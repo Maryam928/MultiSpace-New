@@ -1,10 +1,10 @@
 import Card, { CardHeader } from '../ui/Card';
 
 /** Card wrapper that gives a chart a title and a fixed height. */
-export default function ChartCard({ title, subtitle, icon, action, height = 260, children, footer, className }) {
+export default function ChartCard({ title, subtitle, icon, action, height = 260, children, footer, className, plainIcon = false }) {
   return (
     <Card className={className}>
-      <CardHeader title={title} subtitle={subtitle} icon={icon} action={action} />
+      <CardHeader title={title} subtitle={subtitle} icon={icon} action={action} plainIcon={plainIcon} />
       <div style={{ height }} className="w-full" dir="ltr">
         {children}
       </div>

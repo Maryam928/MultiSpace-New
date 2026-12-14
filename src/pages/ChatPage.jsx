@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CheckCheck, ContactRound, MessageCircle, Send, Share2, Wifi, WifiOff } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Alert from '../components/ui/Alert';
 import Avatar from '../components/ui/Avatar';
 import Button from '../components/ui/Button';
@@ -8,12 +8,14 @@ import Card from '../components/ui/Card';
 import EmptyState from '../components/ui/EmptyState';
 import PageHeader from '../components/ui/PageHeader';
 import SearchInput from '../components/ui/SearchInput';
+import SegmentedControl from '../components/ui/SegmentedControl';
 import Spinner from '../components/ui/Spinner';
 import { useAuth } from '../contexts/AuthContext';
 import { useChatNotifications } from '../contexts/ChatNotificationsContext';
 import { useT } from '../contexts/LanguageContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import ShareSpaceModal from '../features/chat/components/ShareSpaceModal';
+import ContactsPage from './ContactsPage';
 import {
   hasAcceptedContact,
   listConversationSpaceShares,
@@ -195,8 +197,10 @@ function ConversationList({ conversations: allConversations, selectedId, loading
 export default function ChatPage() {
   const { conversationId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const contactsView = location.pathname.replace(/\/$/, '') === '/app/contacts';
   const { user } = useAuth();
-  const { refreshUnreadCount } = useChatNotifications();
+  const { refreshUnreadCount, unreadCount, contactNotificationCount } = useChatNotifications();
   const { lang, t } = useT();
   const { respondToSpaceInvite } = useWorkspaces();
   const userId = user?.id;
@@ -718,8 +722,24 @@ export default function ChatPage() {
   const showChat = Boolean(conversationId);
 
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow={t('chat.eyebrow')} title={t('chat.title')} description={t('chat.description')} />
+    <div className="mx-auto w-full max-w-6xl space-y-4">
+      <PageHeader
+        eyebrow={t('chat.eyebrow')}
+        title={t('chat.title')}
+        description={t('chat.description')}
+        actions={(
+          <SegmentedControl
+            label={t('chat.views')}
+            value={contactsView ? 'contacts' : 'messages'}
+            onChange={(value) => navigate(value === 'contacts' ? '/app/contacts' : '/app/chat')}
+            options={[
+              { value: 'messages', label: t('chat.tab.messages'), icon: MessageCircle, ...(unreadCount > 0 ? { count: unreadCount > 99 ? '99+' : unreadCount } : {}) },
+              { value: 'contacts', label: t('nav.contacts'), icon: ContactRound, ...(contactNotificationCount > 0 ? { count: contactNotificationCount > 99 ? '99+' : contactNotificationCount } : {}) },
+            ]}
+          />
+        )}
+      />
+      {contactsView ? <ContactsPage embedded /> : (
       <Card padded={false} className="overflow-hidden">
         <div className="grid h-[min(74vh,760px)] min-h-[420px] grid-cols-1 lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_15rem]">
           <aside className={cn('flex min-h-0 flex-col border-e border-ink-200 dark:border-ink-800', showChat && 'hidden lg:flex')}>
@@ -918,6 +938,7 @@ export default function ChatPage() {
           </aside>
         </div>
       </Card>
+      )}
       <ShareSpaceModal
         open={shareModalOpen}
         onClose={() => setShareModalOpen(false)}

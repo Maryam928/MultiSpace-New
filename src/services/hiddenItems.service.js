@@ -66,6 +66,41 @@ export async function ensureHiddenLoaded(userId, { force = false } = {}) {
   return loading;
 }
 
+/** Checks the authoritative Space owner from the row visible to this member. */
+export async function isSpaceOwnerForUser(workspaceId, userId) {
+  if (!supabase || !workspaceId || !userId) return { isOwner: false, error: null };
+  const { data, error } = await supabase
+    .from('workspaces')
+    .select('user_id')
+    .eq('id', workspaceId)
+    .maybeSingle();
+  return { isOwner: Boolean(data && data.user_id === userId), error };
+}
+
+/** Space writers can hide/restore shared items; non-writers use their personal Trash. */
+export async function setOwnerSharedItemVisibility({ type, id, isHidden, userId }) {
+  if (!supabase || !userId) return { shared: false, error: new Error('Not signed in') };
+  const { data, error } = await supabase.rpc('set_owner_shared_item_visibility', {
+    p_entity_type: type,
+    p_entity_id: id,
+    p_is_hidden: Boolean(isHidden),
+  });
+  if (error) return { shared: false, error };
+  if (data) {
+    if (isHidden) {
+      cache[type]?.set(id, { entity_type: type, entity_id: id, hidden_at: new Date().toISOString() });
+    } else {
+      cache[type]?.delete(id);
+    }
+  }
+  return { shared: Boolean(data), error: null };
+}
+
+export function isMissingSharedVisibilitySupport(error) {
+  return error?.code === 'PGRST202' || error?.code === '42883'
+    || /set_owner_shared_item_visibility.*(not found|schema cache)|could not find the function/i.test(error?.message || '');
+}
+
 /** Hide an item for the current user only. Duplicate hides are treated as success. */
 export async function hideItem({ type, id, workspaceId, userId }) {
   if (!supabase || !userId) return { error: new Error('Not signed in') };

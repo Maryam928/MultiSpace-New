@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 import {
@@ -97,6 +98,7 @@ export function WorkspaceProvider({ children }) {
                 is_suspended: Boolean(isSuspended),
                 my_role: assignedRole,
                 is_readonly: assignedRole === 'viewer',
+                view_permissions: workspace.view_permissions,
               };
             }),
         );
@@ -130,6 +132,52 @@ export function WorkspaceProvider({ children }) {
   useEffect(() => {
     loadData();
   }, [loadData, session]);
+
+  useEffect(() => {
+    if (!user?.id || !supabase) return undefined;
+    const announceChange = (detail) => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ms:shared-visibility-changed', { detail }));
+      }
+    };
+    const handleItemVisibility = (payload) => {
+      const row = payload.new || {};
+      loadData(true);
+      announceChange({
+        kind: row.task_id ? 'task' : 'file',
+        id: row.task_id || row.file_id,
+        hidden: Boolean(row.is_hidden),
+        workspaceId: row.workspace_id,
+      });
+    };
+    const channel = supabase
+      .channel(`shared-visibility:${user.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'workspace_members',
+        filter: `user_id=eq.${user.id}`,
+      }, () => {
+        // An owner may change this user's role or Viewer section access. Reload
+        // the shared Space metadata and visible content so the new access takes
+        // effect without requiring a manual refresh.
+        loadData(true);
+      })
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'workspace_item_visibility',
+      }, handleItemVisibility)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'workspace_item_visibility',
+      }, handleItemVisibility)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'workspaces',
+      }, (payload) => {
+        const row = payload.new || {};
+        if (!row.id) return;
+        loadData(true);
+        announceChange({ kind: 'space', id: row.id, workspaceId: row.id, hidden: Boolean(row.is_archived) });
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [user?.id, loadData]);
 
   // Create a new space
   const createSpace = useCallback(
@@ -224,7 +272,8 @@ export function WorkspaceProvider({ children }) {
       const target = workspaces.find((w) => w.id === workspaceId);
       const spaceName = target?.name || 'Space';
 
-      const { error: apiErr } = await softDeleteWorkspace(target || { id: workspaceId, name: spaceName }, user.id);
+      const apiRes = await softDeleteWorkspace(target || { id: workspaceId, name: spaceName }, user.id);
+      const apiErr = apiRes.error;
 
       if (apiErr) {
         toast({
@@ -236,15 +285,21 @@ export function WorkspaceProvider({ children }) {
       }
 
       setWorkspaces((prev) => prev.filter((w) => w.id !== workspaceId));
+      if (apiRes.shared) {
+        setTasks((prev) => prev.filter((task) => task.workspace_id !== workspaceId));
+        setFiles((prev) => prev.filter((file) => file.workspace_id !== workspaceId));
+      }
 
       toast({
         title: 'Space moved to trash',
-        description: `“${spaceName}” is hidden for you. Other members still see it.`,
+        description: apiRes.shared
+          ? `“${spaceName}” is hidden from all members and can be restored from your Trash.`
+          : `“${spaceName}” is hidden for you. Other members still see it.`,
         type: 'info',
         action: {
           label: 'Undo',
           onClick: async () => {
-            await restoreWorkspace(workspaceId, user.id);
+            await restoreWorkspace(workspaceId, user.id, { archived: Boolean(apiRes.shared) });
             await loadData(true);
             toast({ title: 'Space restored', type: 'success' });
           },

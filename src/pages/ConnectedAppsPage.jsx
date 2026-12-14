@@ -45,6 +45,7 @@ export default function ConnectedAppsPage() {
   const [editingApp, setEditingApp] = useState(null);
   const [viewerApp, setViewerApp] = useState(null);
   const [presetData, setPresetData] = useState(null);
+  const readOnlySpace = scoped && (workspace?.my_role === 'viewer' || workspace?.is_readonly);
 
   const spaceMap = useMemo(() => {
     return new Map(workspaces.map((w) => [w.id, w.name]));
@@ -80,7 +81,7 @@ export default function ConnectedAppsPage() {
     try {
       const res =
         scoped && workspaceId
-          ? await getAppsForWorkspace(workspaceId, user.id)
+          ? await getAppsForWorkspace(workspaceId)
           : await getAllAppsForUser(user.id);
 
       if (res.error) {
@@ -235,6 +236,11 @@ export default function ConnectedAppsPage() {
             <p className="text-xs text-ink-500 dark:text-ink-400">
               Web shortcuts and application launchers connected to this space
             </p>
+            {readOnlySpace && (
+              <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">
+                {lang === 'ar' ? 'التطبيقات ظاهرة للعرض، وبيانات الحسابات الشخصية تظل خاصة.' : 'Apps are visible here; personal account details stay private.'}
+              </p>
+            )}
           </div>
           <div className="flex gap-2">{addAction}</div>
         </div>
@@ -334,6 +340,7 @@ export default function ConnectedAppsPage() {
               key={s.id}
               shortcut={s}
               showSpace={!scoped}
+              readOnly={!canWriteInSpace(s.workspace_id)}
               workspaceName={spaceMap.get(s.workspace_id)}
               onOpenViewer={(app) => setViewerApp(app)}
               onEdit={
@@ -369,6 +376,7 @@ export default function ConnectedAppsPage() {
                     <ShortcutCard
                       key={s.id}
                       shortcut={s}
+                      readOnly={!canWriteInSpace(s.workspace_id)}
                       workspaceName={w.name}
                       onOpenViewer={(app) => setViewerApp(app)}
                       onEdit={
@@ -404,10 +412,14 @@ export default function ConnectedAppsPage() {
       <div className="mt-6 flex items-start gap-3 rounded-xl border border-[#cfe9de] bg-[#e8f5ef] px-4 py-3 text-xs text-[#1d5c4b] dark:border-mint-500/20 dark:bg-mint-500/10 dark:text-mint-200">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
         <span>
-          <span className="block text-[13px] font-semibold">{lang === 'ar' ? 'إنت المتحكم' : 'You’re in control'}</span>
-          {lang === 'ar'
-            ? 'اضغط على أي تطبيق ليفتح في نافذة داخل الموقع. Gmail وGitHub وGoogle Drive تعرض بياناتك وتنبيهاتك الحقيقية بعد ربط الحساب (قراءة فقط).'
-            : 'Click any app to open it in a window here. Gmail, GitHub and Google Drive show your real data and notifications once connected (read-only).'}
+          <span className="block text-[13px] font-semibold">{readOnlySpace ? (lang === 'ar' ? 'التطبيقات المشتركة' : 'Shared apps') : (lang === 'ar' ? 'إنت المتحكم' : 'You’re in control')}</span>
+          {readOnlySpace
+            ? (lang === 'ar'
+              ? 'تظهر اختصارات التطبيقات للعرض فقط. بيانات الحسابات والتنبيهات الشخصية تظل خاصة.'
+              : 'App shortcuts are shown for viewing only. Personal account data and notifications stay private.')
+            : (lang === 'ar'
+              ? 'اضغط على أي تطبيق ليفتح في نافذة داخل الموقع. Gmail وGitHub وGoogle Drive تعرض بياناتك وتنبيهاتك الحقيقية بعد ربط الحساب (قراءة فقط).'
+              : 'Click any app to open it in a window here. Gmail, GitHub and Google Drive show your real data and notifications once connected (read-only).')}
         </span>
       </div>
 

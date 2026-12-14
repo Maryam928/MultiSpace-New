@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
@@ -6,6 +6,13 @@ import Button from '../../../components/ui/Button';
 export default function DeleteTaskModal({ open, onClose, task, onConfirm }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (open) {
+      setDeleting(false);
+      setError(null);
+    }
+  }, [open, task?.id]);
 
   if (!task) return null;
 
@@ -18,6 +25,8 @@ export default function DeleteTaskModal({ open, onClose, task, onConfirm }) {
         setError(res.error.message || 'Failed to delete task');
         setDeleting(false);
       } else {
+        setDeleting(false);
+        setError(null);
         onClose();
       }
     } catch (err) {
@@ -31,7 +40,7 @@ export default function DeleteTaskModal({ open, onClose, task, onConfirm }) {
       open={open}
       onClose={onClose}
       title="Move Task to Trash"
-      description="The task will be hidden from your view. You can restore it later from Trash."
+      description="Space owners hide the task from all members. Other members can hide it from their own view. The owner can restore it from Trash."
       size="sm"
       footer={
         <div className="flex w-full items-center justify-end gap-2">
@@ -62,7 +71,7 @@ export default function DeleteTaskModal({ open, onClose, task, onConfirm }) {
           <div className="text-xs text-rose-800 dark:text-rose-200">
             <p className="font-semibold">Move to your Trash</p>
             <p className="mt-0.5">
-              Hide <span className="font-semibold">“{task.title}”</span> from your view? Other assignees will keep access.
+              Move <span className="font-semibold">“{task.title}”</span> to Trash? If you own the Space, it will disappear for every member until restored.
             </p>
           </div>
         </div>

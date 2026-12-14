@@ -5,7 +5,7 @@
  * file metadata, and optional task integration.
  */
 import { supabase } from '../lib/supabase';
-import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs } from './hiddenItems.service';
+import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs, setOwnerSharedItemVisibility, isMissingSharedVisibilitySupport } from './hiddenItems.service';
 import { createTask } from './tasks.service';
 
 export const STORAGE_BUCKET = 'space-files';
@@ -148,15 +148,22 @@ export async function uploadFile({
   workspaceId,
   title,
   category = 'General',
-  priority = 2,
+  priority = null,
   personalNote = null,
   deadline = null,
-  status = 'todo',
+  status = null,
   createLinkedTask = false,
   folderId = null,
 }) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
   if (!userId || !workspaceId) return { data: null, error: new Error('Missing user or workspace identifier') };
+  const taskPriority = priority == null || priority === '' ? null : Number(priority);
+  if (createLinkedTask && (!status || !Number.isInteger(taskPriority) || taskPriority < 1 || taskPriority > 5)) {
+    return { data: null, error: new Error('Task priority and status are required to create a linked task.') };
+  }
+  if (createLinkedTask && !Number.isFinite(deadline ? new Date(deadline).getTime() : NaN)) {
+    return { data: null, error: new Error('A task deadline is required to create a linked task.') };
+  }
 
   const validation = validateFile(file);
   if (!validation.valid) {
@@ -190,10 +197,10 @@ export async function uploadFile({
     storage_path: storagePath,
     title: (title || file.name).trim(),
     category: category || 'General',
-    priority: Number(priority) || 2,
+    priority: null,
     personal_note: personalNote ? personalNote.trim() : null,
-    deadline: deadline ? new Date(deadline).toISOString() : null,
-    status: status || 'todo',
+    deadline: null,
+    status: null,
     folder_id: folderId || null,
   };
 
@@ -240,8 +247,8 @@ export async function uploadFile({
         workspaceId,
         title: (title || file.name).trim(),
         description: personalNote ? `${personalNote}\nAttached: ${file.name}` : `Attached file: ${file.name}`,
-        status: status === 'completed' || status === 'done' ? 'done' : 'todo',
-        priority: Number(priority) || 2,
+        status: status === 'completed' ? 'done' : status,
+        priority: taskPriority,
         estimatedMinutes: 30,
         deadline,
       });
@@ -287,6 +294,7 @@ export async function getSignedFileUrl(storagePath, options = {}) {
  */
 export async function updateFileMetadata(fileId, userId, patch) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
+  if (!fileId || !userId) return { data: null, error: new Error('Missing file or user identifier') };
 
   const updates = {
     updated_at: new Date().toISOString(),
@@ -294,11 +302,11 @@ export async function updateFileMetadata(fileId, userId, patch) {
 
   if (patch.title !== undefined) updates.title = patch.title?.trim() || null;
   if (patch.category !== undefined) updates.category = patch.category;
-  if (patch.priority !== undefined) updates.priority = Number(patch.priority);
+  if (patch.priority !== undefined) updates.priority = patch.priority == null ? null : Number(patch.priority);
   if (patch.personalNote !== undefined) updates.personal_note = patch.personalNote ? patch.personalNote.trim() : null;
   if (patch.personal_note !== undefined) updates.personal_note = patch.personal_note ? patch.personal_note.trim() : null;
   if (patch.deadline !== undefined) updates.deadline = patch.deadline ? new Date(patch.deadline).toISOString() : null;
-  if (patch.status !== undefined) updates.status = patch.status;
+  if (patch.status !== undefined) updates.status = patch.status || null;
   if (patch.linkedTaskId !== undefined) updates.linked_task_id = patch.linkedTaskId;
   if (patch.linked_task_id !== undefined) updates.linked_task_id = patch.linked_task_id;
   if (patch.fileName !== undefined) updates.file_name = patch.fileName.trim();
@@ -307,33 +315,62 @@ export async function updateFileMetadata(fileId, userId, patch) {
     .from('files')
     .update(updates)
     .eq('id', fileId)
-    .eq('user_id', userId)
     .select(FILE_COLUMNS)
-    .single();
+    .maybeSingle();
 
   if (res.error && res.error.message?.includes('column')) {
     // Fallback if extended columns not present
     const basicUpdates = {};
     if (patch.fileName !== undefined) basicUpdates.file_name = patch.fileName.trim();
-    return supabase
+    const fallback = await supabase
       .from('files')
       .update(basicUpdates)
       .eq('id', fileId)
-      .eq('user_id', userId)
       .select('id, user_id, workspace_id, file_name, mime_type, file_size, storage_path, created_at')
-      .single();
+      .maybeSingle();
+    if (!fallback.error && !fallback.data) {
+      return { data: null, error: new Error('File was not found or you do not have permission to update it.') };
+    }
+    return fallback;
+  }
+
+  if (!res.error && !res.data) {
+    return { data: null, error: new Error('File was not found or you do not have permission to update it.') };
   }
 
   return res;
 }
 
-/** "Move to trash": hides the file for the current user only. */
+/** Space writers hide a file for every member; read-only members hide it personally. */
 export async function softDeleteFileRecord(file, userId) {
+  if (file?.workspace_id && userId) {
+    const shared = await setOwnerSharedItemVisibility({ type: 'file', id: file.id, isHidden: true, userId });
+    if (shared.error) return { error: shared.error };
+    if (shared.shared) return { error: null, shared: true };
+  }
   return hideItem({ type: 'file', id: file.id, workspaceId: file.workspace_id, userId });
 }
 
-/** Restores a file the current user had hidden. */
+/** Restores the owner's shared hide, or the caller's personal hide. */
 export async function restoreFileRecord(fileId, userId) {
+  if (supabase && userId) {
+    const hidden = await supabase
+      .from('user_hidden_items')
+      .select('workspace_id')
+      .eq('user_id', userId)
+      .eq('entity_type', 'file')
+      .eq('entity_id', fileId)
+      .maybeSingle();
+    if (hidden.error) return { error: hidden.error };
+    if (hidden.data?.workspace_id) {
+      const shared = await setOwnerSharedItemVisibility({ type: 'file', id: fileId, isHidden: false, userId });
+      if (shared.error) {
+        if (isMissingSharedVisibilitySupport(shared.error)) return unhideItem({ type: 'file', id: fileId, userId });
+        return { error: shared.error };
+      }
+      if (shared.shared) return { error: null };
+    }
+  }
   return unhideItem({ type: 'file', id: fileId, userId });
 }
 
@@ -349,9 +386,17 @@ export async function deleteFileRecord(fileId, userId, options) {
   return res;
 }
 
-export async function convertFileToTask({ file, userId, workspaceId }) {
+export async function convertFileToTask({ file, userId, workspaceId, status, priority, deadline = null }) {
   if (!file || !userId || !workspaceId) {
     return { data: null, error: new Error('Missing file, user, or workspace') };
+  }
+  const deadlineMs = deadline ? new Date(deadline).getTime() : NaN;
+  if (!Number.isFinite(deadlineMs)) {
+    return { data: null, error: new Error('Choose a task deadline before converting this file.') };
+  }
+  const taskPriority = Number(priority);
+  if (!status || !Number.isInteger(taskPriority) || taskPriority < 1 || taskPriority > 5) {
+    return { data: null, error: new Error('Choose a task status and priority before converting this file.') };
   }
 
   const { data: task, error: taskErr } = await createTask({
@@ -361,10 +406,10 @@ export async function convertFileToTask({ file, userId, workspaceId }) {
     description: file.personal_note || file.personalNote
       ? `${file.personal_note || file.personalNote}\nAttached: ${file.name || file.file_name}`
       : `Attached file: ${file.name || file.file_name}`,
-    status: file.status === 'completed' || file.status === 'done' ? 'done' : 'todo',
-    priority: Number(file.priority) || 2,
+    status,
+    priority: taskPriority,
     estimatedMinutes: 30,
-    deadline: file.deadline,
+    deadline: new Date(deadlineMs).toISOString(),
   });
 
   if (taskErr) return { data: null, error: taskErr };

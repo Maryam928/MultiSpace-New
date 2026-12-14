@@ -14,6 +14,7 @@ import BrandAppIcon from './BrandAppIcon';
 import { getEmbedUrlCompat } from '../../../services/appCompatibility.service';
 import { integrationIdForApp } from '../../../services/integrations.service';
 import { useIntegrations } from '../../../contexts/IntegrationsContext';
+import { useT } from '../../../contexts/LanguageContext';
 import AppNotificationsPanel from './AppNotificationsPanel';
 import { cn } from '../../../utils/cn';
 
@@ -78,6 +79,7 @@ export function openMiniWindow(url, title = 'Application') {
 export default function ShortcutCard({
   shortcut,
   showSpace = false,
+  readOnly = false,
   workspaceName = '',
   onOpenViewer = null,
   onEdit = null,
@@ -90,6 +92,7 @@ export default function ShortcutCard({
   const urlSafe = isSafeUrl(shortcut.url);
 
   const { accounts, unreadByApp } = useIntegrations();
+  const { lang } = useT();
   const appId = integrationIdForApp(shortcut);
   const account = appId ? accounts[appId] : null;
   const connected = account?.connection_status === 'active';
@@ -108,11 +111,12 @@ export default function ShortcutCard({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [notifsOpen]);
 
-  const connectedLabel = connected ? account.account_name || account.account_email : null;
-  const needsReconnect = account && !connected;
+  const connectedLabel = !readOnly && connected ? account.account_name || account.account_email : null;
+  const needsReconnect = !readOnly && account && !connected;
 
 
   function handleCardClick() {
+    if (readOnly) return;
     if (onOpenViewer) {
       onOpenViewer(shortcut);
     } else {
@@ -133,12 +137,13 @@ export default function ShortcutCard({
 
   return (
     <div
-      onClick={handleCardClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && handleCardClick()}
+      onClick={readOnly ? undefined : handleCardClick}
+      role={readOnly ? undefined : 'button'}
+      tabIndex={readOnly ? undefined : 0}
+      onKeyDown={!readOnly ? (e) => e.key === 'Enter' && handleCardClick() : undefined}
       className={cn(
-        'group ms-lift ms-glow relative flex flex-col justify-between rounded-xl border border-ink-200 bg-white p-4 text-start hover:border-brand-200 cursor-pointer dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50',
+        'group relative flex flex-col justify-between rounded-xl border border-ink-200 bg-white p-4 text-start dark:border-ink-800 dark:bg-ink-900',
+        !readOnly && 'ms-lift ms-glow cursor-pointer hover:border-brand-200 dark:hover:border-brand-500/50',
         notifsOpen && 'z-40',
       )}
     >
@@ -163,7 +168,7 @@ export default function ShortcutCard({
         {/* Action Controls */}
         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
           {/* Notifications Bell */}
-          <div className="relative" ref={bellRef}>
+          {!readOnly && <div className="relative" ref={bellRef}>
             <button
               type="button"
               onClick={(e) => {
@@ -196,31 +201,35 @@ export default function ShortcutCard({
                 <AppNotificationsPanel appId={appId} appName={shortcut.name} connected={connected} compact />
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Quick Launch Mini Window */}
-          <button
-            type="button"
-            onClick={handleLaunchMini}
-            title="Pop out to a separate browser window"
-            aria-label="Pop out to a separate window"
-            className="rounded-lg p-1.5 text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/40 transition"
-          >
-            <AppWindow className="size-4" />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={handleLaunchMini}
+              title="Pop out to a separate browser window"
+              aria-label="Pop out to a separate window"
+              className="rounded-lg p-1.5 text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/40 transition"
+            >
+              <AppWindow className="size-4" />
+            </button>
+          )}
 
           {/* Open Full Tab */}
-          <button
-            type="button"
-            onClick={handleOpenFull}
-            title="Open in new browser tab"
-            aria-label="Launch application"
-            className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200 transition"
-          >
-            <ExternalLink className="size-3.5" />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={handleOpenFull}
+              title="Open in new browser tab"
+              aria-label="Launch application"
+              className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200 transition"
+            >
+              <ExternalLink className="size-3.5" />
+            </button>
+          )}
 
-          {onEdit && (
+          {!readOnly && onEdit && (
             <button
               type="button"
               onClick={() => onEdit(shortcut)}
@@ -232,7 +241,7 @@ export default function ShortcutCard({
             </button>
           )}
 
-          {onDelete && (
+          {!readOnly && onDelete && (
             <button
               type="button"
               onClick={() => onDelete(shortcut)}
@@ -261,6 +270,11 @@ export default function ShortcutCard({
           {needsReconnect && (
             <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
               Reconnect
+            </span>
+          )}
+          {readOnly && (
+            <span className="inline-flex items-center rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-medium text-ink-600 dark:bg-ink-800 dark:text-ink-300">
+              {lang === 'ar' ? 'عرض فقط' : 'View only'}
             </span>
           )}
         </div>

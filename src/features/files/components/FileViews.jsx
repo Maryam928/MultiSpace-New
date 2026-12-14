@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { CloudUpload, Eye, Download, Trash2, ListTodo, Calendar, Layers, Folder } from 'lucide-react';
+import { CloudUpload, Eye, Download, Trash2, ListTodo, Calendar, Layers, Folder, Share2 } from 'lucide-react';
 import Card from '../../../components/ui/Card';
-import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
-import DueLabel from '../../tasks/components/DueLabel';
 import FileTypeIcon, { fileKind } from './FileTypeIcon';
 import { getAccent } from '../../../lib/constants';
 import { formatBytes, formatRelative, formatShortDate } from '../../../utils/format';
@@ -29,7 +27,17 @@ function SpaceTag({ space }) {
   );
 }
 
-export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, getSpace, getFolderLabel }) {
+function SharedSpaceTag({ space, label }) {
+  if (!space || (!['editor', 'viewer'].includes(space.my_role) && !space.is_readonly)) return null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200" title={label}>
+      <Share2 className="size-3" aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
+export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, getSpace, getFolderLabel, sharedLabel = 'Shared' }) {
   return (
     <div className="ms-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {files.map((f) => {
@@ -59,9 +67,12 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-ink-400">
-                    {f.file_name || f.name}
-                  </p>
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                    <p className="min-w-0 truncate text-xs text-ink-400">
+                      {f.file_name || f.name}
+                    </p>
+                    <SharedSpaceTag space={space} label={sharedLabel} />
+                  </div>
                   {getFolderLabel && (
                     <div className="mt-1 flex min-w-0">
                       <FolderTag label={getFolderLabel(f)} />
@@ -71,8 +82,6 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <StatusBadge status={f.status || 'todo'} />
-                <PriorityBadge priority={f.priority || 2} compact />
                 <span className="rounded-md bg-ink-100 px-2 py-0.5 text-[10px] font-medium text-ink-600 dark:bg-ink-800 dark:text-ink-300">
                   {f.category || 'General'}
                 </span>
@@ -116,7 +125,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
   );
 }
 
-export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, showSpace, getSpace, getFolderLabel, folderHeader = 'Folder' }) {
+export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, canDelete, showSpace, getSpace, getFolderLabel, folderHeader = 'Folder', sharedLabel = 'Shared' }) {
   return (
     <div className="overflow-hidden rounded-xl border border-ink-200 bg-white px-2 dark:border-ink-800 dark:bg-ink-900">
       <div className="overflow-x-auto">
@@ -127,8 +136,6 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
               {showSpace && <th scope="col" className="px-3 py-3.5 text-start font-semibold">Space</th>}
               {getFolderLabel && <th scope="col" className="px-3 py-3.5 text-start font-semibold">{folderHeader}</th>}
               <th scope="col" className="px-3 py-3.5 text-start font-semibold">Category</th>
-              <th scope="col" className="px-3 py-3.5 text-start font-semibold">Status</th>
-              <th scope="col" className="px-3 py-3.5 text-start font-semibold">Priority</th>
               <th scope="col" className="px-3 py-3.5 text-end font-semibold">Size</th>
               <th scope="col" className="px-4 py-3.5 text-end font-semibold">Added</th>
               <th scope="col" className="px-4 py-3.5 text-end font-semibold">Actions</th>
@@ -149,10 +156,11 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
                     <div className="flex items-center gap-3">
                       <FileTypeIcon mime={f.mime_type} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-[13.5px] font-semibold text-ink-900 group-hover:text-brand-700 dark:text-white dark:group-hover:text-brand-300 truncate max-w-xs">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <p className="max-w-xs truncate text-[13.5px] font-semibold text-ink-900 group-hover:text-brand-700 dark:text-white dark:group-hover:text-brand-300">
                             {displayName}
                           </p>
+                          <SharedSpaceTag space={space} label={sharedLabel} />
                           {f.linked_task_id && (
                             <span title="Linked to task">
                               <ListTodo className="size-3 text-brand-500" />
@@ -184,14 +192,6 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
                     </span>
                   </td>
 
-                  <td className="px-3 py-3 align-middle">
-                    <StatusBadge status={f.status || 'todo'} />
-                  </td>
-
-                  <td className="px-3 py-3 align-middle">
-                    <PriorityBadge priority={f.priority || 2} compact />
-                  </td>
-
                   <td className="px-3 py-3 text-end align-middle font-mono text-ink-500 dark:text-ink-400">
                     {formatBytes(f.file_size || f.size_bytes)}
                   </td>
@@ -221,8 +221,9 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, sh
                       <button
                         type="button"
                         onClick={() => onDelete?.(f)}
-                        className="rounded-lg p-1.5 text-ink-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
-                        title="Delete"
+                        disabled={!onDelete || (canDelete && !canDelete(f))}
+                        className="rounded-lg p-1.5 text-ink-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 dark:disabled:hover:bg-transparent"
+                        title={canDelete && !canDelete(f) ? 'This Space is read-only' : 'Delete'}
                       >
                         <Trash2 className="size-3.5" />
                       </button>

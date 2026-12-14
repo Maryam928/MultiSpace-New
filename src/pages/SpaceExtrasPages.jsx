@@ -12,6 +12,7 @@ import {
   PinOff,
   Pencil,
   StickyNote,
+  Smile,
 } from 'lucide-react';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -26,13 +27,14 @@ import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
-import { loadSpaceNotes, saveSpaceNotes } from '../services/spaceNotes.service';
+import { getSpaceNotes, createSpaceNote, updateSpaceNote, deleteSpaceNote } from '../services/spaceNotes.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
-import { getTasksForWorkspace, updateTask, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
+import { getTasksForWorkspace, updateTask, updateMyTaskAssignment, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
 import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
+import { hasAssignees, isTaskAssignee } from '../lib/taskAssignees';
 import { formatRelative } from '../utils/format';
 import { cn } from '../utils/cn';
 
@@ -48,6 +50,7 @@ export function SpaceSchedulerPage() {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedTask, setSelectedTask] = useState(null);
+  const [visibilityRevision, setVisibilityRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -68,14 +71,39 @@ export function SpaceSchedulerPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [workspaceId, user?.id]);
+  }, [workspaceId, user?.id, visibilityRevision]);
+
+  useEffect(() => {
+    const onSharedVisibilityChange = (event) => {
+      const detail = event.detail || {};
+      if (detail.workspaceId === workspaceId || detail.kind === 'space' && detail.id === workspaceId) {
+        if (detail.kind === 'task' && detail.hidden) {
+          setSelectedTask((current) => current?.id === detail.id ? null : current);
+        }
+        if (detail.kind === 'space' && detail.hidden) setSelectedTask(null);
+        setVisibilityRevision((revision) => revision + 1);
+      }
+    };
+    window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+    return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+  }, [workspaceId]);
 
   const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
+  const canManageTask = (task) => {
+    if (!task || isReadOnly) return false;
+    const assignedToUser = isTaskAssignee(task, user?.id);
+    if (workspace?.my_role === 'owner') return true;
+    return workspace?.my_role === 'editor' && assignedToUser;
+  };
+  const canChangeTaskProgress = (task) => !isReadOnly && isTaskAssignee(task, user?.id);
 
   const handleToggleDone = async (task) => {
-    if (!task || !user?.id || isReadOnly) return;
+    if (!task || !user?.id || !canChangeTaskProgress(task)) return;
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
-    const { data: updated, error } = await updateTask(task.id, user.id, { status: nextStatus });
+    const updateOwnAssignment = hasAssignees(task);
+    const { data: updated, error } = updateOwnAssignment
+      ? await updateMyTaskAssignment(task.id, { status: nextStatus })
+      : await updateTask(task.id, user.id, { status: nextStatus });
     if (error) {
       toast({ title: 'Failed to update task', description: error.message, type: 'error' });
       return;
@@ -103,6 +131,8 @@ export function SpaceSchedulerPage() {
           scoped
           workspaceId={workspaceId}
           workspaceName={workspace?.name || ''}
+          workspaceOwnerId={workspace?.user_id || null}
+          readOnly={isReadOnly}
           onSelectTask={setSelectedTask}
         />
       </div>
@@ -110,7 +140,7 @@ export function SpaceSchedulerPage() {
         task={selectedTask}
         onClose={() => setSelectedTask(null)}
         onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelectedTask(u); refreshWorkspaces(true); }}
-        onMarkDone={!isReadOnly ? () => handleToggleDone(selectedTask) : undefined}
+        onMarkDone={canChangeTaskProgress(selectedTask) ? () => handleToggleDone(selectedTask) : undefined}
       />
     </>
   );
@@ -118,12 +148,27 @@ export function SpaceSchedulerPage() {
 
 /* ── Multi-Note Helpers ──────────────────────────────────── */
 const NOTE_COLORS = {
-  lavender: { dot: '#8b5cf6', card: 'border-brand-200/80 bg-brand-50/40 dark:border-brand-500/30 dark:bg-brand-500/10' },
-  sky:      { dot: '#3b8beb', card: 'border-sky-200/80 bg-sky-50/40 dark:border-sky-500/30 dark:bg-sky-500/10' },
-  mint:     { dot: '#22ad80', card: 'border-mint-200/80 bg-mint-50/40 dark:border-mint-500/30 dark:bg-mint-500/10' },
-  peach:    { dot: '#f26d3d', card: 'border-peach-200/80 bg-peach-50/40 dark:border-peach-500/30 dark:bg-peach-500/10' },
-  neutral:  { dot: '#6f6f86', card: 'border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900' },
+  lavender: { dot: '#8b5cf6', card: 'border-violet-300 bg-violet-100 dark:border-violet-400/40 dark:bg-violet-950/70' },
+  sky:      { dot: '#0ea5e9', card: 'border-sky-300 bg-sky-100 dark:border-sky-400/40 dark:bg-sky-950/70' },
+  mint:     { dot: '#10b981', card: 'border-emerald-300 bg-emerald-100 dark:border-emerald-400/40 dark:bg-emerald-950/70' },
+  peach:    { dot: '#f97316', card: 'border-orange-300 bg-orange-100 dark:border-orange-400/40 dark:bg-orange-950/70' },
+  rose:     { dot: '#ec4899', card: 'border-pink-300 bg-pink-100 dark:border-pink-400/40 dark:bg-pink-950/70' },
+  sunshine: { dot: '#eab308', card: 'border-amber-300 bg-amber-100 dark:border-amber-400/40 dark:bg-amber-950/70' },
+  ocean:    { dot: '#3b82f6', card: 'border-blue-300 bg-blue-100 dark:border-blue-400/40 dark:bg-blue-950/70' },
+  neutral:  { dot: '#64748b', card: 'border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800' },
+  ruby:     { dot: '#e11d48', card: 'border-red-300 bg-red-100 dark:border-red-400/40 dark:bg-red-950/70' },
+  lime:     { dot: '#84cc16', card: 'border-lime-300 bg-lime-100 dark:border-lime-400/40 dark:bg-lime-950/70' },
+  teal:     { dot: '#14b8a6', card: 'border-teal-300 bg-teal-100 dark:border-teal-400/40 dark:bg-teal-950/70' },
+  cyan:     { dot: '#06b6d4', card: 'border-cyan-300 bg-cyan-100 dark:border-cyan-400/40 dark:bg-cyan-950/70' },
+  indigo:   { dot: '#6366f1', card: 'border-indigo-300 bg-indigo-100 dark:border-indigo-400/40 dark:bg-indigo-950/70' },
+  fuchsia:  { dot: '#d946ef', card: 'border-fuchsia-300 bg-fuchsia-100 dark:border-fuchsia-400/40 dark:bg-fuchsia-950/70' },
 };
+
+const NOTE_EMOJIS = [
+  '✨', '⭐', '❤️', '✅', '📌', '📚', '📝', '💡', '🎯', '📅', '🔥', '🌱', '💻', '☕', '🚀', '🎨', '🎵', '🌈', '💬', '🔖', '🤔', '👏', '🥳', '⚡', '🧠', '🌻',
+  '😊', '😎', '🤩', '🥰', '🫶', '💜', '💙', '💚', '🧡', '💛', '💖', '🌸', '🌼', '🌷', '🌿', '🍀', '🌙', '☀️', '🌟', '🎉', '🎁', '🏆', '📖', '✏️', '🖊️',
+  '📎', '📂', '🗂️', '📊', '📈', '🧩', '🔍', '⏰', '⏳', '🛠️', '🧪', '🎓', '🧘', '🏃', '🍵', '🍓', '🐱', '🐶', '🦋', '🐝', '🪴', '💌', '💭', '🪄', '🧭', '🎧',
+];
 
 /**
  * Space-scoped Multi-Notes (/app/w/:workspaceId/notes)
@@ -136,7 +181,8 @@ export function SpaceNotesPage() {
   const { lang, t } = useT();
   const isAr = lang === 'ar';
 
-  const [notes, setNotes] = useState(() => loadSpaceNotes(workspaceId, user?.id));
+  const [notes, setNotes] = useState([]);
+  const [loadingNotes, setLoadingNotes] = useState(true);
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
@@ -144,19 +190,34 @@ export function SpaceNotesPage() {
   // Modal form fields
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [emoji, setEmoji] = useState('');
   const [color, setColor] = useState('lavender');
   const [pinned, setPinned] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+
+  const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
 
   useEffect(() => {
-    setNotes(loadSpaceNotes(workspaceId, user?.id));
-  }, [workspaceId, user?.id]);
+    let active = true;
+    if (!workspaceId || !user?.id) return undefined;
+    setLoadingNotes(true);
+    getSpaceNotes(workspaceId, user.id, { canWrite: !isReadOnly }).then(({ data, error }) => {
+      if (!active) return;
+      setNotes(data || []);
+      setLoadingNotes(false);
+      if (error) toast({ type: 'error', title: isAr ? 'تعذر تحميل ملاحظات المساحة المشتركة' : 'Could not load shared Space notes', description: error.message || (isAr ? 'تحققي من تطبيق تحديث مشاركة الملاحظات.' : 'Make sure the shared-notes migration has been applied.') });
+    });
+    return () => { active = false; };
+  }, [workspaceId, user?.id, isReadOnly, toast, isAr]);
 
   const openCreate = () => {
     setEditingNote(null);
     setTitle('');
     setContent('');
+    setEmoji('');
     setColor('lavender');
     setPinned(false);
+    setEmojiPickerOpen(false);
     setModalOpen(true);
   };
 
@@ -164,17 +225,19 @@ export function SpaceNotesPage() {
     setEditingNote(note);
     setTitle(note.title || '');
     setContent(note.content || '');
+    setEmoji(note.emoji || '');
     setColor(note.color || 'lavender');
     setPinned(Boolean(note.pinned));
+    setEmojiPickerOpen(false);
     setModalOpen(true);
   };
 
-  const persist = (nextNotes) => {
-    setNotes(nextNotes);
-    saveSpaceNotes(workspaceId, user?.id, nextNotes);
+  const selectNoteEmoji = (nextEmoji) => {
+    setEmoji(nextEmoji);
+    setEmojiPickerOpen(false);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     const cleanTitle = title.trim() || (isAr ? 'ملاحظة بدون عنوان' : 'Untitled Note');
     const cleanContent = content.trim();
@@ -182,42 +245,46 @@ export function SpaceNotesPage() {
 
     const nowIso = new Date().toISOString();
     if (editingNote) {
-      const next = notes.map((n) =>
-        n.id === editingNote.id
-          ? { ...n, title: cleanTitle, content: cleanContent, color, pinned, updated_at: nowIso }
-          : n,
-      );
-      persist(next);
+      const changes = { title: cleanTitle, content: cleanContent, color, pinned, updated_at: nowIso };
+      if (emoji || editingNote.emoji) changes.emoji = emoji || null;
+      const result = await updateSpaceNote(editingNote.id, changes, workspaceId, user?.id);
+      if (result.error) {
+        toast({ type: 'error', title: isAr ? 'تعذر تحديث الملاحظة' : 'Could not update note', description: result.error.message || (isAr ? 'تحققي من اتصالك وصلاحيتك للمساحة.' : 'Check your connection and Space permissions.') });
+        return;
+      }
+      setNotes((current) => current.map((n) => n.id === editingNote.id ? { ...n, ...changes } : n));
       toast({ type: 'success', title: isAr ? 'تم تحديث الملاحظة' : 'Note updated' });
     } else {
-      const next = [
-        {
-          id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: cleanTitle,
-          content: cleanContent,
-          color,
-          pinned,
-          created_at: nowIso,
-          updated_at: nowIso,
-        },
-        ...notes,
-      ];
-      persist(next);
+      const result = await createSpaceNote(workspaceId, user?.id, { title: cleanTitle, content: cleanContent, ...(emoji ? { emoji } : {}), color, pinned, created_at: nowIso, updated_at: nowIso });
+      if (result.error) {
+        toast({ type: 'error', title: isAr ? 'تعذر حفظ الملاحظة' : 'Could not save note', description: result.error.message || (isAr ? 'تحققي من اتصالك وصلاحيتك للمساحة.' : 'Check your connection and Space permissions.') });
+        return;
+      }
+      setNotes((current) => [result.data, ...current]);
       toast({ type: 'success', title: isAr ? 'تمت إضافة الملاحظة' : 'Note added' });
     }
     setModalOpen(false);
   };
 
-  const togglePin = (noteId) => {
-    const next = notes.map((n) =>
-      n.id === noteId ? { ...n, pinned: !n.pinned, updated_at: new Date().toISOString() } : n,
-    );
-    persist(next);
+  const togglePin = async (noteId) => {
+    const note = notes.find((n) => n.id === noteId);
+    if (!note) return;
+    const changes = { pinned: !note.pinned, updated_at: new Date().toISOString() };
+    const result = await updateSpaceNote(noteId, changes, workspaceId, user?.id);
+    if (result.error) {
+      toast({ type: 'error', title: isAr ? 'تعذر تحديث التثبيت' : 'Could not update pin' });
+      return;
+    }
+    setNotes((current) => current.map((n) => n.id === noteId ? { ...n, ...changes } : n));
   };
 
-  const deleteNote = (noteId) => {
-    const next = notes.filter((n) => n.id !== noteId);
-    persist(next);
+  const deleteNote = async (noteId) => {
+    const result = await deleteSpaceNote(noteId, workspaceId, user?.id);
+    if (result.error) {
+      toast({ type: 'error', title: isAr ? 'تعذر حذف الملاحظة' : 'Could not delete note' });
+      return;
+    }
+    setNotes((current) => current.filter((n) => n.id !== noteId));
     toast({ type: 'success', title: isAr ? 'تم حذف الملاحظة' : 'Note deleted' });
   };
 
@@ -227,8 +294,6 @@ export function SpaceNotesPage() {
       .filter((n) => !q || `${n.title} ${n.content}`.toLowerCase().includes(q))
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || new Date(b.updated_at) - new Date(a.updated_at));
   }, [notes, query]);
-
-  const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
 
   return (
     <div className="space-y-5">
@@ -260,7 +325,7 @@ export function SpaceNotesPage() {
         />
       )}
 
-      {visibleNotes.length === 0 ? (
+      {loadingNotes ? <div className="flex min-h-32 items-center justify-center"><Spinner className="size-5 text-brand-500" /></div> : visibleNotes.length === 0 ? (
         <EmptyState
           icon={StickyNote}
           title={notes.length === 0 ? (isAr ? 'لا توجد ملاحظات بعد' : 'No notes yet') : (isAr ? 'لا توجد نتائج' : 'No matching notes')}
@@ -290,25 +355,30 @@ export function SpaceNotesPage() {
                 )}
               >
                 <div>
-                  <div className="mb-2 flex items-start justify-between gap-2">
-                    <h3 className="line-clamp-1 text-base font-bold text-ink-900 dark:text-white">
-                      {note.title}
-                    </h3>
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={() => togglePin(note.id)}
-                        title={note.pinned ? (isAr ? 'إلغاء التثبيت' : 'Unpin') : (isAr ? 'تثبيت' : 'Pin note')}
-                        className={cn(
-                          'rounded-lg p-1.5 transition',
-                          note.pinned
-                            ? 'bg-brand-500/15 text-brand-600 dark:text-brand-300'
-                            : 'text-ink-400 hover:bg-black/5 dark:hover:bg-white/10',
-                        )}
-                      >
-                        {note.pinned ? <Pin className="size-4" /> : <PinOff className="size-4" />}
-                      </button>
-                    )}
+                  <div className="mb-3 flex items-start gap-3">
+                    <div className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/70 bg-white/70 text-2xl shadow-sm dark:border-white/10 dark:bg-ink-900/50">
+                      {note.emoji || <StickyNote className="size-5 text-ink-400" />}
+                    </div>
+                    <div className="flex min-w-0 flex-1 items-start justify-between gap-2 pt-1">
+                      <h3 className="line-clamp-2 text-base font-bold text-ink-900 dark:text-white">
+                        {note.title}
+                      </h3>
+                      {!isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={() => togglePin(note.id)}
+                          title={note.pinned ? (isAr ? 'إلغاء التثبيت' : 'Unpin') : (isAr ? 'تثبيت' : 'Pin note')}
+                          className={cn(
+                            'shrink-0 rounded-lg p-1.5 transition',
+                            note.pinned
+                              ? 'bg-brand-500/15 text-brand-600 dark:text-brand-300'
+                              : 'text-ink-400 hover:bg-black/5 dark:hover:bg-white/10',
+                          )}
+                        >
+                          {note.pinned ? <Pin className="size-4" /> : <PinOff className="size-4" />}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <p className="line-clamp-5 whitespace-pre-wrap text-sm leading-relaxed text-ink-600 dark:text-ink-300">
                     {note.content || (isAr ? 'لا يوجد محتوى' : 'No content')}
@@ -362,6 +432,69 @@ export function SpaceNotesPage() {
         }
       >
         <form onSubmit={handleSave} className="space-y-4">
+          <div className="relative flex items-center gap-3 rounded-2xl border border-ink-200 bg-ink-50/70 p-3 dark:border-ink-700 dark:bg-ink-850/70">
+            <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-white/80 bg-white text-2xl shadow-sm dark:border-ink-700 dark:bg-ink-900">
+              {emoji || <Smile className="size-5 text-ink-400" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-ink-800 dark:text-ink-100">
+                {isAr ? 'أيقونة النوتة' : 'Note icon'}
+              </p>
+              <p className="text-xs text-ink-500 dark:text-ink-400">
+                {isAr ? 'هتظهر في مربع فوق النوتة' : 'Shown in a box above the note'}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label={isAr ? 'اختيار إيموجي' : 'Choose emoji'}
+              aria-expanded={emojiPickerOpen}
+              onClick={() => setEmojiPickerOpen((open) => !open)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-2.5 py-2 text-xs font-semibold text-ink-600 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-300 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
+            >
+              <Smile className="size-4" />
+              {emoji ? (isAr ? 'تغيير' : 'Change') : (isAr ? 'اختيار' : 'Choose')}
+            </button>
+            {emojiPickerOpen && (
+              <div
+                role="dialog"
+                aria-label={isAr ? 'اختاري إيموجي للنوتة' : 'Choose a note emoji'}
+                className="absolute end-0 top-full z-20 mt-2 w-64 max-w-[calc(100vw-3rem)] rounded-2xl border border-ink-200 bg-white p-3 shadow-xl dark:border-ink-700 dark:bg-ink-900"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-medium text-ink-500 dark:text-ink-400">
+                    {isAr ? 'اختاري أيقونة للنوتة' : 'Pick an icon for your note'}
+                  </p>
+                  {emoji && (
+                    <button
+                      type="button"
+                      onClick={() => selectNoteEmoji('')}
+                      className="text-[11px] font-semibold text-ink-500 hover:text-rose-600"
+                    >
+                      {isAr ? 'إزالة' : 'Remove'}
+                    </button>
+                  )}
+                </div>
+                <div className="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto overscroll-contain">
+                  {NOTE_EMOJIS.map((noteEmoji) => (
+                    <button
+                      key={noteEmoji}
+                      type="button"
+                      aria-label={`${noteEmoji} ${isAr ? 'إيموجي' : 'emoji'}`}
+                      title={noteEmoji}
+                      onClick={() => selectNoteEmoji(noteEmoji)}
+                      className={cn(
+                        'grid size-9 place-items-center rounded-lg text-xl transition hover:scale-110 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500 dark:hover:bg-ink-800',
+                        emoji === noteEmoji && 'bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-500/15',
+                      )}
+                    >
+                      {noteEmoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           <Field label={isAr ? 'العنوان' : 'Title'} htmlFor="note-title">
             <Input
               id="note-title"
@@ -384,7 +517,7 @@ export function SpaceNotesPage() {
           </Field>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-ink-500">{isAr ? 'اللون:' : 'Color:'}</span>
               {Object.entries(NOTE_COLORS).map(([key, val]) => (
                 <button
@@ -394,7 +527,7 @@ export function SpaceNotesPage() {
                   aria-label={key}
                   className={cn(
                     'size-6 rounded-full transition',
-                    color === key ? 'ring-2 ring-brand-500 ring-offset-2 dark:ring-offset-ink-900' : 'opacity-70 hover:opacity-100',
+                    color === key ? 'ring-2 ring-brand-500 ring-offset-2 dark:ring-offset-ink-900' : 'hover:scale-110',
                   )}
                   style={{ backgroundColor: val.dot }}
                 />
@@ -436,6 +569,7 @@ export function SpaceDeadlinesPage() {
   const [selected, setSelected] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
   const [deletingTask, setDeletingTask] = useState(null);
+  const [visibilityRevision, setVisibilityRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -456,7 +590,28 @@ export function SpaceDeadlinesPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [workspaceId, user?.id]);
+  }, [workspaceId, user?.id, visibilityRevision]);
+
+  useEffect(() => {
+    const onSharedVisibilityChange = (event) => {
+      const detail = event.detail || {};
+      if (detail.workspaceId === workspaceId || detail.kind === 'space' && detail.id === workspaceId) {
+        if (detail.kind === 'task' && detail.hidden) {
+          setSelected((current) => current?.id === detail.id ? null : current);
+          setEditingTask((current) => current?.id === detail.id ? null : current);
+          setDeletingTask((current) => current?.id === detail.id ? null : current);
+        }
+        if (detail.kind === 'space' && detail.hidden) {
+          setSelected(null);
+          setEditingTask(null);
+          setDeletingTask(null);
+        }
+        setVisibilityRevision((revision) => revision + 1);
+      }
+    };
+    window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+    return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+  }, [workspaceId]);
 
   const withDeadlines = tasks
     .filter((tk) => tk.deadline || tk.due_at)
@@ -511,7 +666,7 @@ export function SpaceDeadlinesPage() {
 
   const handleConfirmDelete = async (task) => {
     if (!user?.id || !task || isReadOnly) return { error: new Error('Task deletion is unavailable.') };
-    const { error } = await softDeleteTask(task, user.id);
+    const { error, shared } = await softDeleteTask(task, user.id);
     if (error) {
       toast({ title: 'Failed to delete task', description: error.message, type: 'error' });
       return { error };
@@ -520,7 +675,9 @@ export function SpaceDeadlinesPage() {
     refreshWorkspaces(true);
     toast({
       title: 'Task moved to trash',
-      description: `“${task.title}” was hidden from your view.`,
+      description: shared
+        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
+        : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
         label: 'Undo',

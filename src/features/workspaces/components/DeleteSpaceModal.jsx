@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
@@ -7,6 +7,13 @@ import WorkspaceIcon from './WorkspaceIcon';
 export default function DeleteSpaceModal({ open, onClose, space, onConfirm }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (open) {
+      setDeleting(false);
+      setError(null);
+    }
+  }, [open, space?.id]);
 
   if (!space) return null;
 
@@ -19,6 +26,8 @@ export default function DeleteSpaceModal({ open, onClose, space, onConfirm }) {
         setError(res.error.message || 'Failed to delete space');
         setDeleting(false);
       } else {
+        setDeleting(false);
+        setError(null);
         onClose();
       }
     } catch (err) {

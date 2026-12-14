@@ -54,7 +54,7 @@ import {
   FILE_CATEGORIES,
 } from '../services/files.service';
 import { formatBytes } from '../utils/format';
-import { STORAGE_QUOTA_BYTES, TASK_STATUSES } from '../lib/constants';
+import { STORAGE_QUOTA_BYTES } from '../lib/constants';
 
 const KINDS = ['All', 'PDF', 'Image', 'Document', 'Spreadsheet', 'Archive', 'Code'];
 
@@ -70,9 +70,8 @@ export default function FilesPage() {
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [view, setView] = useState('list');
+  const [view, setView] = useState('grid');
 
   // Modals state
   const [selected, setSelected] = useState(null);
@@ -124,6 +123,27 @@ export default function FilesPage() {
     fetchFiles();
   }, [fetchFiles]);
 
+  useEffect(() => {
+    const onSharedVisibilityChange = (event) => {
+      const detail = event.detail || {};
+      if (detail.kind === 'file' && detail.hidden) {
+        setSelected((current) => current?.id === detail.id ? null : current);
+        setPreviewFile((current) => current?.id === detail.id ? null : current);
+        setDeletingFile((current) => current?.id === detail.id ? null : current);
+      }
+      if (detail.kind === 'space' && detail.hidden) {
+        setSelected((current) => current?.workspace_id === detail.id ? null : current);
+        setPreviewFile((current) => current?.workspace_id === detail.id ? null : current);
+        setDeletingFile((current) => current?.workspace_id === detail.id ? null : current);
+      }
+      if (!scoped || !detail.workspaceId || detail.workspaceId === workspaceId || detail.kind === 'space') {
+        fetchFiles();
+      }
+    };
+    window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+    return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
+  }, [fetchFiles, scoped, workspaceId]);
+
   const fetchFolders = useCallback(async () => {
     const { data } = scoped && workspaceId ? await getFoldersForWorkspace(workspaceId) : await getAllFolders();
     setFolders(data || []);
@@ -154,14 +174,29 @@ export default function FilesPage() {
   };
 
   const spaceIsReadOnly = (id) => {
-    const w = id ? getSpace(id) : null;
-    return Boolean(w && (w.my_role === 'viewer' || w.is_readonly));
+    if (!id) return false;
+    const w = getSpace(id);
+    return !w || !['owner', 'editor'].includes(w.my_role) || Boolean(w.is_readonly);
   };
-  const isSpaceOwner = (id) => {
-    const w = id ? getSpace(id) : null;
-    return Boolean(w && (w.my_role === 'owner' || w.user_id === user?.id));
-  };
-  const canManageFolder = (f) => f.user_id === user?.id || isSpaceOwner(f.workspace_id);
+  const writableWorkspaces = workspaces.filter((space) => ['owner', 'editor'].includes(space.my_role) && !space.is_readonly);
+  const canManageFolder = (f) => !spaceIsReadOnly(f.workspace_id);
+
+  const ownedSpaces = workspaces.filter((space) => space.my_role !== 'editor' && space.my_role !== 'viewer' && !space.is_readonly);
+  const editorSpaces = workspaces.filter((space) => space.my_role === 'editor' && !space.is_readonly);
+  const viewerSpaces = workspaces.filter((space) => space.my_role === 'viewer' || space.is_readonly);
+
+  const renderSpaceFolderLink = (space) => (
+    <button
+      key={space.id}
+      type="button"
+      onClick={() => openSpace(space.id)}
+      className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition', browseSpaceId === space.id ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-800 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800')}
+    >
+      <Folder className={cn('size-4', getAccent(space.color).text)} strokeWidth={1.75} />
+      <span className="min-w-0 flex-1 truncate text-start">{space.name}</span>
+      <ChevronRight className="size-3.5 text-ink-400 rtl:rotate-180" />
+    </button>
+  );
 
   /** "Lectures / Week 1", or "All files" for files outside any folder. */
   const getFolderLabel = (file) => {
@@ -210,6 +245,7 @@ export default function FilesPage() {
   };
 
   const handleMoveFile = async (file, folderId) => {
+    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error('This Space is read-only.') };
     const { error: moveErr } = await moveFilesToFolder([file.id], folderId);
     if (moveErr) {
       toast({ title: moveErr.message, type: 'error' });
@@ -223,6 +259,10 @@ export default function FilesPage() {
   const totalBytes = files.reduce((s, f) => s + (f.size_bytes || f.file_size || 0), 0);
 
   const handleUpload = async (uploadPayload) => {
+    const uploadSpaceId = uploadPayload.workspaceId || (scoped ? workspaceId : browseSpaceId);
+    if (!uploadSpaceId || spaceIsReadOnly(uploadSpaceId)) {
+      return { error: new Error('You do not have permission to upload files to this Space.') };
+    }
     const { data: created, error: uploadErr } = await uploadFile({
       ...uploadPayload,
       userId: user.id,
@@ -279,8 +319,8 @@ export default function FilesPage() {
   };
 
   const handleDeleteConfirm = async (file) => {
-    // Move to trash = hide for me only (other members keep seeing the file).
-    const { error: hideErr } = await softDeleteFileRecord(file, user.id);
+    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error('This Space is read-only.') };
+    const { error: hideErr, shared } = await softDeleteFileRecord(file, user.id);
     if (hideErr) {
       toast({ title: 'Could not move the file to Trash', description: hideErr.message, type: 'error' });
       return { error: hideErr };
@@ -291,7 +331,9 @@ export default function FilesPage() {
 
     toast({
       title: 'File moved to Trash',
-      description: `“${file.name || file.file_name}” is hidden for you. Other members still see it.`,
+      description: shared
+        ? `“${file.name || file.file_name}” is hidden from all members and can be restored from your Trash.`
+        : `“${file.name || file.file_name}” is hidden for you. Other members can still see it.`,
       type: 'success',
       action: {
         label: 'Undo',
@@ -306,6 +348,8 @@ export default function FilesPage() {
   };
 
   const handleUpdateMetadata = async (fileId, patch) => {
+    const targetFile = files.find((item) => item.id === fileId);
+    if (!targetFile || spaceIsReadOnly(targetFile.workspace_id)) return { error: new Error('This Space is read-only.') };
     const { data: updated, error: updateErr } = await updateFileMetadata(fileId, user.id, patch);
     if (updateErr) {
       toast({ title: 'Failed to update metadata', description: updateErr.message, type: 'error' });
@@ -324,11 +368,13 @@ export default function FilesPage() {
     return { data: normalized, error: null };
   };
 
-  const handleConvertToTask = async (file) => {
+  const handleConvertToTask = async (file, taskOptions) => {
+    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error('This Space is read-only.') };
     const { data: task, error: convErr } = await convertFileToTask({
       file,
       userId: user.id,
       workspaceId: file.workspace_id || workspaceId || workspaces[0]?.id,
+      ...taskOptions,
     });
 
     if (convErr) {
@@ -362,33 +408,53 @@ export default function FilesPage() {
           if ((f.folder_id || null) !== currentFolderId) return false;
         }
         const matchesKind = kind === 'All' || fileKind(f.mime_type).label === kind;
-        const matchesStatus = statusFilter === 'all' || (f.status || 'todo') === statusFilter;
         const matchesCat = categoryFilter === 'All' || (f.category || 'General') === categoryFilter;
         const searchTarget = `${f.title || ''} ${f.name || f.file_name || ''} ${f.personal_note || ''}`.toLowerCase();
         const matchesQuery = !q || searchTarget.includes(q);
-        return matchesKind && matchesStatus && matchesCat && matchesQuery;
+        return matchesKind && matchesCat && matchesQuery;
       })
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }, [files, query, kind, statusFilter, categoryFilter, folderSpaceId, currentFolderId]);
+  }, [files, query, kind, categoryFilter, folderSpaceId, currentFolderId]);
 
   const childFolders = useMemo(
     () => spaceFolders.filter((f) => (f.parent_id || null) === currentFolderId).sort((a, b) => a.name.localeCompare(b.name)),
     [spaceFolders, currentFolderId],
   );
 
-  const isReadOnly = scoped ? Boolean(workspace?.my_role === 'viewer' || workspace?.is_readonly) : spaceIsReadOnly(browseSpaceId);
+  const isReadOnly = scoped
+    ? (!workspace || workspace.my_role === 'viewer' || Boolean(workspace.is_readonly))
+    : spaceIsReadOnly(browseSpaceId);
+  const browsedSpace = workspaces.find((space) => space.id === browseSpaceId);
+  const isViewerSpace = scoped
+    ? Boolean(workspace && (workspace.my_role === 'viewer' || workspace.is_readonly))
+    : Boolean(browsedSpace && (browsedSpace.my_role === 'viewer' || browsedSpace.is_readonly));
+  const canOpenTrash = Boolean(!isReadOnly && (scoped || browseSpaceId || workspaces.some((space) => space.my_role && space.my_role !== 'viewer' && !space.is_readonly)));
+  const canUploadFile = scoped ? !isReadOnly : browseSpaceId ? !isReadOnly : writableWorkspaces.length > 0;
+  useEffect(() => {
+    if (!canOpenTrash) setTrashOpen(false);
+  }, [canOpenTrash]);
+  useEffect(() => {
+    if (!isViewerSpace) return;
+    setUploadOpen(false);
+    setDroppedInitialFile(null);
+    setFolderModal(null);
+    setDeletingFolder(null);
+    setDeletingFile(null);
+  }, [isViewerSpace]);
   const inFolderView = Boolean(folderSpaceId) && !searching;
 
   const actions = (
     <>
-      <Button
-        variant="secondary"
-        icon={Trash2}
-        onClick={() => setTrashOpen(true)}
-      >
-        {t('files.trash') || (lang === 'ar' ? 'سلة المهملات' : 'Trash')}
-      </Button>
-      {!isReadOnly && (
+      {canOpenTrash && (
+        <Button
+          variant="secondary"
+          icon={Trash2}
+          onClick={() => setTrashOpen(true)}
+        >
+          {t('files.trash') || (lang === 'ar' ? 'سلة المهملات' : 'Trash')}
+        </Button>
+      )}
+      {canUploadFile && (
         <Button icon={Upload} onClick={() => { setDroppedInitialFile(null); setUploadOpen(true); }}>
           {t('files.upload')}
         </Button>
@@ -441,33 +507,36 @@ export default function FilesPage() {
           <p className="px-2 pt-2 pb-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{lang === 'ar' ? 'تصفح' : 'Browse'}</p>
           <button
             type="button"
-            onClick={() => { if (!scoped) openSpace(null); setKind('All'); setStatusFilter('all'); setCategoryFilter('All'); setQuery(''); }}
+            onClick={() => { if (!scoped) openSpace(null); setKind('All'); setCategoryFilter('All'); setQuery(''); }}
             className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition', !browseSpaceId && !scoped ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-800 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800')}
           >
             <FolderOpen className="size-4" strokeWidth={1.75} />{lang === 'ar' ? 'كل الملفات' : 'All files'}
           </button>
-          <button type="button" onClick={() => setTrashOpen(true)} className="flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium text-ink-800 transition hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800">
-            <Trash2 className="size-4" strokeWidth={1.75} />{t('files.trash') || 'Trash'}
-          </button>
+          {canOpenTrash && (
+            <button type="button" onClick={() => setTrashOpen(true)} className="flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium text-ink-800 transition hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800">
+              <Trash2 className="size-4" strokeWidth={1.75} />{t('files.trash') || 'Trash'}
+            </button>
+          )}
           {!scoped && workspaces.length > 0 && (
             <>
               <div className="mx-2 my-3 border-t border-ink-200 dark:border-ink-800" />
               <p className="px-2 pb-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{lang === 'ar' ? 'مجلدات المساحات' : 'Space folders'}</p>
-              {workspaces.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => openSpace(w.id)}
-                  className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition', browseSpaceId === w.id ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-800 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800')}
-                >
-                  <Folder className={cn('size-4', getAccent(w.color).text)} strokeWidth={1.75} />
-                  <span className="min-w-0 flex-1 truncate text-start">{w.name}</span>
-                  <ChevronRight className="size-3.5 text-ink-400 rtl:rotate-180" />
-                </button>
-              ))}
+              {ownedSpaces.map(renderSpaceFolderLink)}
+              {editorSpaces.length > 0 && (
+                <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[9px] font-semibold tracking-[0.14em] text-ink-400 uppercase dark:border-ink-800 dark:text-ink-500">
+                  {t('nav.spaces.editorGroup')}
+                </p>
+              )}
+              {editorSpaces.map(renderSpaceFolderLink)}
+              {viewerSpaces.length > 0 && (
+                <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[9px] font-semibold tracking-[0.14em] text-ink-400 uppercase dark:border-ink-800 dark:text-ink-500">
+                  {t('nav.spaces.viewerGroup')}
+                </p>
+              )}
+              {viewerSpaces.map(renderSpaceFolderLink)}
             </>
           )}
-          {!isReadOnly && (
+          {canUploadFile && (
             <div className="mt-4">
               <FileDropzone
                 onTriggerUpload={() => { setDroppedInitialFile(null); setUploadOpen(true); }}
@@ -502,16 +571,6 @@ export default function FilesPage() {
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
                 options={KINDS.map((k) => ({ value: k, label: k === 'All' ? 'All types' : k }))}
-                className="w-full min-w-0 sm:w-auto! sm:min-w-32"
-              />
-              <Select
-                aria-label="Filter status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                options={[
-                  { value: 'all', label: 'All statuses' },
-                  ...TASK_STATUSES.map((s) => ({ value: s.value, label: s.label })),
-                ]}
                 className="w-full min-w-0 sm:w-auto! sm:min-w-32"
               />
               <Select
@@ -592,7 +651,7 @@ export default function FilesPage() {
                   : 'Get started by uploading your first document or asset to this space.'
               }
               action={
-                !isReadOnly ? (
+              canUploadFile ? (
                   <Button icon={Upload} onClick={() => { setDroppedInitialFile(null); setUploadOpen(true); }}>
                     Upload File
                   </Button>
@@ -608,6 +667,7 @@ export default function FilesPage() {
               showSpace={!scoped}
               getSpace={getSpace}
               getFolderLabel={getFolderLabel}
+              sharedLabel={t('invites.shared')}
             />
           ) : (
             <FileTable
@@ -615,11 +675,13 @@ export default function FilesPage() {
               onSelect={setSelected}
               onPreview={(f) => setPreviewFile(f)}
               onDownload={handleDownload}
-              onDelete={!isReadOnly ? (f) => setDeletingFile(f) : undefined}
+              onDelete={(f) => { if (!spaceIsReadOnly(f.workspace_id)) setDeletingFile(f); }}
+              canDelete={(f) => !spaceIsReadOnly(f.workspace_id)}
               showSpace={!scoped}
               getSpace={getSpace}
               getFolderLabel={getFolderLabel}
               folderHeader={t('folders.moveTo')}
+              sharedLabel={t('invites.shared')}
             />
           )}
         </div>
@@ -636,12 +698,13 @@ export default function FilesPage() {
             setPreviewFile(f);
           }}
           onDownload={handleDownload}
-          onDelete={!spaceIsReadOnly(selected.workspace_id) && !isReadOnly ? (f) => {
+          readOnly={spaceIsReadOnly(selected.workspace_id)}
+          onDelete={!spaceIsReadOnly(selected.workspace_id) ? (f) => {
             setSelected(null);
             setDeletingFile(f);
           } : undefined}
-          onUpdateMetadata={!isReadOnly ? handleUpdateMetadata : undefined}
-          onConvertToTask={!isReadOnly ? handleConvertToTask : undefined}
+          onUpdateMetadata={!spaceIsReadOnly(selected.workspace_id) ? handleUpdateMetadata : undefined}
+          onConvertToTask={!spaceIsReadOnly(selected.workspace_id) ? handleConvertToTask : undefined}
           folderOptions={folderSelectOptions(
             folders.filter((f) => f.workspace_id === selected.workspace_id),
             t('folders.root'),
@@ -656,7 +719,7 @@ export default function FilesPage() {
         open={uploadOpen}
         initialFile={droppedInitialFile}
         workspaceId={scoped ? workspaceId : browseSpaceId || null}
-        workspaces={workspaces}
+        workspaces={scoped ? (workspace ? [workspace] : []) : browseSpaceId ? (folderSpace ? [folderSpace] : []) : writableWorkspaces}
         onClose={() => {
           setUploadOpen(false);
           setDroppedInitialFile(null);
@@ -696,7 +759,7 @@ export default function FilesPage() {
 
       {/* Trash Bin Modal */}
       <TrashBinModal
-        open={trashOpen}
+        open={trashOpen && canOpenTrash}
         onClose={() => setTrashOpen(false)}
         onRestored={fetchFiles}
       />

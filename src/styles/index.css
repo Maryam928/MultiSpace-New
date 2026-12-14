@@ -1047,3 +1047,95 @@ html[data-theme-preset="aurora"] .dashboard-orbit { filter: hue-rotate(120deg) s
 .dark .space-scene .sc-top { stop-color: var(--sc-top); }
 .dark .space-scene .sc-bottom { stop-color: var(--sc-bottom); }
 .dark .space-scene .sc-horizon { fill: var(--sc-horizon); }
+
+/* Moving pictures inside a space (SpaceScene `animated`): one part of each drawing moves.
+   Parts carry .sc-a and .sc-a-<name>; nothing moves unless the svg has .is-animated. */
+.space-scene.is-animated .sc-a { transform-box: fill-box; transform-origin: center; animation-duration: 3s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.space-scene.is-animated .sc-a-lid { animation-name: sc-lid; animation-duration: 4s; transform-origin: center bottom; }
+.space-scene.is-animated .sc-a-type { animation-name: sc-type; transform-origin: left center; }
+.space-scene.is-animated .sc-a-cursor { animation-name: sc-blink; animation-duration: 1s; animation-timing-function: steps(2, jump-none); }
+.space-scene.is-animated .sc-a-pulse { animation-name: sc-pulse; animation-duration: 2s; }
+.space-scene.is-animated .sc-a-stack { animation-name: sc-stack; animation-duration: 2.4s; }
+.space-scene.is-animated .sc-a-blink { animation-name: sc-blink; animation-duration: 1.6s; }
+.space-scene.is-animated .sc-a-eyes { animation-name: sc-eyes; animation-duration: 3.5s; }
+.space-scene.is-animated .sc-a-page { animation-name: sc-page; animation-duration: 4s; transform-origin: left center; }
+.space-scene.is-animated .sc-a-cap { animation-name: sc-cap; animation-duration: 3.6s; }
+.space-scene.is-animated .sc-a-ribbon { animation-name: sc-ribbon; animation-duration: 2.6s; transform-origin: center top; }
+.space-scene.is-animated .sc-a-write { animation-name: sc-write; animation-duration: 4.5s; }
+.space-scene.is-animated .sc-a-tick { stroke-dasharray: 1; animation-name: sc-tick; animation-duration: 3s; }
+.space-scene.is-animated .sc-a-swing { animation-name: sc-swing; animation-duration: 3s; transform-origin: center top; }
+.space-scene.is-animated .sc-a-clasp { animation-name: sc-clasp; }
+.space-scene.is-animated .sc-a-bob { animation-name: sc-bob; animation-duration: 2.6s; }
+.space-scene.is-animated .sc-a-pop { animation-name: sc-pop; animation-duration: 4.2s; transform-origin: left bottom; }
+.space-scene.is-animated .sc-a-dot { animation-name: sc-dot; animation-duration: 1.2s; }
+.space-scene.is-animated .sc-a-drop { animation-name: sc-drop; }
+.space-scene.is-animated .sc-a-beat { animation-name: sc-beat; animation-duration: 1.6s; }
+.space-scene.is-animated .sc-a-rise { animation-name: sc-rise; animation-duration: 2.6s; }
+.space-scene.is-animated .sc-a-papers { animation-name: sc-papers; animation-duration: 3.4s; }
+.space-scene.is-animated .sc-a-launch { animation-name: sc-launch; }
+.space-scene.is-animated .sc-a-exhaust { animation-name: sc-exhaust; animation-duration: 0.35s; animation-direction: alternate; transform-origin: center top; }
+.space-scene.is-animated .sc-a-twinkle { animation-name: sc-twinkle; animation-duration: 2.4s; }
+.space-scene.is-animated .sc-a-lift { animation-name: sc-lift; animation-duration: 2.8s; }
+.space-scene.is-animated .sc-a-trace { stroke-dasharray: 1; animation-name: sc-trace; animation-duration: 2.8s; animation-timing-function: linear; }
+.space-scene.is-animated .sc-a-hop { animation-name: sc-hop; animation-duration: 1.6s; }
+.space-scene.is-animated .sc-a-brush { animation-name: sc-brush; animation-duration: 1.4s; }
+.space-scene.is-animated .sc-a-turn { animation-name: sc-turn; animation-duration: 6s; animation-timing-function: linear; transform-box: view-box; }
+.space-scene.is-animated .sc-a-hit { animation-name: sc-hit; animation-duration: 3.4s; }
+.space-scene.is-animated .sc-a-arrow { animation-name: sc-arrow; animation-duration: 3.4s; }
+.space-scene.is-animated .sc-a-flicker { animation-name: sc-flicker; animation-duration: 0.9s; transform-origin: center bottom; }
+.space-scene.is-animated .sc-a-glow { animation-name: sc-glow; animation-duration: 2.4s; }
+.space-scene.is-animated .sc-a-rays { animation-name: sc-rays; animation-duration: 2.4s; }
+.space-scene.is-animated .sc-a-needle { animation-name: sc-needle; animation-duration: 4s; }
+.space-scene.is-animated .sc-a-steam { animation-name: sc-steam; animation-duration: 2.2s; }
+.space-scene.is-animated .sc-a-focus { animation-name: sc-focus; }
+.space-scene.is-animated .sc-a-flash { animation-name: sc-flash; }
+.space-scene.is-animated .sc-a-spin { animation-name: sc-spin; animation-duration: 8s; animation-timing-function: linear; }
+.space-scene.is-animated .sc-a-march { animation-name: sc-march; animation-duration: 1.2s; animation-timing-function: linear; }
+.space-scene.is-animated .sc-a-pin { animation-name: sc-pin; animation-duration: 3.2s; transform-origin: center bottom; }
+.space-scene.is-animated .sc-a-snap { animation-name: sc-snap; animation-duration: 3.6s; }
+.space-scene.is-animated .sc-a-grow { animation-name: sc-grow; animation-duration: 2.4s; }
+.space-scene.is-animated .sc-a-signal { animation-name: sc-blink; animation-duration: 1.6s; }
+
+@keyframes sc-lid { 0%, 20% { transform: scaleY(1); } 42%, 58% { transform: scaleY(0.05); } 80%, 100% { transform: scaleY(1); } }
+@keyframes sc-type { 0% { transform: scaleX(0.15); opacity: 0.4; } 30%, 80% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0.4; } }
+@keyframes sc-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+@keyframes sc-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+@keyframes sc-stack { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes sc-eyes { 0%, 44%, 52%, 100% { transform: scaleY(1); } 48% { transform: scaleY(0.1); } }
+@keyframes sc-page { 0%, 15% { transform: scaleX(1); opacity: 1; } 50%, 60% { transform: scaleX(-1); opacity: 1; } 62%, 97% { transform: scaleX(-1); opacity: 0; } 98% { transform: scaleX(1); opacity: 0; } 100% { transform: scaleX(1); opacity: 1; } }
+@keyframes sc-cap { 0%, 15% { transform: translateY(0) rotate(0); } 40% { transform: translateY(-14px) rotate(-8deg); } 55% { transform: translateY(-14px) rotate(6deg); } 74% { transform: translateY(0) rotate(0); } 80% { transform: translateY(-2.5px); } 86%, 100% { transform: translateY(0); } }
+@keyframes sc-ribbon { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(9px); } }
+@keyframes sc-write { 0% { transform: translate(-51px, -33px); } 22% { transform: translate(-9px, -33px); } 25% { transform: translate(-51px, -23px); } 47% { transform: translate(-9px, -23px); } 50% { transform: translate(-51px, -13px); } 72% { transform: translate(-9px, -13px); } 82%, 100% { transform: translate(0, 0); } }
+@keyframes sc-tick { 0%, 10% { stroke-dashoffset: 1; opacity: 1; } 30%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes sc-swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes sc-clasp { 0%, 44%, 54%, 100% { transform: scaleY(1); } 48% { transform: scaleY(0.55); } }
+@keyframes sc-bob { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-4px) rotate(-4deg); } 75% { transform: translateY(-4px) rotate(4deg); } }
+@keyframes sc-pop { 0% { transform: scale(0); opacity: 0; } 12% { transform: scale(1.08); opacity: 1; } 18%, 85% { transform: scale(1); opacity: 1; } 95%, 100% { transform: scale(0.85); opacity: 0; } }
+@keyframes sc-dot { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
+@keyframes sc-drop { 0% { transform: translateY(-28px); opacity: 0; } 10% { opacity: 1; } 35% { transform: translateY(0); } 42% { transform: translateY(-5px); } 50%, 85% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(0); opacity: 0; } }
+@keyframes sc-beat { 0%, 55%, 100% { transform: scale(1); } 15% { transform: scale(1.12); } 28% { transform: scale(1.03); } 40% { transform: scale(1.09); } }
+@keyframes sc-rise { 0% { transform: translateY(6px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-20px); opacity: 0; } }
+@keyframes sc-papers { 0%, 20%, 90%, 100% { transform: translateY(0); } 45%, 65% { transform: translateY(-14px); } }
+@keyframes sc-launch { 0%, 100% { transform: translate(0, 0); } 40% { transform: translate(0, -10px); } 43% { transform: translate(-0.8px, -10px); } 46% { transform: translate(0.8px, -10px); } 49% { transform: translate(0, -10px); } }
+@keyframes sc-exhaust { from { transform: scaleY(0.8); } to { transform: scaleY(1.5); } }
+@keyframes sc-twinkle { 0%, 100% { transform: scale(0.7) rotate(0); opacity: 0.6; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
+@keyframes sc-lift { 0%, 12% { transform: translateY(0); } 40%, 62% { transform: translateY(-15px); } 88%, 100% { transform: translateY(0); } }
+@keyframes sc-trace { 0% { stroke-dashoffset: 1; } 60%, 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+@keyframes sc-hop { 0%, 100% { transform: translateY(0) rotate(0); } 40% { transform: translateY(-9px) rotate(-6deg); } }
+@keyframes sc-brush { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(12deg); } }
+@keyframes sc-turn { from { transform: translateX(0); } to { transform: translateX(60px); } }
+@keyframes sc-hit { 0%, 24%, 40%, 100% { transform: rotate(0) scale(1); } 27% { transform: rotate(-5deg) scale(1.05); } 31% { transform: rotate(4deg); } 35% { transform: rotate(-2deg); } }
+@keyframes sc-arrow { 0% { transform: translate(40px, -34px); opacity: 0; } 8% { opacity: 1; } 25%, 80% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes sc-flicker { 0%, 100% { transform: scale(1, 1); } 33% { transform: scale(0.95, 1.08); } 66% { transform: scale(1.03, 0.95); } }
+@keyframes sc-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.2) drop-shadow(0 0 6px rgb(250 204 21 / 0.7)); } }
+@keyframes sc-rays { 0%, 100% { opacity: 0.3; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes sc-needle { 0% { transform: rotate(0); } 15% { transform: rotate(45deg); } 35% { transform: rotate(-28deg); } 55% { transform: rotate(14deg); } 70% { transform: rotate(-6deg); } 85%, 100% { transform: rotate(0); } }
+@keyframes sc-steam { 0% { transform: translateY(4px); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }
+@keyframes sc-focus { 0%, 100% { transform: scale(1); } 40%, 50% { transform: scale(0.75); } }
+@keyframes sc-flash { 0%, 46%, 56%, 100% { filter: none; } 50% { filter: brightness(1.8) drop-shadow(0 0 8px #fff); } }
+@keyframes sc-spin { to { transform: rotate(360deg); } }
+@keyframes sc-march { to { stroke-dashoffset: -20; } }
+@keyframes sc-pin { 0% { transform: translateY(-24px); opacity: 0; } 10% { opacity: 1; } 30% { transform: translateY(0) scaleY(0.9); } 36% { transform: translateY(-6px) scaleY(1); } 42%, 85% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(0); opacity: 0; } }
+@keyframes sc-snap { 0%, 12%, 100% { transform: translate(10px, -4px) rotate(4deg); } 40%, 78% { transform: translate(-6px, 4px) rotate(-10deg); } }
+@keyframes sc-grow { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .space-scene.is-animated .sc-a { animation: none; } }

@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pencil, Trash2, CircleCheck } from 'lucide-react';
+import { Pencil, Trash2, CircleCheck, UserMinus, UserPlus } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import DueLabel from './DueLabel';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useT } from '../../../contexts/LanguageContext';
-import { getAccent, PHASES } from '../../../lib/constants';
+import { getAccent } from '../../../lib/constants';
 import { computeTaskFocusMetrics, formatFocusDuration } from '../../focus/focusTracking';
-import { getFocusSessionsForTask, taskErrorMessage, updateMyTaskAssignment } from '../../../services/tasks.service';
+import { assignTaskToMe, getFocusSessionsForTask, removeMyTaskAssignment, taskErrorMessage, updateMyTaskAssignment } from '../../../services/tasks.service';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
-import { getMyAssignment, hasAssignees } from '../../../lib/taskAssignees';
+import { getMyAssignment, hasAssignees, isTaskAssignee } from '../../../lib/taskAssignees';
 import AssigneeProgress from './AssigneeProgress';
 import { formatMinutes, formatShortDate } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
@@ -32,9 +32,11 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
   const { toast } = useToast();
   const { lang, t } = useT();
   const [busyMine, setBusyMine] = useState(false);
+  const [busyAssignment, setBusyAssignment] = useState(false);
   // A task shared by several people: the main button acts on MY part only.
   const shared = hasAssignees(task) && task.assignees.length > 1;
   const mine = shared ? getMyAssignment(task, user?.id) : null;
+  const assignedToMe = isTaskAssignee(task, user?.id);
 
   const toggleMyPart = async () => {
     if (!mine) return;
@@ -51,6 +53,24 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
   };
   const isAr = lang === 'ar';
   const space = task?.workspace_id ? getSpace(task.workspace_id) : null;
+  const readOnly = Boolean(task?.workspace_id && (!space || !['owner', 'editor'].includes(space.my_role) || space.is_readonly));
+  const canManageAssignees = Boolean(space && !space.is_readonly && ['owner', 'editor'].includes(space.my_role));
+  const canRemoveMyAssignment = hasAssignees(task) && task.assignees.length > 0 && assignedToMe &&
+    (task.assignees.length > 1 || (task.user_id && String(task.user_id) !== String(user?.id)));
+  const changeMyAssignment = async (remove = false) => {
+    if (!task || !user?.id || busyAssignment) return;
+    setBusyAssignment(true);
+    const result = remove
+      ? await removeMyTaskAssignment(task, user.id)
+      : await assignTaskToMe(task, user.id);
+    setBusyAssignment(false);
+    if (result.error) {
+      toast({ title: t('tasks.assignees.saveError'), description: result.error.message, type: 'error' });
+      return;
+    }
+    toast({ title: t(remove ? 'tasks.assignees.removedMe' : 'tasks.assignees.assignedMe'), type: 'success' });
+    if (result.data) onTaskUpdated?.(result.data);
+  };
   const focusMetrics = task ? computeTaskFocusMetrics(task) : null;
   const [sessions, setSessions] = useState([]);
 
@@ -76,12 +96,22 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
       description={task?.description || 'No description provided.'}
       footer={
         <>
+          {canManageAssignees && !assignedToMe && (
+            <Button variant="secondary" icon={UserPlus} loading={busyAssignment} onClick={() => changeMyAssignment(false)}>
+              {t('tasks.assignees.assignMe')}
+            </Button>
+          )}
+          {canManageAssignees && canRemoveMyAssignment && (
+            <Button variant="ghost" icon={UserMinus} loading={busyAssignment} onClick={() => changeMyAssignment(true)}>
+              {t('tasks.assignees.removeMe')}
+            </Button>
+          )}
           {onDelete ? (
-            <Button variant="ghost" icon={Trash2} onClick={onDelete}>
+            <Button variant="ghost" icon={Trash2} onClick={onDelete} disabled={readOnly}>
               Delete
             </Button>
           ) : (
-            <Button variant="ghost" icon={Trash2} comingSoon={{ feature: 'Deleting tasks', phase: PHASES.tasks }}>
+            <Button variant="ghost" icon={Trash2} disabled>
               Delete
             </Button>
           )}
@@ -94,18 +124,19 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
                 onClose();
                 onEdit(task);
               }}
+              disabled={readOnly}
             >
               Edit
             </Button>
           ) : (
-            <Button variant="secondary" icon={Pencil} comingSoon={{ feature: 'Editing tasks', phase: PHASES.tasks }}>
+            <Button variant="secondary" icon={Pencil} disabled>
               Edit
             </Button>
           )}
 
           {shared ? (
             mine && task.status !== 'cancelled' ? (
-              <Button icon={CircleCheck} loading={busyMine} onClick={toggleMyPart} variant={mine.status === 'done' ? 'secondary' : 'primary'}>
+              <Button icon={CircleCheck} loading={busyMine} onClick={toggleMyPart} disabled={readOnly} variant={mine.status === 'done' ? 'secondary' : 'primary'}>
                 {mine.status === 'done' ? t('tasks.assignees.reopenMine') : t('tasks.assignees.markMine')}
               </Button>
             ) : null
@@ -113,12 +144,13 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
             <Button
               icon={CircleCheck}
               onClick={onMarkDone}
+              disabled={readOnly}
               variant={task?.status === 'done' ? 'secondary' : 'primary'}
             >
               {task?.status === 'done' ? 'Reopen task' : 'Mark done'}
             </Button>
           ) : (
-            <Button icon={CircleCheck} comingSoon={{ feature: 'Completing tasks', phase: PHASES.tasks }}>
+            <Button icon={CircleCheck} disabled>
               Mark done
             </Button>
           )}

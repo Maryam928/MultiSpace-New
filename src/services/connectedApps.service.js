@@ -13,6 +13,8 @@ import { supabase } from '../lib/supabase';
 
 const APP_COLUMNS =
   'id, user_id, workspace_id, app_name, app_url, icon, color, created_at, updated_at';
+const SHARED_APP_COLUMNS =
+  'id, workspace_id, app_name, app_url, icon, color, created_at, updated_at';
 
 /**
  * Curated preset suggestions categorized by workspace type.
@@ -204,21 +206,16 @@ export function validateAppUrl(rawUrl) {
 }
 
 /**
- * Retrieves connected apps for a specific workspace.
+ * Retrieves app shortcuts shared in a workspace. RLS limits this to members;
+ * omit user_id so a read-only member only receives the app listing itself.
  */
-export async function getAppsForWorkspace(workspaceId, userId) {
+export async function getAppsForWorkspace(workspaceId) {
   if (!supabase || !workspaceId) return { data: [], error: null };
-  let query = supabase
+  return supabase
     .from('connected_apps')
-    .select(APP_COLUMNS)
+    .select(SHARED_APP_COLUMNS)
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: false });
-
-  // Connected apps carry a signed-in user's own launchers/account links.
-  // Never show someone else's shortcuts (and their account labels) to a
-  // viewer or editor just because they share the space.
-  if (userId) query = query.eq('user_id', userId);
-  return query;
 }
 
 /**

@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { AlertTriangle, CalendarClock, Flag, MapPin, Pin, Target } from 'lucide-react';
+import Avatar from '../../../components/ui/Avatar';
 import { MINUTE_MS, toMs, zonedParts } from '../../../lib/planning';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
-const HATCH = 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(148 163 184 / 0.16) 6px 7px)';
+const HATCH = 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(139 92 246 / 0.10) 6px 7.5px)';
 const PX_PER_HOUR = 264; // day view: a 30-minute task is wide enough for its title and time
-const DAY_LANE_H = 68;
+const DAY_LANE_H = 96;
 
 const minuteOfDay = (ms, tz) => {
   const p = zonedParts(ms, tz);
   return p.hour * 60 + p.minute;
 };
+
+function compactTimeRange(timeFmt, start, end) {
+  const startParts = timeFmt.formatToParts(start);
+  const endParts = timeFmt.formatToParts(end);
+  const startPeriod = startParts.find((part) => part.type === 'dayPeriod')?.value;
+  const endPeriod = endParts.find((part) => part.type === 'dayPeriod')?.value;
+  if (!startPeriod || startPeriod !== endPeriod) return `${timeFmt.format(start)} – ${timeFmt.format(end)}`;
+  const clock = (parts) => parts.filter((part) => part.type !== 'dayPeriod').map((part) => part.value).join('').trim();
+  return `${clock(startParts)}–${clock(endParts)} ${startPeriod}`;
+}
 
 /**
  * Schedule views. Only shows the data it is given; it never edits anything.
@@ -69,10 +80,91 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
   const { tasksById, riskByTask, prepTaskIds, sessionLabel, onSelectTask, timeFmt, dur, t } = ctx;
   const b = it.b;
   const task = tasksById.get(String(b.taskId));
+  const assignedIds = (task?.assignees || []).map((assignee) => String(assignee.user_id));
+  if (!assignedIds.length && task?.user_id) assignedIds.push(String(task.user_id));
+  const assignedNames = [...new Set(assignedIds)]
+    .map((userId) => userId === String(ctx.currentUserId)
+      ? ctx.currentUserLabel
+      : ctx.assigneeNames?.get(userId))
+    .filter(Boolean);
+  const assigneeLabel = assignedNames.length ? `${t('tasks.assignees.label')}: ${assignedNames.join(', ')}` : '';
   const accent = getAccent(lane.color);
   const risk = riskByTask.get(String(b.taskId));
   const range = `${timeFmt.format(it.start)} – ${timeFmt.format(it.end)}`;
   const label = sessionLabel(b);
+
+  if (showSpace) {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelectTask(String(b.taskId))}
+        className={cn(
+          'group w-full overflow-hidden rounded-xl border border-ink-200 p-2.5 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-ink-700 dark:shadow-none',
+          accent.soft,
+          risk && 'ring-1 ring-rose-400 dark:ring-rose-500/70',
+        )}
+        style={{ ...style, borderColor: `${accent.hex}55` }}
+        aria-label={t('schedule.timeline.block', { task: task?.title || '', time: range })}
+        title={`${task?.title || ''}\n${range}${assigneeLabel ? `\n${assigneeLabel}` : ''}${label ? `\n${label}` : ''}${b.pinned ? `\n${t('planner.pin.pinned')}` : ''}`}
+      >
+        <span className="flex items-center justify-between gap-1.5">
+          <span className={cn('max-w-[65%] truncate rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold', accent.soft, accent.text)}>
+            {lane.label}
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            {task?.status === 'in_progress' && <span className="size-2 rounded-full bg-sky-500" aria-hidden="true" />}
+            {risk && <AlertTriangle className="size-3.5 text-rose-500" aria-hidden="true" />}
+            {b.pinned && <Pin className="size-3.5 text-ink-500 dark:text-ink-300" aria-hidden="true" />}
+            {prepTaskIds.has(String(b.taskId)) && <Target className="size-3.5 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
+            <span className="font-mono text-[10px] tabular-nums text-ink-500 dark:text-ink-300">{dur(b.minutes)}</span>
+          </span>
+        </span>
+        <span className="mt-1.5 block line-clamp-2 text-xs font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
+        <span className="mt-1 block font-mono text-[10px] tabular-nums text-ink-500 dark:text-ink-400" dir="ltr">{range}</span>
+        <span className="mt-2 flex flex-col gap-1 border-t border-ink-100 pt-1.5 dark:border-ink-700">
+          {assignedNames.map((name, index) => (
+            <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1.5 text-[10px] font-medium leading-tight text-ink-600 dark:text-ink-300">
+              <Avatar name={name} size="sm" className="!size-4 !text-[7px] !ring-0" />
+              <span className="min-w-0 break-words">{name}</span>
+            </span>
+          ))}
+          {assignedIds.length === 0 && <span className="text-[10px] text-ink-500 dark:text-ink-400">{t('tasks.assignees.unassigned')}</span>}
+        </span>
+        {label && <span className="mt-1 block truncate text-[10px] text-ink-500 dark:text-ink-400">{label}</span>}
+      </button>
+    );
+  }
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelectTask(String(b.taskId))}
+        className={cn(
+          'group h-full w-full overflow-hidden rounded-xl border p-2 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:shadow-none',
+          accent.soft,
+          risk && 'ring-1 ring-rose-400 dark:ring-rose-500/70',
+        )}
+        style={{ ...style, borderColor: `${accent.hex}66` }}
+        aria-label={t('schedule.timeline.block', { task: task?.title || '', time: range })}
+        title={`${task?.title || ''}\n${range}${assigneeLabel ? `\n${assigneeLabel}` : ''}${label ? `\n${label}` : ''}${b.pinned ? `\n${t('planner.pin.pinned')}` : ''}`}
+      >
+        <span className="flex min-w-0 items-start justify-between gap-1">
+          <span className="line-clamp-2 min-w-0 flex-1 text-xs font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
+          <span className="flex shrink-0 items-center gap-1 text-ink-500 dark:text-ink-300">
+            {task?.status === 'in_progress' && <span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />}
+            {risk && <AlertTriangle className="size-3 text-rose-500" aria-hidden="true" />}
+            {b.pinned && <Pin className="size-3" aria-hidden="true" />}
+            {prepTaskIds.has(String(b.taskId)) && <Target className="size-3 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
+          </span>
+        </span>
+        <span className="mt-1 block truncate font-mono text-[9px] tabular-nums text-ink-600 dark:text-ink-300" dir="ltr">
+          {compactTimeRange(timeFmt, it.start, it.end)} · {dur(b.minutes)}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -84,7 +176,7 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
       )}
       style={{ ...style, borderInlineStartColor: accent.hex, backgroundImage: `linear-gradient(${accent.hex}1f, ${accent.hex}1f)` }}
       aria-label={t('schedule.timeline.block', { task: task?.title || '', time: range })}
-      title={`${task?.title || ''}\n${range}${label ? `\n${label}` : ''}${b.pinned ? `\n${t('planner.pin.pinned')}` : ''}`}
+      title={`${task?.title || ''}\n${range}${assigneeLabel ? `\n${assigneeLabel}` : ''}${label ? `\n${label}` : ''}${b.pinned ? `\n${t('planner.pin.pinned')}` : ''}`}
     >
       <span className="flex items-start gap-1.5">
         <span className="line-clamp-2 min-w-0 flex-1 text-[13px] font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
@@ -106,6 +198,11 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
           {label && !compact && <span className="shrink-0 text-ink-500 dark:text-ink-400">· {label}</span>}
         </span>
       )}
+      {ctx.scoped && assigneeLabel && (
+        <span className="mt-1 block line-clamp-2 break-words text-[10px] leading-snug text-ink-500 dark:text-ink-400" title={assigneeLabel}>
+          {assigneeLabel}
+        </span>
+      )}
       {label && !compact && !showSpace && <span className="block truncate text-[10px] text-ink-500 dark:text-ink-400">{label}</span>}
     </button>
   );
@@ -115,21 +212,23 @@ function EventCard({ it, ctx, style, compact = false }) {
   const { onSelectEvent, timeFmt, t } = ctx;
   const ev = it.ev;
   const range = `${timeFmt.format(it.start)} – ${timeFmt.format(it.end)}`;
+  const creatorId = ev.user_id || ev.created_by || ev.owner_id;
+  const creatorName = creatorId ? ctx.assigneeNames?.get(String(creatorId)) : null;
   return (
     <button
       type="button"
       onClick={() => onSelectEvent(ev.id)}
       className={cn(
-        'w-full overflow-hidden rounded-lg bg-ink-700 px-2.5 py-1.5 text-start text-white shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:bg-ink-600 dark:text-ink-50',
+        'w-full overflow-hidden rounded-xl bg-brand-900 px-2.5 py-2 text-start text-white shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:bg-violet-950 dark:text-ink-50',
         ev.prepState === 'at_risk' && 'ring-2 ring-rose-500',
         compact && 'h-full',
       )}
-      style={style}
+      style={{ ...style, backgroundColor: '#39236E' }}
       aria-label={t('schedule.timeline.event', { title: ev.title, time: range })}
       title={`${ev.title}\n${range}${ev.location ? `\n${ev.location}` : ''}`}
     >
       <span className="flex items-center gap-1.5">
-        <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+        <CalendarClock className="size-3.5 shrink-0 text-violet-200" aria-hidden="true" />
         <span className="line-clamp-2 text-[13px] font-semibold leading-snug">{ev.title}</span>
       </span>
       <span className="mt-0.5 block truncate text-[11px] opacity-80">
@@ -141,7 +240,75 @@ function EventCard({ it, ctx, style, compact = false }) {
           </>
         )}
       </span>
+      {!compact && creatorName && (
+        <span className="mt-1.5 flex items-center gap-1.5 border-t border-white/15 pt-1.5 text-[10px] text-violet-100">
+          <Avatar name={creatorName} size="sm" className="!size-4 !text-[7px] !ring-0" />
+          <span className="truncate">{creatorName}</span>
+        </span>
+      )}
     </button>
+  );
+}
+
+function SpaceTeamTasksColumn({ teamTasks = [], tasksById, assigneeNames, onSelectTask, t, dayView = false }) {
+  if (!teamTasks.length) return null;
+  return (
+      <ol className={cn(
+        'space-y-2 p-2',
+        dayView
+          ? 'border-s border-b border-ink-100 dark:border-ink-800'
+          : 'min-h-[32rem] border-s border-ink-200 bg-ink-50/40 dark:border-ink-800 dark:bg-ink-900/30',
+      )}>
+        {teamTasks.map((item) => {
+          const task = tasksById.get(String(item.taskId));
+          const assigned = (task?.assignees || [])
+            .map((assignee) => assigneeNames?.get(String(assignee.user_id)))
+            .filter(Boolean);
+          const creator = task?.user_id ? assigneeNames?.get(String(task.user_id)) : null;
+          const names = assigned.length ? assigned : creator ? [creator] : [];
+          const assignmentLabel = names.length ? names.join(', ')
+            : item.assignees > 0 ? t('tasks.assignees.teammates.people', { n: item.assignees })
+              : t('tasks.assignees.unassigned');
+          return (
+            <li key={item.taskId} className="rounded-xl border border-ink-200 bg-white px-2.5 py-2 shadow-sm dark:border-ink-700 dark:bg-ink-800">
+              <button type="button" onClick={() => onSelectTask(String(item.taskId))} className="block w-full text-start">
+                <span className="block break-words text-xs font-semibold text-ink-800 dark:text-ink-100">{item.title}</span>
+                <span className="mt-1 block break-words text-[10px] leading-snug text-ink-600 dark:text-ink-300">
+                  {t(`tasks.status.${item.taskStatus}`)} · {assignmentLabel}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+  );
+}
+
+function SpaceTaskDueCard({ item, tasksById, assigneeNames, onSelectTask, t }) {
+  const task = tasksById.get(String(item.taskId));
+  const assigned = (task?.assignees || [])
+    .map((assignee) => assigneeNames?.get(String(assignee.user_id)))
+    .filter(Boolean);
+  const creator = task?.user_id ? assigneeNames?.get(String(task.user_id)) : null;
+  const assignees = assigned.length ? assigned.join(', ')
+    : creator || (item.assignees > 0 ? t('tasks.assignees.teammates.people', { n: item.assignees }) : t('tasks.assignees.unassigned'));
+
+  return (
+    <li key={item.taskId}>
+      <button
+        type="button"
+        onClick={() => onSelectTask(String(item.taskId))}
+        className="block w-full rounded-xl border border-ink-200 bg-white px-2.5 py-2 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md dark:border-ink-700 dark:bg-ink-800 dark:hover:bg-ink-850"
+      >
+        <span className="mb-1 inline-flex rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+          {t('schedule.timeline.spaceTaskDue')}
+        </span>
+        <span className="block truncate text-xs font-semibold text-ink-800 dark:text-ink-100">{item.title}</span>
+        <span className="mt-0.5 block break-words text-[10px] leading-snug text-ink-600 dark:text-ink-300">
+          {t(`tasks.status.${item.taskStatus}`)} · {assignees}
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -153,6 +320,12 @@ function WeekBoard(props) {
   const todayIndex = days.findIndex((d) => now >= d.startMs && now < d.endMs);
   const ctx = props;
   const ORDER = { event: 0, busy: 1, missed: 2, block: 3, deadline: 4 };
+  const teamTasksByDay = days.map((day) => props.teamTasks.filter((item) => {
+    const deadline = toMs(item.deadline);
+    return deadline !== null && deadline >= day.startMs && deadline < day.endMs;
+  }));
+  const datedTaskIds = new Set(teamTasksByDay.flat().map((item) => String(item.taskId)));
+  const tasksWithoutVisibleDate = props.teamTasks.filter((item) => !datedTaskIds.has(String(item.taskId)));
 
   // One column per day: everything from every Space in time order, top to bottom.
   const columns = days.map((day) => {
@@ -162,11 +335,12 @@ function WeekBoard(props) {
     const working = (availability.days[day.weekday] || []).length > 0;
     return { day, items, collapsed: !working && items.length === 0 };
   });
-  const template = columns.map((c) => (c.collapsed ? '4.5rem' : 'minmax(11rem,1fr)')).join(' ');
-  const minWidth = columns.reduce((sum, c) => sum + (c.collapsed ? 72 : 176), 0);
+  const hasOtherTasks = tasksWithoutVisibleDate.length > 0;
+  const template = Array.from({ length: columns.length + Number(hasOtherTasks) }, () => 'minmax(11rem,1fr)').join(' ');
+  const minWidth = (columns.length + Number(hasOtherTasks)) * 176;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-ink-100 dark:border-ink-800" role="region" aria-label={t('schedule.timeline.label')} tabIndex={0}>
+    <div className="overflow-x-auto rounded-2xl border border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900" role="region" aria-label={t('schedule.timeline.label')} tabIndex={0}>
       <div className="grid" style={{ gridTemplateColumns: template, minWidth }}>
         {columns.map(({ day, collapsed }, d) => {
           const today = d === todayIndex;
@@ -177,24 +351,29 @@ function WeekBoard(props) {
               onClick={() => onOpenDay?.(day)}
               title={t('schedule.timeline.openDay')}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 border-b border-ink-100 py-2 text-xs transition hover:bg-ink-50 dark:border-ink-800 dark:hover:bg-ink-800/50',
+                'flex min-h-14 flex-col items-center justify-center gap-0.5 border-b border-ink-200 py-2 text-xs transition hover:bg-ink-50 dark:border-ink-800 dark:hover:bg-ink-800/50',
                 d > 0 && 'border-s',
-                today && 'bg-brand-50/70 dark:bg-brand-500/10',
+                today && 'bg-violet-50 dark:bg-brand-500/10',
               )}
               aria-current={today ? 'date' : undefined}
             >
-              <span className={cn('rounded-full px-2.5 py-0.5 font-semibold', today ? 'bg-brand-600 text-white' : collapsed ? 'text-ink-400 dark:text-ink-500' : 'text-ink-700 dark:text-ink-200')}>
+              <span className={cn('rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold', today ? 'bg-brand-900 text-white' : collapsed ? 'text-ink-400 dark:text-ink-500' : 'text-ink-700 dark:text-ink-200')}>
                 {dayFmt.format(day.startMs + 12 * 60 * MINUTE_MS)}
               </span>
               {collapsed && <span className="text-[10px] text-ink-400 dark:text-ink-500">{t('schedule.timeline.dayOff')}</span>}
             </button>
           );
         })}
+        {hasOtherTasks && (
+          <div className="flex min-h-14 items-center justify-center border-b border-s border-ink-200 px-2 py-2 text-center text-xs font-semibold text-ink-700 dark:border-ink-800 dark:text-ink-200">
+            {t('schedule.timeline.otherTasksColumn')}
+          </div>
+        )}
 
         {columns.map(({ day, items, collapsed }, d) => (
           <ol
             key={`col-${day.startMs}`}
-            className={cn('min-h-40 space-y-2 border-ink-100 p-2 dark:border-ink-800', d > 0 && 'border-s', d === todayIndex && 'bg-brand-50/30 dark:bg-brand-500/5')}
+            className={cn('min-h-[32rem] space-y-2 border-ink-200 p-2 dark:border-ink-800', d > 0 && 'border-s', d === todayIndex && 'bg-violet-50/40 dark:bg-brand-500/5')}
             style={collapsed ? { backgroundImage: HATCH } : undefined}
           >
             {items.map((it) => {
@@ -225,8 +404,12 @@ function WeekBoard(props) {
               }
               return <li key={it.key}>{node}</li>;
             })}
+            {teamTasksByDay[d].map((item) => (
+              <SpaceTaskDueCard key={item.taskId} item={item} {...props} />
+            ))}
           </ol>
         ))}
+        {hasOtherTasks && <SpaceTeamTasksColumn {...props} teamTasks={tasksWithoutVisibleDate} />}
       </div>
     </div>
   );
@@ -237,6 +420,12 @@ function WeekBoard(props) {
 function DayTimeline(props) {
   const { days, availability, now, lanes, blocks, fixedEvents, busy, timeFmt, t } = props;
   const day = days[0];
+  const teamTasksDueToday = props.teamTasks.filter((item) => {
+    const deadline = toMs(item.deadline);
+    return deadline !== null && deadline >= day.startMs && deadline < day.endMs;
+  });
+  const dueTodayIds = new Set(teamTasksDueToday.map((item) => String(item.taskId)));
+  const otherTeamTasks = props.teamTasks.filter((item) => !dueTodayIds.has(String(item.taskId)));
   const tz = availability.timeZone;
   const laneItems = useLaneItems(props);
   const ctx = props;
@@ -350,6 +539,26 @@ function DayTimeline(props) {
             </div>,
           ];
         })}
+        {teamTasksDueToday.length > 0 && (
+          <>
+            <div className="sticky start-0 z-20 flex items-center border-b border-ink-100 bg-white px-3 text-xs font-semibold text-ink-700 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200">
+              {t('schedule.timeline.spaceTasksTitle')}
+            </div>
+            <ol className="space-y-2 border-b border-ink-100 p-2 dark:border-ink-800">
+              {teamTasksDueToday.map((item) => (
+                <SpaceTaskDueCard key={item.taskId} item={item} {...props} />
+              ))}
+            </ol>
+          </>
+        )}
+        {otherTeamTasks.length > 0 && (
+          <>
+            <div className="sticky start-0 z-20 flex items-center border-b border-ink-100 bg-white px-3 text-xs font-semibold text-ink-700 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200">
+              {t('schedule.timeline.otherTasksColumn')}
+            </div>
+            <SpaceTeamTasksColumn {...props} teamTasks={otherTeamTasks} dayView />
+          </>
+        )}
       </div>
     </div>
   );

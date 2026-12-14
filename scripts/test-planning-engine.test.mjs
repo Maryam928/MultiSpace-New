@@ -199,7 +199,8 @@ describe('Planning engine', () => {
     const mine = buildPlan(tasks, { now: NOW, availability: UTC_WEEK, userId: 'me' });
     assert.deepEqual(mine.tasks.map((t) => t.taskId).sort(), ['mine-1', 'mine-2']);
     const all = buildPlan(tasks, { now: NOW, availability: UTC_WEEK, userId: 'me', includeOthers: true });
-    assert.equal(all.tasks.length, 3);
+    assert.equal(all.tasks.length, 2);
+    assert.deepEqual(all.teammateTasks.map((t) => t.taskId), ['theirs']);
     const space = buildPlan(tasks, { now: NOW, availability: UTC_WEEK, userId: 'me', workspaceId: 'ws-2' });
     assert.deepEqual(space.tasks.map((t) => t.taskId), ['mine-2']);
   });
