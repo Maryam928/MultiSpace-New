@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle } from 'lucide-react';
+import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle, EyeOff, Eye } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import { SoonPill } from '../components/ui/Button';
@@ -11,6 +11,7 @@ import Avatar from '../components/ui/Avatar';
 import SpaceModal from '../features/workspaces/components/SpaceModal';
 import DeleteSpaceModal from '../features/workspaces/components/DeleteSpaceModal';
 import SpacePeopleModal from '../features/workspaces/components/SpacePeopleModal';
+import ShareInstanceBanner from '../features/workspaces/components/ShareInstanceBanner';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { SPACE_TABS } from '../lib/navigation';
@@ -24,7 +25,7 @@ import { listSpacePeople } from '../services/invites.service';
 /** Reusable frame for a space: header with accent gradient, edit/delete actions, and navigation tabs. */
 export default function SpaceLayout() {
   const { workspace, workspaceId, loading } = useSpaceScope();
-  const { updateSpace, deleteSpace, leaveSharedSpace } = useWorkspaces();
+  const { updateSpace, deleteSpace, leaveSharedSpace, refreshWorkspaces, setSpaceIsolated } = useWorkspaces();
   const { comingSoon } = useToast();
   const { t, lang } = useT();
   const navigate = useNavigate();
@@ -35,6 +36,7 @@ export default function SpaceLayout() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [spacePeople, setSpacePeople] = useState(null);
   const [togglingSuspend, setTogglingSuspend] = useState(false);
+  const [togglingIsolate, setTogglingIsolate] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -49,6 +51,15 @@ export default function SpaceLayout() {
   }, [workspace?.id]);
 
   const isSuspended = Boolean(workspace?.is_suspended);
+
+  const isIsolated = Boolean(workspace?.is_isolated);
+  // Personal: only changes this person's global views. Suspension is untouched.
+  const handleToggleIsolate = async () => {
+    if (!workspace) return;
+    setTogglingIsolate(true);
+    await setSpaceIsolated(workspace.id, !isIsolated);
+    setTogglingIsolate(false);
+  };
 
   const handleToggleSuspend = async () => {
     if (!workspace) return;
@@ -101,7 +112,8 @@ export default function SpaceLayout() {
     return !area || canViewSpaceContent(workspace, area);
   });
   const isOwner = workspace.my_role === 'owner';
-  const isReadOnly = workspace.my_role === 'viewer' || workspace.is_readonly;
+  // Role label only: a suspended Space is read-only for everyone but keeps the role.
+  const isReadOnly = workspace.my_role === 'viewer';
   const sharedMembers = Array.isArray(spacePeople?.members) ? spacePeople.members : [];
   const sharedAccounts = [spacePeople?.owner, ...sharedMembers].filter((person, index, list) => (
     person?.user_id && list.findIndex((candidate) => candidate?.user_id === person.user_id) === index
@@ -125,7 +137,7 @@ export default function SpaceLayout() {
   return (
     <div>
       {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">
+      <nav aria-label={t('ui.breadcrumb')} className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">
         <Link to="/app/spaces" className="transition hover:text-brand-800 dark:hover:text-brand-200">
           {t('nav.spaces')}
         </Link>
@@ -149,11 +161,16 @@ export default function SpaceLayout() {
                 <h1 className="text-[26px] leading-tight font-bold tracking-tight text-ink-900 sm:text-[28px] dark:text-white">
                   {workspace.name}
                 </h1>
-                <Badge className={cn(accent.soft, accent.text)}>{workspace.type}</Badge>
+                <Badge className={cn(accent.soft, accent.text)}>{['study', 'coding', 'work', 'personal', 'custom'].includes(workspace.type) ? t(`spaces.kind.${workspace.type}`) : workspace.type}</Badge>
                 {isSuspended && (
                   <Badge tone="peach" className="animate-pulse font-mono font-bold">
                     {lang === 'ar' ? 'معلّق (SUSPENDED)' : 'SUSPENDED'}
                   </Badge>
+                )}
+                {isIsolated && (
+                  <span title={t('spacePrefs.isolatedBadgeTip')}>
+                    <Badge tone="neutral" icon={EyeOff}>{t('spacePrefs.isolatedBadge')}</Badge>
+                  </span>
                 )}
                 {!isOwner && (
                   <Badge tone={isReadOnly ? 'neutral' : 'brand'}>
@@ -209,6 +226,17 @@ export default function SpaceLayout() {
             >
               {isOwner ? t('invites.invite') : t('invites.people')}
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={isIsolated ? Eye : EyeOff}
+              loading={togglingIsolate}
+              onClick={handleToggleIsolate}
+              aria-pressed={isIsolated}
+              title={t(isIsolated ? 'spacePrefs.unisolateTip' : 'spacePrefs.isolateTip')}
+            >
+              {t(isIsolated ? 'spacePrefs.unisolate' : 'spacePrefs.isolate')}
+            </Button>
             {isOwner && (
               <Button
                 size="sm"
@@ -216,6 +244,7 @@ export default function SpaceLayout() {
                 variant={isSuspended ? 'primary' : 'secondary'}
                 loading={togglingSuspend}
                 onClick={handleToggleSuspend}
+                title={t(isSuspended ? 'spacePrefs.resumeTip' : 'spacePrefs.suspendTip')}
                 className={isSuspended ? 'bg-amber-500! hover:bg-amber-600! text-white!' : ''}
               >
                 {isSuspended
@@ -283,6 +312,9 @@ export default function SpaceLayout() {
         </nav>
       </header>
 
+      {/* Share Only copy: source name + optional published updates (owner of the copy only) */}
+      {isOwner && <ShareInstanceBanner workspaceId={workspace.id} frozen={isSuspended} onUpdated={() => refreshWorkspaces?.(true)} />}
+
       {/* Suspended Space Process Banner */}
       {isSuspended && (
         <div className="mb-6 flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-900 shadow-soft sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
@@ -290,25 +322,32 @@ export default function SpaceLayout() {
             <AlertCircle className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <div>
               <p className="text-sm font-semibold">
-                {lang === 'ar' ? 'هذه المساحة معلّقة حالياً' : 'This space is currently suspended'}
-                <span className="ms-2 font-mono text-xs opacity-80">(Process State: Suspended)</span>
+                {t('spacePrefs.frozenTitle')}
               </p>
+              {workspace.suspended_at && !Number.isNaN(new Date(workspace.suspended_at).getTime()) && (
+                <p className="mt-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+                  {t('spacePrefs.frozenSince', {
+                    date: new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { dateStyle: 'medium' })
+                      .format(new Date(workspace.suspended_at)),
+                  })}
+                </p>
+              )}
               <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
-                {lang === 'ar'
-                  ? 'تم استبعاد مهامها من العدّادات النشطة، وإيقاف مؤقت التركيز حتى يتم استئنافها.'
-                  : 'Resume to allocate active focus and task scheduling.'}
+                {t(isOwner ? 'spacePrefs.frozenBodyOwner' : 'spacePrefs.frozenBodyMember')}
               </p>
             </div>
           </div>
-          <Button
-            size="sm"
-            icon={PlayCircle}
-            loading={togglingSuspend}
-            onClick={handleToggleSuspend}
-            className="shrink-0 bg-amber-600! hover:bg-amber-700! text-white!"
-          >
-            {lang === 'ar' ? 'استئناف المساحة' : 'Resume Space'}
-          </Button>
+          {isOwner && (
+            <Button
+              size="sm"
+              icon={PlayCircle}
+              loading={togglingSuspend}
+              onClick={handleToggleSuspend}
+              className="shrink-0 bg-amber-600! hover:bg-amber-700! text-white!"
+            >
+              {lang === 'ar' ? 'استئناف المساحة' : 'Resume Space'}
+            </Button>
+          )}
         </div>
       )}
 

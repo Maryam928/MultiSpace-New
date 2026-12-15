@@ -17,6 +17,7 @@ import Button from '../../../components/ui/Button';
 import { formatBytes, formatRelative, formatShortDate } from '../../../utils/format';
 import { getSignedVersionDownloadUrl } from '../../../services/codeVault.service';
 import { useToast } from '../../../contexts/ToastContext';
+import { useT } from '../../../contexts/LanguageContext';
 
 /**
  * Prominent Hero Card displaying the Current Active Version of the project.
@@ -30,6 +31,7 @@ export default function CurrentVersionHero({
   onUploadClick,
   readOnly = false,
 }) {
+  const { t } = useT();
   const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
@@ -44,8 +46,8 @@ export default function CurrentVersionHero({
 
     if (!currentVersion.storage_path) {
       toast({
-        title: 'Demo Version',
-        description: 'This sample version does not have a real storage archive attached.',
+        title: t('ui.demo_version'),
+        description: t('ui.this_sample_version_does_not_have_a_real_storage'),
         type: 'info',
       });
       return;
@@ -60,7 +62,7 @@ export default function CurrentVersionHero({
 
       if (error || !signedUrl) {
         toast({
-          title: 'Download failed',
+          title: t('ui.download_failed'),
           description: error?.message || 'Could not generate download link.',
           type: 'error',
         });
@@ -76,13 +78,13 @@ export default function CurrentVersionHero({
       document.body.removeChild(a);
 
       toast({
-        title: 'Download started',
+        title: t('ui.download_started'),
         description: `Downloading ${fileName}`,
         type: 'success',
       });
     } catch (err) {
       toast({
-        title: 'Download error',
+        title: t('ui.download_error'),
         description: err.message || 'Failed to download version archive.',
         type: 'error',
       });
@@ -97,7 +99,7 @@ export default function CurrentVersionHero({
       await navigator.clipboard.writeText(currentVersion.snippet);
       setCopiedSnippet(true);
       setTimeout(() => setCopiedSnippet(false), 2000);
-      toast({ title: 'Snippet copied', type: 'success' });
+      toast({ title: t('ui.snippet_copied'), type: 'success' });
     } catch {
       /* ignore */
     }
@@ -110,10 +112,10 @@ export default function CurrentVersionHero({
           <Upload className="size-6" />
         </div>
         <h3 className="mt-3 text-base font-bold text-ink-900 dark:text-white">
-          No version uploaded yet
+          {t('ui.no_version_uploaded_yet')}
         </h3>
         <p className="mx-auto mt-1 max-w-md text-xs text-ink-500 dark:text-ink-400">
-          Upload your project ZIP file as the initial version to begin tracking release history in this Coding Space.
+          {t('ui.upload_your_project_zip_file_as_the_initial_vers')}
         </p>
         {!readOnly && (
           <Button
@@ -122,7 +124,7 @@ export default function CurrentVersionHero({
             onClick={onUploadClick}
             className="mt-4"
           >
-            Upload Initial Version
+            {t('ui.upload_initial_version')}
           </Button>
         )}
       </div>
@@ -148,16 +150,16 @@ export default function CurrentVersionHero({
           {/* Header Badges */}
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="brand" icon={CheckCircle2} className="px-3 py-1 font-semibold text-xs">
-              Current Active Version
+              {t('ui.current_active_version')}
             </Badge>
 
             {isRestored ? (
               <Badge tone="peach" icon={RotateCcw} className="px-2.5 py-0.5 text-xs">
-                Restored Previous Version
+                {t('ui.restored_previous_version')}
               </Badge>
             ) : (
               <Badge tone="mint" icon={Sparkles} className="px-2.5 py-0.5 text-xs">
-                Latest Release
+                {t('ui.latest_release')}
               </Badge>
             )}
           </div>
@@ -205,7 +207,7 @@ export default function CurrentVersionHero({
               icon={Download}
               onClick={handleDownload}
             >
-              Download Sample
+              {t('ui.download_sample')}
             </Button>
           )}
 
@@ -215,7 +217,7 @@ export default function CurrentVersionHero({
               icon={Upload}
               onClick={onUploadClick}
             >
-              Upload New Version
+              {t('ui.upload_new_version')}
             </Button>
           )}
         </div>
@@ -224,17 +226,17 @@ export default function CurrentVersionHero({
       {/* Restored Version Notice */}
       {isRestored && (
         <div className="mt-4 rounded-2xl border border-peach-200 bg-peach-50/70 p-3 text-xs text-peach-900 dark:border-peach-900/50 dark:bg-peach-950/20 dark:text-peach-200">
-          <span className="font-semibold">Notice:</span> You have restored version{' '}
+          <span className="font-semibold">{t('ui.notice')}</span> You have restored version{' '}
           <strong className="font-mono">{versionLabel}</strong> as current. The latest uploaded version is{' '}
           <strong className="font-mono">{latestVersion.version_label || latestVersion.version_name}</strong>.
-          All historical versions are safely preserved in your Code Vault.
+          {t('ui.all_historical_versions_are_safely_preserved_in')}
         </div>
       )}
 
       {/* Version Notes / Changelog */}
       <div className="mt-4 rounded-2xl border border-ink-100 bg-white/70 p-4 dark:border-ink-800 dark:bg-ink-850/60">
         <h4 className="text-xs font-bold tracking-wider uppercase text-ink-400">
-          Release Notes & Changelog
+          {t('ui.release_notes_changelog')}
         </h4>
         <p className="mt-1 text-sm leading-relaxed text-ink-700 dark:text-ink-200 whitespace-pre-line">
           {notes}

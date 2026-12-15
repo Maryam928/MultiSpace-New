@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { friendlyAuthError, readLinkError } from '../lib/authErrors';
 import { validateNewPassword, validatePasswordConfirm } from '../lib/validation';
+import { useT } from '../contexts/LanguageContext';
 
 /**
  * Opened from the "reset your password" e-mail: /reset-password?code=…
@@ -19,6 +20,7 @@ import { validateNewPassword, validatePasswordConfirm } from '../lib/validation'
  * Also works for a signed-in person who navigates here directly (no code needed).
  */
 export default function ResetPasswordPage() {
+  const { t } = useT();
   const { loading, session, exchangeCode, updatePassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -87,13 +89,13 @@ export default function ResetPasswordPage() {
       setFormError(friendlyAuthError(error));
       return;
     }
-    toast({ type: 'success', title: 'Password updated', description: 'You’re signed in with your new password.' });
+    toast({ type: 'success', title: t('ui.password_updated'), description: t('ui.youre_signed_in_with_your_new_password') });
     navigate('/app', { replace: true });
   }
 
   if (phase === 'checking') {
     return (
-      <AuthLayout icon={ShieldCheck} title="Checking your link…">
+      <AuthLayout icon={ShieldCheck} title={t('ui.checking_your_link')}>
         <div role="status" className="flex items-center gap-2 text-sm text-ink-500 dark:text-ink-400">
           <Spinner className="text-brand-500" /> One moment while we verify it.
         </div>
@@ -106,17 +108,17 @@ export default function ResetPasswordPage() {
     return (
       <AuthLayout
         icon={TriangleAlert}
-        title="This link doesn’t work"
+        title={t('ui.this_link_doesnt_work')}
         footer={
           <Link to="/login" className="font-semibold text-brand-600 hover:underline dark:text-brand-300">
-            Back to login
+            {t('ui.back_to_login')}
           </Link>
         }
       >
         <div className="space-y-4">
           <Alert tone="error">{message}</Alert>
           <Button icon={KeyRound} className="w-full" onClick={() => navigate('/forgot-password')}>
-            Request a new reset link
+            {t('ui.request_a_new_reset_link')}
           </Button>
         </div>
       </AuthLayout>
@@ -124,16 +126,16 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout icon={KeyRound} title="Choose a new password" subtitle="Pick something you don’t use anywhere else.">
+    <AuthLayout icon={KeyRound} title={t('ui.choose_a_new_password')} subtitle={t('ui.pick_something_you_dont_use_anywhere_else')}>
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError && <Alert tone="error">{formError}</Alert>}
         <div>
-          <Field label="New password" htmlFor="reset-password" error={errors.password}>
+          <Field label={t('ui.new_password')} htmlFor="reset-password" error={errors.password}>
             <PasswordInput
               id="reset-password"
               name="new-password"
               autoComplete="new-password"
-              placeholder="Choose a new password"
+              placeholder={t('ui.choose_a_new_password')}
               value={values.password}
               onChange={set('password')}
               disabled={submitting}
@@ -141,12 +143,12 @@ export default function ResetPasswordPage() {
           </Field>
           <PasswordRules password={values.password} />
         </div>
-        <Field label="Confirm new password" htmlFor="reset-confirm" error={errors.confirm}>
+        <Field label={t('ui.confirm_new_password')} htmlFor="reset-confirm" error={errors.confirm}>
           <PasswordInput
             id="reset-confirm"
             name="confirm-password"
             autoComplete="new-password"
-            placeholder="Type it again"
+            placeholder={t('ui.type_it_again')}
             value={values.confirm}
             onChange={set('confirm')}
             disabled={submitting}

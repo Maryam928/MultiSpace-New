@@ -9,6 +9,7 @@ import { useT } from '../../../contexts/LanguageContext';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 import WorkspaceIcon from '../../workspaces/components/WorkspaceIcon';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 /** "Lectures / Week 1" for a folder id, walking up parent_id. */
 export function folderPath(folders, folderId) {
@@ -69,7 +70,7 @@ export function FolderBreadcrumb({ folders, currentId, onOpen, space = null, onR
             dir="auto"
             className={cn('inline-flex max-w-[12rem] items-center gap-1.5 truncate', crumb)}
           >
-            <Layers className="size-3.5 shrink-0" /> {space.name}
+            <Layers className="size-3.5 shrink-0" /> {workspaceChoiceLabel(space, t('invites.shared'))}
           </button>
         </span>
       )}
@@ -175,7 +176,10 @@ export function SpaceFolderGrid({ spaces, files, onOpen }) {
           <span className={`grid size-9 place-items-center rounded-lg ${getAccent(w.color).soft} ${getAccent(w.color).text}`}>
             <Folder className="size-[18px]" strokeWidth={1.75} />
           </span>
-          <span dir="auto" className="mt-3 block w-full truncate text-[15px] font-semibold text-ink-900 dark:text-white">{w.name}</span>
+          <span dir="auto" className="mt-3 flex w-full min-w-0 items-center gap-1.5 text-[15px] font-semibold text-ink-900 dark:text-white">
+            <span className="min-w-0 truncate">{w.name}</span>
+            {w.my_role && w.my_role !== 'owner' && <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[9px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{t('invites.shared')}</span>}
+          </span>
           <span className="mt-0.5 block text-xs text-ink-600 dark:text-ink-400">
             {t('folders.count', { n: files.filter((f) => f.workspace_id === w.id).length })}
           </span>

@@ -108,6 +108,11 @@ export function friendlyTaskError(error) {
   const combined = `${rawMessage} ${details}`;
   const hint = String(error?.hint || '');
 
+  // Suspended Space: frozen by 20261231150000_space_suspension_freeze.sql.
+  if (/space_suspended/.test(`${combined} ${hint}`)) {
+    return Object.assign(new Error('This Space is suspended. Resume it to make changes.'), { code: 'space_suspended' });
+  }
+
   // Multi-assignee rules (20261219120000_task_assignees.sql). `code` lets the UI translate.
   if (hint === 'task_not_assignee') {
     return Object.assign(new Error('Only the people assigned to this task can update their own progress.'), { code: 'task_not_assignee' });
@@ -148,6 +153,10 @@ export function friendlyTaskError(error) {
  */
 export function taskErrorMessage(error, t) {
   const friendly = friendlyTaskError(error);
+  if (friendly?.code === 'space_suspended' && typeof t === 'function') {
+    const text = t('spacePrefs.frozenError');
+    if (text && text !== 'spacePrefs.frozenError') return text;
+  }
   if (friendly?.code && typeof t === 'function') {
     const key = `tasks.assignees.error.${friendly.code}`;
     const text = t(key);

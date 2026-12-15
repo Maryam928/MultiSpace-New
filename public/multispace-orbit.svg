@@ -6,15 +6,29 @@
 .moon { offset-path: path('M95 124A215 46 0 0 0 525 124A215 46 0 0 0 95 124'); offset-rotate: 0deg; animation: ms-orbit 28s linear infinite, ms-behind 28s linear infinite; }
 .star { animation: ms-twinkle 4s ease-in-out infinite; }
 .tw1 { animation-delay: -1s; } .tw2 { animation-delay: -2s; animation-duration: 5s; } .tw3 { animation-delay: -3s; animation-duration: 3.4s; }
+.sparkle { transform-box: fill-box; transform-origin: center; animation: ms-sparkle 4.8s ease-in-out infinite; }
+.sparkle--two { animation-delay: -2.2s; animation-duration: 5.6s; }
+.shooting-star { --meteor-dx: 88px; --meteor-dy: 90px; opacity: 0; transform-box: fill-box; transform-origin: center; animation: ms-shooting-star-fall 5.6s linear infinite; animation-delay: -4.3s; }
+.shooting-star--two { --meteor-dx: 68px; --meteor-dy: 78px; animation-delay: -2.5s; animation-duration: 6s; }
+.shooting-star--three { --meteor-dx: 35px; --meteor-dy: 48px; animation-delay: -0.65s; animation-duration: 6.4s; }
 .pulse { transform-box: fill-box; transform-origin: center; animation: ms-pulse 3.2s ease-in-out infinite; }
 .p2 { animation-delay: -1.6s; }
 @keyframes ms-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 @keyframes ms-orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 @keyframes ms-behind { 0%, 62.5% { opacity: 1; } 65.5%, 84.5% { opacity: 0; } 87.5%, 100% { opacity: 1; } }
 @keyframes ms-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes ms-sparkle { 0%, 100% { opacity: 0.58; transform: scale(0.82) rotate(0deg); } 50% { opacity: 1; transform: scale(1.12) rotate(18deg); } }
+@keyframes ms-shooting-star-fall {
+  0%, 76% { opacity: 0; transform: translate(0, -12px); }
+  78% { opacity: 0; transform: translate(0, 0); }
+  80% { opacity: 0.95; transform: translate(0, 0); }
+  88% { opacity: 0.9; transform: translate(var(--meteor-dx), var(--meteor-dy)); }
+  90% { opacity: 0; transform: translate(calc(var(--meteor-dx) + 8px), calc(var(--meteor-dy) + 8px)); }
+  100% { opacity: 0; transform: translate(0, -12px); }
+}
 @keyframes ms-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) {
-  .system, .star, .pulse { animation: none; }
+  .system, .star, .sparkle, .shooting-star, .pulse { animation: none; }
   .moon { animation: none; offset-distance: 20%; }
 }
 </style>
@@ -95,8 +109,22 @@
 </g>
 </g>
 <path class="pulse p1" id="Vector_62" d="M453 96C455.209 96 457 94.2091 457 92C457 89.7909 455.209 88 453 88C450.791 88 449 89.7909 449 92C449 94.2091 450.791 96 453 96Z" fill="#F4E6FF"/>
-<path class="pulse p2" id="Vector_63" d="M397 37V55M388 46H406M121 83V95M115 89H127" stroke="#ECD7FF"/>
+<path class="sparkle" d="M397 36C398.5 43.5 399.5 44.5 407 46C399.5 47.5 398.5 48.5 397 56C395.5 48.5 394.5 47.5 387 46C394.5 44.5 395.5 43.5 397 36Z" fill="#ECD7FF"/>
+<path class="sparkle sparkle--two" d="M121 80C122.5 86.5 123.5 87.5 130 89C123.5 90.5 122.5 91.5 121 98C119.5 91.5 118.5 90.5 112 89C118.5 87.5 119.5 86.5 121 80Z" fill="#ECD7FF"/>
 </g>
+<!-- Small meteors descend from the banner top along the globe's sides. -->
+<g transform="translate(90 0)"><g class="shooting-star">
+<path d="M-20 -20L0 0" stroke="#F4E6FF" stroke-opacity="0.72" stroke-width="1.3" stroke-linecap="round"/>
+<circle r="1.7" fill="#FFFFFF"/>
+</g></g>
+<g transform="translate(430 0)"><g class="shooting-star shooting-star--two">
+<path d="M-18 -21L0 0" stroke="#F4E6FF" stroke-opacity="0.72" stroke-width="1.2" stroke-linecap="round"/>
+<circle r="1.5" fill="#FFFFFF"/>
+</g></g>
+<g transform="translate(474 0)"><g class="shooting-star shooting-star--three">
+<path d="M-14 -19L0 0" stroke="#F4E6FF" stroke-opacity="0.68" stroke-width="1.15" stroke-linecap="round"/>
+<circle r="1.4" fill="#FFFFFF"/>
+</g></g>
 <defs>
 <clipPath id="orbit_front">
 <rect x="0" y="124" width="530" height="200"/>

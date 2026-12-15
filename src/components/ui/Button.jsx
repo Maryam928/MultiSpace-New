@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { cn } from '../../utils/cn';
 import { useToast } from '../../contexts/ToastContext';
 import Spinner from './Spinner';
+import { useT } from '../../contexts/LanguageContext';
 
 const VARIANTS = {
   primary:
@@ -75,6 +76,7 @@ export default Button;
 
 /** Small "Soon" label used on not-yet-implemented controls. */
 export function SoonPill({ onDark = false, className }) {
+  const { t } = useT();
   return (
     <span
       className={cn(
@@ -83,7 +85,7 @@ export function SoonPill({ onDark = false, className }) {
         className,
       )}
     >
-      Soon
+      {t('ui.soon')}
     </span>
   );
 }

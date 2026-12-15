@@ -46,7 +46,7 @@ const TYPE_STYLE = {
  * Real Smart Notifications generated from live Supabase workspaces, tasks, deadlines, and storage usage.
  */
 export default function NotificationsMenu() {
-  const { workspaces, tasks, files, incomingInvites } = useWorkspaces();
+  const { workspaces, tasks, planningTasks, files, incomingInvites } = useWorkspaces();
   const { notifications: appNotifications, markRead: markAppRead } = useIntegrations();
   const { lang, t } = useT();
   const isAr = lang === 'ar';
@@ -56,7 +56,8 @@ export default function NotificationsMenu() {
   const [deadlinePrefOn] = useState(() => readPrefs().deadlines);
   // Schedule alerts (Important Event preparation, impossible deadlines, conflicts,
   // work that no longer fits) follow the same "deadline reminders" preference.
-  const scheduleAlerts = useScheduleAlerts(tasks, t, lang, deadlinePrefOn);
+  // Planning alerts follow the global plan: no isolated or suspended Spaces.
+  const scheduleAlerts = useScheduleAlerts(planningTasks, t, lang, deadlinePrefOn);
 
   const spaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
 
@@ -66,9 +67,14 @@ export default function NotificationsMenu() {
     const now = new Date();
     const todayStr = now.toDateString();
 
+    // A suspended Space is frozen (nothing can be done there), so its due /
+    // overdue reminders wait until it is resumed. Isolated Spaces keep them.
+    const suspendedSpaceIds = new Set(workspaces.filter((w) => w.is_suspended).map((w) => String(w.id)));
+
     if (prefs.deadlines) {
       tasks.forEach((tk) => {
         if (tk.status === 'done' || tk.status === 'cancelled') return;
+        if (tk.workspace_id && suspendedSpaceIds.has(String(tk.workspace_id))) return;
         const due = tk.deadline || tk.due_at;
         if (!due) return;
         const d = new Date(due);
@@ -116,7 +122,7 @@ export default function NotificationsMenu() {
     const invites = incomingInvites.map((invite) => ({
       id: `invite-${invite.id}`,
       type: 'invite',
-      title: t('invites.banner.item', {
+      title: t(invite.role === 'share_only' ? 'invites.banner.item.shareOnly' : 'invites.banner.item', {
         name: invite.inviter_name || t('invites.someone'),
         space: invite.space_name || '',
       }),
@@ -128,6 +134,64 @@ export default function NotificationsMenu() {
     // Real notifications from connected accounts (Gmail, GitHub, Drive). Read state lives in the DB.
     const fromApps = appNotifications.slice(0, 20).map((n) => {
       // MultiSpace's own task notifications (assigned / everyone finished): translated here.
+      if (n.app_id === 'multispace' && n.source_metadata?.kind === 'invite_accepted') {
+        const meta = n.source_metadata;
+        return {
+          id: `app-${n.id}`,
+          appNotificationId: n.id,
+          type: 'app',
+          title: t(meta.role === 'share_only' ? 'invites.notif.acceptedCopy' : 'invites.notif.accepted', {
+            name: meta.accepted_name || t('invites.someone'),
+            space: meta.space_name || '',
+          }),
+          body: null,
+          app_name: 'MultiSpace',
+          app_url: '',
+          externalUrl: null,
+          isRead: n.is_read,
+          workspace_id: meta.workspace_id || null,
+          to: meta.workspace_id ? `/app/w/${meta.workspace_id}` : '/app/spaces',
+          created_at: n.created_at,
+        };
+      }
+      if (n.app_id === 'multispace' && (n.source_metadata?.kind === 'space_suspended' || n.source_metadata?.kind === 'space_resumed')) {
+        const meta = n.source_metadata;
+        const suspended = meta.kind === 'space_suspended';
+        return {
+          id: `app-${n.id}`,
+          appNotificationId: n.id,
+          type: 'app',
+          title: t(suspended ? 'spacePrefs.notif.suspended' : 'spacePrefs.notif.resumed', {
+            space: meta.space_name || '',
+            name: meta.owner_name || t('invites.someone'),
+          }),
+          body: null,
+          app_name: 'MultiSpace',
+          app_url: '',
+          externalUrl: null,
+          isRead: n.is_read,
+          workspace_id: meta.workspace_id || null,
+          to: meta.workspace_id ? `/app/w/${meta.workspace_id}` : '/app/spaces',
+          created_at: n.created_at,
+        };
+      }
+      if (n.app_id === 'multispace' && n.source_metadata?.kind === 'share_update') {
+        const meta = n.source_metadata;
+        return {
+          id: `app-${n.id}`,
+          appNotificationId: n.id,
+          type: 'app',
+          title: t('share.notif.update', { space: meta.space_name || '' }),
+          body: null,
+          app_name: 'MultiSpace',
+          app_url: '',
+          externalUrl: null,
+          isRead: n.is_read,
+          workspace_id: meta.workspace_id || null,
+          to: meta.workspace_id ? `/app/w/${meta.workspace_id}` : '/app/spaces',
+          created_at: n.created_at,
+        };
+      }
       if (n.app_id === 'multispace') {
         const meta = n.source_metadata || {};
         const key = meta.kind === 'task_completed' ? 'tasks.assignees.notif.completed' : 'tasks.assignees.notif.assigned';
@@ -150,6 +214,7 @@ export default function NotificationsMenu() {
         id: `app-${n.id}`,
         appNotificationId: n.id,
         type: 'app',
+        fromConnectedApp: true,
         title: n.title,
         body: n.body,
         app_name: INTEGRATIONS[n.app_id]?.label || n.app_id,
@@ -161,13 +226,19 @@ export default function NotificationsMenu() {
       };
     });
 
-    const combined = [...invites, ...fromApps, ...list, ...scheduleAlerts];
-    combined.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-    return combined.slice(0, 15);
-  }, [tasks, files, incomingInvites, appNotifications, t, isAr, scheduleAlerts]);
+    // MultiSpace's own notifications and those from connected apps live in separate tabs.
+    const byDate = (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    const site = [...invites, ...fromApps.filter((n) => !n.fromConnectedApp), ...list, ...scheduleAlerts].sort(byDate).slice(0, 15);
+    const apps = fromApps.filter((n) => n.fromConnectedApp).sort(byDate).slice(0, 15);
+    return { site, apps };
+  }, [tasks, workspaces, files, incomingInvites, appNotifications, t, isAr, scheduleAlerts]);
 
   const isItemRead = (n) => (n.type === 'app' ? n.isRead : readSet.has(n.id));
-  const unread = items.filter((n) => !isItemRead(n)).length;
+  const siteUnread = items.site.filter((n) => !isItemRead(n)).length;
+  const appsUnread = items.apps.filter((n) => !isItemRead(n)).length;
+  const [tab, setTab] = useState('site');
+  const shown = tab === 'apps' ? items.apps : items.site;
+  const unread = tab === 'apps' ? appsUnread : siteUnread;
 
   function persistRead(nextSet) {
     setReadSet(nextSet);
@@ -194,17 +265,39 @@ export default function NotificationsMenu() {
     navigate(item.to || '/app');
   }
 
+  // Marks only the open tab as read.
   function markAllRead() {
     const next = new Set(readSet);
-    items.forEach((n) => n.type !== 'app' && next.add(n.id));
+    shown.forEach((n) => n.type !== 'app' && next.add(n.id));
     persistRead(next);
-    markAppRead(items.filter((n) => n.type === 'app' && !n.isRead).map((n) => n.appNotificationId));
+    const ids = shown.filter((n) => n.type === 'app' && !n.isRead).map((n) => n.appNotificationId);
+    if (ids.length) markAppRead(ids);
+  }
+
+  // Opens on MultiSpace, unless only the apps tab has something new.
+  function openMenu(toggle) {
+    setTab(siteUnread === 0 && appsUnread > 0 ? 'apps' : 'site');
+    toggle();
   }
 
   return (
     <Dropdown
       width="w-[22rem] max-w-[calc(100vw-2rem)]"
-      trigger={({ toggle }) => <IconButton icon={Bell} label={t('topbar.notifications')} badge={unread} onClick={toggle} />}
+      // Phones: pin the menu to the screen edges so it never spills off-screen.
+      className="max-sm:fixed max-sm:start-3 max-sm:end-3 max-sm:top-20 max-sm:w-auto max-sm:max-w-none"
+      trigger={({ toggle }) => (
+        // The number counts MultiSpace only; new app notifications show as a small dot.
+        <span className="relative inline-flex">
+          <IconButton icon={Bell} label={t('topbar.notifications')} badge={siteUnread} onClick={() => openMenu(toggle)} />
+          {siteUnread === 0 && appsUnread > 0 && (
+            <span
+              className="pointer-events-none absolute end-1.5 top-1.5 size-2 rounded-full bg-brand-500 ring-2 ring-white dark:ring-ink-900"
+              title={t('notif.apps.newDot')}
+              aria-label={t('notif.apps.newDot')}
+            />
+          )}
+        </span>
+      )}
     >
       {({ close }) => (
         <div>
@@ -219,19 +312,52 @@ export default function NotificationsMenu() {
               <CheckCheck className="size-3.5" /> {isAr ? 'تحديد الكل كمقروء' : 'Mark all read'}
             </button>
           </div>
-          {items.length === 0 ? (
-            <div className="px-4 py-8 text-center">
+          <div role="tablist" aria-label={t('notif.tabs.label')} className="flex gap-1 border-b border-ink-100 px-3 py-2 dark:border-ink-800">
+            {[
+              { id: 'site', label: t('notif.tabs.site'), count: siteUnread },
+              { id: 'apps', label: t('notif.tabs.apps'), count: appsUnread },
+            ].map((option) => {
+              const active = tab === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(option.id)}
+                  className={cn(
+                    'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                    active
+                      ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+                      : 'text-ink-500 hover:bg-ink-50 hover:text-ink-700 dark:text-ink-400 dark:hover:bg-ink-800 dark:hover:text-ink-200',
+                  )}
+                >
+                  {option.label}
+                  {option.count > 0 && (
+                    <span
+                      className={cn('min-w-4 rounded-full px-1 text-[10px] leading-4', active ? 'bg-brand-600 text-white' : 'bg-ink-200 text-ink-700 dark:bg-ink-700 dark:text-ink-100')}
+                      aria-label={t('notif.tabs.unread', { n: option.count })}
+                    >
+                      {option.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {shown.length === 0 ? (
+            <div className="px-4 py-8 text-center" role="tabpanel">
               <Sparkles className="mx-auto mb-2 size-6 text-brand-400" />
               <p className="text-sm font-medium text-ink-700 dark:text-ink-200">
-                {isAr ? 'كل شيء على ما يرام!' : 'All caught up!'}
+                {tab === 'apps' ? t('notif.apps.empty') : (isAr ? 'كل شيء على ما يرام!' : 'All caught up!')}
               </p>
               <p className="mt-0.5 text-xs text-ink-400">
-                {isAr ? 'لا توجد مهام متأخرة أو تنبيهات تخزين.' : 'No overdue deadlines or storage alerts.'}
+                {tab === 'apps' ? t('notif.apps.emptyHint') : (isAr ? 'لا توجد مهام متأخرة أو تنبيهات تخزين.' : 'No overdue deadlines or storage alerts.')}
               </p>
             </div>
           ) : (
-            <ul className="max-h-96 overflow-y-auto py-1">
-              {items.map((n) => {
+            <ul className="max-h-96 overflow-y-auto py-1" role="tabpanel">
+              {shown.map((n) => {
                 const isRead = isItemRead(n);
                 const style = TYPE_STYLE[n.type] || TYPE_STYLE.info;
                 const Icon = style.icon;
@@ -265,7 +391,7 @@ export default function NotificationsMenu() {
                           {formatRelative(n.created_at)}
                         </span>
                       </span>
-                      {!isRead && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500" aria-label="Unread" />}
+                      {!isRead && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500" aria-label={t('ui.unread')} />}
                     </button>
                   </li>
                 );

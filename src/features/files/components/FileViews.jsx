@@ -5,6 +5,8 @@ import FileTypeIcon, { fileKind } from './FileTypeIcon';
 import { getAccent } from '../../../lib/constants';
 import { formatBytes, formatRelative, formatShortDate } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
+import { fileCategoryLabel } from '../../../lib/fileLabels';
 
 /** "Lectures / Week 1" (or the main-files label) for a file. */
 function FolderTag({ label }) {
@@ -38,6 +40,7 @@ function SharedSpaceTag({ space, label }) {
 }
 
 export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, getSpace, getFolderLabel, sharedLabel = 'Shared' }) {
+  const { t } = useT();
   return (
     <div className="ms-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {files.map((f) => {
@@ -62,7 +65,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
                       {displayName}
                     </p>
                     {f.linked_task_id && (
-                      <span title="Linked to a space task">
+                      <span title={t('files.linkedSpaceTask')}>
                         <ListTodo className="size-3.5 text-brand-500 shrink-0" />
                       </span>
                     )}
@@ -83,7 +86,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
 
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 <span className="rounded-md bg-ink-100 px-2 py-0.5 text-[10px] font-medium text-ink-600 dark:bg-ink-800 dark:text-ink-300">
-                  {f.category || 'General'}
+                  {fileCategoryLabel(f.category, t)}
                 </span>
               </div>
 
@@ -103,7 +106,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
                 <button
                   type="button"
                   onClick={() => onPreview?.(f)}
-                  title="Preview file"
+                  title={t('files.previewFile')}
                   className="rounded-lg p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
                 >
                   <Eye className="size-3.5" />
@@ -111,7 +114,7 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
                 <button
                   type="button"
                   onClick={() => onDownload?.(f)}
-                  title="Download file"
+                  title={t('files.downloadFile')}
                   className="rounded-lg p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
                 >
                   <Download className="size-3.5" />
@@ -125,20 +128,22 @@ export function FileGrid({ files, onSelect, onPreview, onDownload, showSpace, ge
   );
 }
 
-export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, canDelete, showSpace, getSpace, getFolderLabel, folderHeader = 'Folder', sharedLabel = 'Shared' }) {
+export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, canDelete, showSpace, getSpace, getFolderLabel, folderHeader, sharedLabel = 'Shared' }) {
+  const { t } = useT();
+  const folderTitle = folderHeader || t('files.col.folder');
   return (
     <div className="overflow-hidden rounded-xl border border-ink-200 bg-white px-2 dark:border-ink-800 dark:bg-ink-900">
       <div className="overflow-x-auto">
         <table className="w-full text-start text-sm">
           <thead className="border-b border-ink-200 text-[11px] font-semibold tracking-[0.06em] text-ink-700 dark:border-ink-800 dark:text-ink-400">
             <tr>
-              <th scope="col" className="px-4 py-3.5 text-start font-semibold">Document / File</th>
+              <th scope="col" className="px-4 py-3.5 text-start font-semibold">{t('files.col.file')}</th>
               {showSpace && <th scope="col" className="px-3 py-3.5 text-start font-semibold">Space</th>}
-              {getFolderLabel && <th scope="col" className="px-3 py-3.5 text-start font-semibold">{folderHeader}</th>}
-              <th scope="col" className="px-3 py-3.5 text-start font-semibold">Category</th>
-              <th scope="col" className="px-3 py-3.5 text-end font-semibold">Size</th>
-              <th scope="col" className="px-4 py-3.5 text-end font-semibold">Added</th>
-              <th scope="col" className="px-4 py-3.5 text-end font-semibold">Actions</th>
+              {getFolderLabel && <th scope="col" className="px-3 py-3.5 text-start font-semibold">{folderTitle}</th>}
+              <th scope="col" className="px-3 py-3.5 text-start font-semibold">{t('ui.category')}</th>
+              <th scope="col" className="px-3 py-3.5 text-end font-semibold">{t('ui.size')}</th>
+              <th scope="col" className="px-4 py-3.5 text-end font-semibold">{t('files.col.added')}</th>
+              <th scope="col" className="px-4 py-3.5 text-end font-semibold">{t('files.col.actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-ink-100 dark:divide-ink-800 text-xs">
@@ -162,7 +167,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, ca
                           </p>
                           <SharedSpaceTag space={space} label={sharedLabel} />
                           {f.linked_task_id && (
-                            <span title="Linked to task">
+                            <span title={t('files.linkedTask')}>
                               <ListTodo className="size-3 text-brand-500" />
                             </span>
                           )}
@@ -188,7 +193,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, ca
 
                   <td className="px-3 py-3 align-middle">
                     <span className="rounded-md bg-ink-100 px-2 py-0.5 text-[10px] font-medium text-ink-600 dark:bg-ink-800 dark:text-ink-300">
-                      {f.category || 'General'}
+                      {fileCategoryLabel(f.category, t)}
                     </span>
                   </td>
 
@@ -206,7 +211,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, ca
                         type="button"
                         onClick={() => onPreview?.(f)}
                         className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
-                        title="Preview"
+                        title={t('files.preview')}
                       >
                         <Eye className="size-3.5" />
                       </button>
@@ -214,7 +219,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, ca
                         type="button"
                         onClick={() => onDownload?.(f)}
                         className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
-                        title="Download"
+                        title={t('files.download')}
                       >
                         <Download className="size-3.5" />
                       </button>
@@ -223,7 +228,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, ca
                         onClick={() => onDelete?.(f)}
                         disabled={!onDelete || (canDelete && !canDelete(f))}
                         className="rounded-lg p-1.5 text-ink-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 dark:disabled:hover:bg-transparent"
-                        title={canDelete && !canDelete(f) ? 'This Space is read-only' : 'Delete'}
+                        title={canDelete && !canDelete(f) ? t('files.readOnlySpace') : t('files.delete')}
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -243,6 +248,7 @@ export function FileTable({ files, onSelect, onPreview, onDownload, onDelete, ca
  * Real Drag & Drop upload trigger zone.
  */
 export function FileDropzone({ onTriggerUpload, onFileDropped }) {
+  const { t } = useT();
   const [isDragOver, setIsDragOver] = useState(false);
 
   const handleDragOver = (e) => {
@@ -283,10 +289,10 @@ export function FileDropzone({ onTriggerUpload, onFileDropped }) {
         <CloudUpload className="size-6" />
       </span>
       <span className="text-sm font-semibold text-ink-800 dark:text-ink-100">
-        Drop files here or click to upload
+        {t('files.drop.title')}
       </span>
       <span className="text-xs text-ink-500 dark:text-ink-400">
-        PDF, Word, Text, Images and ZIP · up to 50 MB
+        {t('files.drop.hint')}
       </span>
     </div>
   );

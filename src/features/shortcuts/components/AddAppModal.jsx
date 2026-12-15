@@ -6,6 +6,8 @@ import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
 import IconPicker from './IconPicker';
 import { validateAppUrl, SUGGESTED_APPS } from '../../../services/connectedApps.service';
+import { useT } from '../../../contexts/LanguageContext';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 /**
  * Modal to connect a web application or desktop shortcut to a workspace.
@@ -18,6 +20,7 @@ export default function AddAppModal({
   initialData = null,
   onSave,
 }) {
+  const { t } = useT();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [icon, setIcon] = useState('globe');
@@ -63,7 +66,7 @@ export default function AddAppModal({
     const trimmedUrl = url.trim();
 
     if (!trimmedName) {
-      setError('Please enter an app name.');
+      setError(t('ui.please_enter_an_app_name'));
       return;
     }
 
@@ -75,7 +78,7 @@ export default function AddAppModal({
 
     const targetSpace = selectedWorkspaceId || workspaceId;
     if (!targetSpace) {
-      setError('Please select a space to assign this application.');
+      setError(t('ui.please_select_a_space_to_assign_this_application'));
       return;
     }
 
@@ -92,12 +95,12 @@ export default function AddAppModal({
       });
 
       if (res?.error) {
-        setError(res.error.message || 'Failed to connect app.');
+        setError(res.error.message || t('apps.form.connectFailed'));
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
+      setError(err.message || t('common.unexpected'));
     } finally {
       setSubmitting(false);
     }
@@ -107,16 +110,16 @@ export default function AddAppModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Connect an Application"
-      description="Add a fast one-click launcher to your space. Opens safely in a new browser tab."
+      title={t('ui.connect_an_application')}
+      description={t('ui.add_a_fast_oneclick_launcher_to_your_space_opens')}
       size="md"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <Button variant="ghost" type="button" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('ui.cancel')}
           </Button>
           <Button type="submit" form="app-form" loading={submitting}>
-            Connect Application
+            {t('ui.connect_application')}
           </Button>
         </div>
       }
@@ -127,7 +130,7 @@ export default function AddAppModal({
         {/* Quick Suggestion Chips */}
         <div>
           <label className="block text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2">
-            Quick Presets
+            {t('ui.quick_presets')}
           </label>
           <div className="flex flex-wrap gap-1.5">
             {[
@@ -158,9 +161,9 @@ export default function AddAppModal({
         {/* Assign to Specific Space */}
         {workspaces.length > 1 && (
           <Field
-            label="Assign to Space"
+            label={t('ui.assign_to_space')}
             htmlFor={wsId}
-            hint="Each Space maintains its own dedicated apps and tool collection."
+            hint={t('ui.each_space_maintains_its_own_dedicated_apps_and')}
           >
             <Select
               id={wsId}
@@ -168,19 +171,19 @@ export default function AddAppModal({
               onChange={(e) => setSelectedWorkspaceId(e.target.value)}
               options={workspaces.map((w) => ({
                 value: w.id,
-                label: `${w.name} (${w.type})`,
+                label: `${workspaceChoiceLabel(w, t('invites.shared'))} (${['study', 'coding', 'work', 'personal', 'custom'].includes(w.type) ? t(`spaces.kind.${w.type}`) : w.type})`,
               }))}
             />
           </Field>
         )}
 
         {/* App Name */}
-        <Field label="Application Name" htmlFor={nameId}>
+        <Field label={t('ui.application_name')} htmlFor={nameId}>
           <Input
             id={nameId}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. GitHub, Gmail, Notion, Slack"
+            placeholder={t('apps.form.namePh')}
             required
             autoFocus
           />
@@ -188,9 +191,9 @@ export default function AddAppModal({
 
         {/* Website URL */}
         <Field
-          label="Website URL or App Link"
+          label={t('ui.website_url_or_app_link')}
           htmlFor={urlId}
-          hint="e.g. https://github.com, mail.google.com, or vscode://"
+          hint={t('apps.form.urlHint')}
         >
           <div className="relative">
             <Input
@@ -218,9 +221,9 @@ export default function AddAppModal({
           <div className="flex items-start gap-2">
             <ShieldCheck className="size-4 shrink-0 text-brand-500 mt-0.5" />
             <p>
-              <strong>App Launcher mode:</strong> Opens external websites securely with{' '}
+              <strong>{t('ui.app_launcher_mode')}</strong> {t('apps.form.secureOpen')}{' '}
               <code className="text-brand-600 dark:text-brand-300">rel="noopener noreferrer"</code>.
-              Does not read private emails, modify accounts, or sync background data without OAuth.
+              {t('ui.does_not_read_private_emails_modify_accounts_or')}
             </p>
           </div>
         </div>

@@ -56,6 +56,7 @@ import {
 } from './BrandAppIcon';
 import { ACCENTS } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
 
 export const APP_ICONS_MAP = {
   chatgpt: ChatGptIcon,
@@ -121,6 +122,7 @@ export default function IconPicker({
   onSelectIcon,
   onSelectColor,
 }) {
+  const { t } = useT();
   const IconComponent = APP_ICONS_MAP[selectedIcon] || Globe;
   const accent = ACCENTS[selectedColor] || ACCENTS.sky;
 
@@ -138,10 +140,10 @@ export default function IconPicker({
         </div>
         <div>
           <p className="text-xs font-semibold text-ink-800 dark:text-ink-100">
-            Icon & Color Accent
+            {t('ui.icon_color_accent')}
           </p>
           <p className="text-[11px] text-ink-500 dark:text-ink-400">
-            Customize how your application launcher tile appears in your workspace.
+            {t('ui.customize_how_your_application_launcher_tile_app')}
           </p>
         </div>
       </div>
@@ -149,7 +151,7 @@ export default function IconPicker({
       {/* Color Swatches */}
       <div>
         <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
-          Accent Color
+          {t('ui.accent_color')}
         </label>
         <div className="flex flex-wrap items-center gap-2">
           {AVAILABLE_COLORS.map((c) => {
@@ -161,8 +163,8 @@ export default function IconPicker({
                 key={c}
                 type="button"
                 onClick={() => onSelectColor(c)}
-                title={acc.label}
-                aria-label={`Select ${acc.label} color`}
+                title={t(`ui.color.${c}`)}
+                aria-label={t('apps.form.selectColor', { color: t(`ui.color.${c}`) })}
                 className={cn(
                   'grid size-6.5 place-items-center rounded-full transition-all',
                   acc.solid,
@@ -181,7 +183,7 @@ export default function IconPicker({
       {/* Icon Grid */}
       <div>
         <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
-          Select Icon
+          {t('ui.select_icon')}
         </label>
         <div className="grid max-h-52 grid-cols-6 gap-2 overflow-y-auto p-1 sm:grid-cols-9">
           {Object.entries(APP_ICONS_MAP).map(([key, Comp]) => {

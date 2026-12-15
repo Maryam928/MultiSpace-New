@@ -34,19 +34,22 @@ import { getAppsForWorkspace } from '../services/connectedApps.service';
 import { getProjectsForWorkspace } from '../services/codeVault.service';
 import { formatBytes, formatMinutes } from '../utils/format';
 import { canViewSpaceContent } from '../lib/spaceViewPermissions';
+import { useT } from '../contexts/LanguageContext';
 
-function SeeAll({ to, children = 'See all' }) {
+function SeeAll({ to, children }) {
+  const { t } = useT();
   return (
     <Link
       to={to}
       className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-300"
     >
-      {children} <ArrowRight className="size-4 rtl:rotate-180" />
+      {children ?? t('overview.seeAll')} <ArrowRight className="size-4 rtl:rotate-180" />
     </Link>
   );
 }
 
 export default function SpaceOverviewPage() {
+  const { t } = useT();
   const { workspace } = useSpaceScope();
   const { user } = useAuth();
   const { getUsageFor, workspaces, refreshWorkspaces } = useWorkspaces();
@@ -162,15 +165,15 @@ export default function SpaceOverviewPage() {
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     const { error: apiErr } = await updateTask(task.id, user.id, { status: nextStatus });
     if (apiErr) {
-      toast({ title: 'Failed to update task', description: apiErr.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: apiErr.message, type: 'error' });
       return;
     }
     setSelectedTask(null);
     await reload();
-    toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+    toast({ title: t(nextStatus === 'done' ? 'overview.taskCompleted' : 'overview.taskReopened'), type: 'success' });
   };
   const handleSaveTask = async (data, initialTask) => {
-    if (!user?.id || !initialTask) return { error: new Error('Not signed in') };
+    if (!user?.id || !initialTask) return { error: new Error(t('ui.not_signed_in')) };
     const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
       title: data.title,
       description: data.description,
@@ -185,34 +188,34 @@ export default function SpaceOverviewPage() {
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
       return { error: friendly, reported: true };
     }
     await reload();
-    toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+    toast({ title: t('ui.task_updated'), description: `“${updated.title}” was updated.`, type: 'success' });
     return { data: updated, error: null };
   };
   const handleConfirmDelete = async (task) => {
-    if (!user?.id || !task) return { error: new Error('Missing task') };
+    if (!user?.id || !task) return { error: new Error(t('ui.missing_task')) };
     const { error: apiErr, shared } = await softDeleteTask(task, user.id);
     if (apiErr) {
-      toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
+      toast({ title: t('ui.failed_to_delete_task'), description: apiErr.message, type: 'error' });
       return { error: apiErr };
     }
     setSelectedTask(null);
     await reload();
     toast({
-      title: 'Task moved to trash',
+      title: t('ui.task_moved_to_trash'),
       description: shared
         ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
         : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
-        label: 'Undo',
+        label: t('ui.undo'),
         onClick: async () => {
           await restoreTask(task.id, user.id);
           await reload();
-          toast({ title: 'Task restored', type: 'success' });
+          toast({ title: t('ui.task_restored'), type: 'success' });
         },
       },
     });
@@ -281,11 +284,11 @@ export default function SpaceOverviewPage() {
     in_progress: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200',
     done: 'bg-[#e8f5ef] text-[#247761] dark:bg-mint-500/15 dark:text-mint-300',
   };
-  const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
+  const STATUS_LABEL = { todo: t('tasks.status.todo'), in_progress: t('tasks.status.in_progress'), done: t('tasks.status.done') };
   const dateText = (d) => {
     if (!d) return '—';
     const x = new Date(d);
-    return x.toDateString() === new Date().toDateString() ? 'Today' : x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return x.toDateString() === new Date().toDateString() ? t('overview.today') : x.toLocaleDateString(document.documentElement.lang === 'ar' ? 'ar-u-nu-latn' : undefined, { month: 'short', day: 'numeric' });
   };
 
   return (
@@ -294,11 +297,11 @@ export default function SpaceOverviewPage() {
       {(canViewTasks || canViewFiles) && <section className="grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
         {[
           ...(canViewTasks ? [
-            { value: usage.todo + usage.in_progress, label: `Open tasks · ${usage.overdue} overdue` },
-            { value: usage.done, label: `Completed · ${usage.tasks_total} total` },
-            { value: formatMinutes(usage.planned_minutes), label: `Time load · ${formatMinutes(usage.completed_minutes)} done` },
+            { value: usage.todo + usage.in_progress, label: t('overview.openTasks', { n: usage.overdue }) },
+            { value: usage.done, label: t('overview.completed', { n: usage.tasks_total }) },
+            { value: formatMinutes(usage.planned_minutes), label: t('overview.timeLoad', { done: formatMinutes(usage.completed_minutes) }) },
           ] : []),
-          ...(canViewFiles ? [{ value: formatBytes(usage.files_bytes + usage.vault_bytes), label: `Storage · ${usage.files_count} files` }] : []),
+          ...(canViewFiles ? [{ value: formatBytes(usage.files_bytes + usage.vault_bytes), label: t('overview.storage', { n: usage.files_count }) }] : []),
         ].map((item, i) => (
           <div key={item.label} className={i > 0 ? 'px-4 py-1 md:border-s md:border-ink-200 md:dark:border-ink-800' : 'px-4 py-1'}>
             <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
@@ -310,7 +313,7 @@ export default function SpaceOverviewPage() {
       {loading ? (
         <div className="flex min-h-48 items-center justify-center rounded-xl border border-ink-200 bg-white p-8 dark:border-ink-800 dark:bg-ink-900">
           <Spinner className="size-6 text-brand-500" />
-          <span className="ms-2 text-sm text-ink-500">Loading space overview…</span>
+          <span className="ms-2 text-sm text-ink-500">{t('ui.loading_space_overview')}</span>
         </div>
       ) : (
         <>
@@ -318,17 +321,17 @@ export default function SpaceOverviewPage() {
             {/* Featured progress card */}
             <section className="flex flex-col gap-5 rounded-xl border border-brand-100 bg-brand-50 p-5 sm:flex-row dark:border-brand-500/20 dark:bg-brand-500/10">
               <div className="min-w-0 flex-1">
-                <span className="inline-block rounded-md bg-white/70 px-2 py-1 text-[10px] font-semibold tracking-wide text-brand-700 uppercase dark:bg-ink-900/50 dark:text-brand-200">Space progress</span>
+                <span className="inline-block rounded-md bg-white/70 px-2 py-1 text-[10px] font-semibold tracking-wide text-brand-700 uppercase dark:bg-ink-900/50 dark:text-brand-200">{t('ui.space_progress')}</span>
                 <h2 className="mt-3 text-[26px] leading-tight font-bold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h2>
-                <p className="mt-1 line-clamp-2 text-[13px] text-ink-600 dark:text-ink-300">{workspace.description || 'Everything for this space, in one place.'}</p>
+                <p className="mt-1 line-clamp-2 text-[13px] text-ink-600 dark:text-ink-300">{workspace.description || t('overview.descFallback')}</p>
                 <div className="mt-6 flex justify-between text-xs text-ink-700 dark:text-ink-300">
-                  <span>Completion</span>
+                  <span>{t('ui.completion')}</span>
                   <span className="font-semibold text-brand-700 dark:text-brand-200">{readiness}%</span>
                 </div>
                 <div className="mt-2 h-1.5 rounded-full bg-white dark:bg-ink-800"><div className="ms-fill h-1.5 rounded-full bg-brand-600" style={{ width: `${readiness}%` }} /></div>
                 <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 dark:text-brand-200">
                   <CalendarDays className="size-3.5" />
-                  {nextDue ? `Next due · ${nextDue.title} · ${dateText(nextDue.deadline || nextDue.due_at)}` : 'No upcoming deadlines'}
+                  {nextDue ? t('overview.nextDue', { title: nextDue.title, date: dateText(nextDue.deadline || nextDue.due_at) }) : t('overview.noDeadlines')}
                 </p>
               </div>
               {/* Same picture as the space's card on the Spaces page. */}
@@ -344,10 +347,10 @@ export default function SpaceOverviewPage() {
             {canViewTasks && <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
               <div className="flex items-start justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">Upcoming tasks</h2>
-                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">Next steps for the {workspace.name} space</p>
+                  <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{t('ui.upcoming_tasks')}</h2>
+                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{t('overview.nextSteps', { space: workspace.name })}</p>
                 </div>
-                <SeeAll to={`${base}/tasks`}>View all</SeeAll>
+                <SeeAll to={`${base}/tasks`}>{t('ui.view_all')}</SeeAll>
               </div>
               {upcoming.length ? (
                 <ul className="ms-stagger mt-3 divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800">
@@ -365,17 +368,17 @@ export default function SpaceOverviewPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">No tasks in this space yet.</p>
+                <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">{t('ui.no_tasks_in_this_space_yet')}</p>
               )}
-              <Button variant="secondary" icon={Plus} className="mt-3" disabled={isReadOnly} title={isReadOnly ? 'You have view-only access to this Space' : undefined} onClick={() => navigate(`${base}/tasks`, { state: { quickAddTask: true } })}>
-                Add task
+              <Button variant="secondary" icon={Plus} className="mt-3" disabled={isReadOnly} title={isReadOnly ? t('overview.viewOnly') : undefined} onClick={() => navigate(`${base}/tasks`, { state: { quickAddTask: true } })}>
+                {t('ui.add_task')}
               </Button>
             </section>}
 
             {/* Recent activity: latest files */}
             {canViewFiles && <section className="rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900">
-              <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">Recent files</h2>
-              <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">Latest uploads in the {workspace.name} space</p>
+              <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{t('ui.recent_files')}</h2>
+              <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{t('overview.latestUploads', { space: workspace.name })}</p>
               {recentFiles.length ? (
                 <ul className="ms-stagger mt-3 divide-y divide-ink-100 dark:divide-ink-800">
                   {recentFiles.map((f) => (
@@ -390,9 +393,9 @@ export default function SpaceOverviewPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">No files uploaded yet.</p>
+                <p className="py-8 text-center text-sm text-ink-500 dark:text-ink-400">{t('ui.no_files_uploaded_yet')}</p>
               )}
-              <SeeAll to={`${base}/files`}>See all files</SeeAll>
+              <SeeAll to={`${base}/files`}>{t('ui.see_all_files')}</SeeAll>
             </section>}
           </div>}
 
@@ -401,9 +404,9 @@ export default function SpaceOverviewPage() {
             <Card>
               <CardHeader
                 title="Code Vault"
-                subtitle="Repositories and projects in this coding space"
+                subtitle={t('ui.repositories_and_projects_in_this_coding_space')}
                 icon={Braces}
-                action={<SeeAll to={`${base}/vault`}>Open vault</SeeAll>}
+                action={<SeeAll to={`${base}/vault`}>{t('ui.open_vault')}</SeeAll>}
               />
               {projects.length > 0 ? (
                 <div className="grid gap-3 md:grid-cols-3">
@@ -422,7 +425,7 @@ export default function SpaceOverviewPage() {
               ) : (
                 <div className="py-4 text-center">
                   <p className="text-sm text-ink-500 dark:text-ink-400">
-                    No code projects in this space yet.
+                    {t('ui.no_code_projects_in_this_space_yet')}
                   </p>
                   <Button
                     size="sm"
@@ -431,7 +434,7 @@ export default function SpaceOverviewPage() {
                     className="mt-3"
                     onClick={() => navigate(`${base}/vault`)}
                   >
-                    Open Code Vault
+                    {t('ui.open_code_vault')}
                   </Button>
                 </div>
               )}
@@ -443,7 +446,7 @@ export default function SpaceOverviewPage() {
             {/* Connected Apps Card */}
             <Card>
               <CardHeader
-                title="Connected Apps"
+                title={t('ui.connected_apps')}
                 icon={Plug}
                 action={<SeeAll to={`${base}/apps`} />}
               />
@@ -462,17 +465,17 @@ export default function SpaceOverviewPage() {
               ) : (
                 <div className="py-3 text-center">
                   <p className="text-sm text-ink-500 dark:text-ink-400">
-                    No app shortcuts connected yet.
+                    {t('ui.no_app_shortcuts_connected_yet')}
                   </p>
                   <Button
                     size="sm"
                     variant="secondary"
                     className="mt-2"
                     disabled={isReadOnly}
-                    title={isReadOnly ? 'You have view-only access to this Space' : undefined}
+                    title={isReadOnly ? t('overview.viewOnly') : undefined}
                     onClick={() => navigate(`${base}/apps`)}
                   >
-                    Connect an App
+                    {t('ui.connect_an_app')}
                   </Button>
                 </div>
               )}

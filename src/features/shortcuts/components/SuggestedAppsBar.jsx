@@ -6,6 +6,26 @@ import { APP_ICONS_MAP } from './IconPicker';
 import BrandAppIcon from './BrandAppIcon';
 import { ACCENTS } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
+
+// Site catalog descriptions (not user text) shown in the current language.
+const CATALOG_KEYS = {
+  'Email & communication': 'apps.catalog.0',
+  'Professional network & career': 'apps.catalog.1',
+  'Meetings, schedules & agendas': 'apps.catalog.2',
+  'Team chat, calls & collaboration': 'apps.catalog.3',
+  'Repositories, PRs & issues': 'apps.catalog.4',
+  'Lightweight web code editor': 'apps.catalog.5',
+  'Developer questions & answers': 'apps.catalog.6',
+  'Cloud storage & shared lecture notes': 'apps.catalog.7',
+  'Collaborative writing & research papers': 'apps.catalog.8',
+  'Notes, knowledge base & study wikis': 'apps.catalog.9',
+  'Personal events, birthdays & routines': 'apps.catalog.10',
+  'Music, podcasts & study playlists': 'apps.catalog.11',
+  'Tutorials, documentaries & video lectures': 'apps.catalog.12',
+  'Habit tracking & daily personal to-dos': 'apps.catalog.13',
+};
+const SPACE_KINDS = ['study', 'coding', 'work', 'personal', 'custom'];
 
 /**
  * Suggested Applications quick-add component.
@@ -17,6 +37,7 @@ export default function SuggestedAppsBar({
   existingApps = [],
   onSelectSuggestion,
 }) {
+  const { t } = useT();
   const suggestions = getSuggestionsForSpaceType(spaceType);
 
   const isAlreadyAdded = (s) =>
@@ -35,14 +56,10 @@ export default function SuggestedAppsBar({
           </div>
           <div>
             <h3 className="text-sm font-bold text-ink-900 dark:text-white">
-              Suggested Apps for this Space
+              {t('apps.suggest.title')}
             </h3>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              Popular web applications and tools curated for{' '}
-              <span className="capitalize font-medium text-ink-700 dark:text-ink-200">
-                {spaceType || 'all'}
-              </span>{' '}
-              spaces.
+              {SPACE_KINDS.includes(spaceType) ? t('apps.suggest.hint', { type: t(`spaces.kind.${spaceType}`) }) : t('apps.suggest.hintAll')}
             </p>
           </div>
         </div>
@@ -83,7 +100,7 @@ export default function SuggestedAppsBar({
                     {item.name}
                   </p>
                   <p className="truncate text-[11px] text-ink-500 dark:text-ink-400">
-                    {item.description}
+                    {CATALOG_KEYS[item.description] ? t(CATALOG_KEYS[item.description]) : item.description}
                   </p>
                 </div>
               </div>
@@ -91,7 +108,7 @@ export default function SuggestedAppsBar({
               <div className="shrink-0">
                 {added ? (
                   <Badge tone="mint" icon={Check} className="text-[10px] py-0.5">
-                    Added
+                    {t('apps.suggest.added')}
                   </Badge>
                 ) : (
                   <Button
@@ -101,7 +118,7 @@ export default function SuggestedAppsBar({
                     onClick={() => onSelectSuggestion(item)}
                     className="text-xs h-7 px-2.5"
                   >
-                    Add
+                    {t('apps.suggest.add')}
                   </Button>
                 )}
               </div>

@@ -1,6 +1,7 @@
 import { CalendarClock } from 'lucide-react';
 import { dueUrgency, formatRelative } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
 
 const TONES = {
   overdue: 'text-rose-600 dark:text-rose-300',
@@ -11,7 +12,8 @@ const TONES = {
 
 /** Due date with urgency color (overdue / today / this week / later). */
 export default function DueLabel({ date, done = false }) {
-  if (!date) return <span className="text-xs text-ink-400">No due date</span>;
+  const { t } = useT();
+  if (!date) return <span className="text-xs text-ink-400">{t('ui.no_due_date')}</span>;
   const urgency = done ? 'later' : dueUrgency(date);
   return (
     <span className={cn('inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap', TONES[urgency])}>

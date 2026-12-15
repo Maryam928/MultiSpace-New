@@ -26,6 +26,11 @@ begin
     ('space-files', a || '/avatars/me.png', a),
     ('space-files', a || '/vault/' || gen_random_uuid() || '/v1.zip', a),
     ('space-files', b || '/' || wb || '/b.pdf', b);
+  -- Since 20261221120000 a Space-folder object is readable only through its files row.
+  -- (priority is set because some deployments keep files.priority NOT NULL.)
+  insert into public.files (user_id, workspace_id, file_name, storage_path, priority) values
+    (a, wa, 'notes.pdf', a || '/' || wa || '/notes.pdf', 2),
+    (b, wb, 'b.pdf', b || '/' || wb || '/b.pdf', 2);
 
   -- ── Stranger B ────────────────────────────────────────────────────────────
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);

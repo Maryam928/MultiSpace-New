@@ -41,7 +41,7 @@ export default function Topbar() {
 
   return (
     <header className="app-shell__toolbar sticky top-0 z-30 border-b border-ink-200 bg-white transition-colors duration-200 dark:border-ink-800 dark:bg-ink-900">
-      <div className="flex h-14 items-center gap-3 px-3 sm:px-5 lg:h-16 lg:px-5">
+      <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:h-16 lg:px-5">
         <div className="mobile-brand lg:hidden"><Logo tight active={activeMark} /></div>
         <div className="hidden min-w-0 flex-1 items-center gap-2.5 text-[13px] text-ink-500 lg:flex">
           <span className="font-medium">{t('nav.section.workspace') || 'Workspace'}</span>
@@ -49,7 +49,7 @@ export default function Topbar() {
           <span className="truncate font-semibold text-ink-800 dark:text-ink-100">{pageTitle}</span>
         </div>
         <div className="flex min-w-0 flex-1 justify-end lg:flex-none"><GlobalSearch compact /></div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           {showMiniTimer && (
             <div
               className={cn(
@@ -83,7 +83,8 @@ export default function Topbar() {
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-ink-600 transition hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white"
           >
             <Languages className="size-4" aria-hidden="true" />
-            <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
+            {/* Icon only on phones so the bar fits; the label is in aria-label/title. */}
+            <span className="hidden sm:inline">{lang === 'ar' ? 'EN' : 'عربي'}</span>
           </button>
           <ThemeToggle />
           <NotificationsMenu />

@@ -82,11 +82,16 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
   const task = tasksById.get(String(b.taskId));
   const assignedIds = (task?.assignees || []).map((assignee) => String(assignee.user_id));
   if (!assignedIds.length && task?.user_id) assignedIds.push(String(task.user_id));
-  const assignedNames = [...new Set(assignedIds)]
-    .map((userId) => userId === String(ctx.currentUserId)
-      ? ctx.currentUserLabel
-      : ctx.assigneeNames?.get(userId))
-    .filter(Boolean);
+  const assignedPeople = [...new Set(assignedIds)]
+    .map((userId) => ({
+      id: userId,
+      name: userId === String(ctx.currentUserId) ? ctx.currentUserLabel : ctx.assigneeNames?.get(userId),
+      avatar: ctx.assigneeAvatars?.get(userId) || '',
+      // Initials come from the real name even when the label is "You".
+      initialsFrom: ctx.assigneeNames?.get(userId) || '',
+    }))
+    .filter((person) => person.name);
+  const assignedNames = assignedPeople.map((person) => person.name);
   const assigneeLabel = assignedNames.length ? `${t('tasks.assignees.label')}: ${assignedNames.join(', ')}` : '';
   const accent = getAccent(lane.color);
   const risk = riskByTask.get(String(b.taskId));
@@ -121,14 +126,12 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
         </span>
         <span className="mt-1.5 block line-clamp-2 text-xs font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
         <span className="mt-1 block font-mono text-[10px] tabular-nums text-ink-500 dark:text-ink-400" dir="ltr">{range}</span>
-        <span className="mt-2 flex flex-col gap-1 border-t border-ink-100 pt-1.5 dark:border-ink-700">
-          {assignedNames.map((name, index) => (
-            <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1.5 text-[10px] font-medium leading-tight text-ink-600 dark:text-ink-300">
-              <Avatar name={name} size="sm" className="!size-4 !text-[7px] !ring-0" />
-              <span className="min-w-0 break-words">{name}</span>
-            </span>
-          ))}
-          {assignedIds.length === 0 && <span className="text-[10px] text-ink-500 dark:text-ink-400">{t('tasks.assignees.unassigned')}</span>}
+        <span className="mt-2 flex items-center border-t border-ink-100 pt-1.5 dark:border-ink-700">
+          {assignedPeople.length > 0 ? (
+            <AvatarStack people={assignedPeople} />
+          ) : (
+            <span className="text-[10px] text-ink-500 dark:text-ink-400">{t('tasks.assignees.unassigned')}</span>
+          )}
         </span>
         {label && <span className="mt-1 block truncate text-[10px] text-ink-500 dark:text-ink-400">{label}</span>}
       </button>
@@ -208,6 +211,31 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
   );
 }
 
+/** Overlapping avatars (photo when set, initials otherwise), like the Space cards. */
+function AvatarStack({ people, max = 3 }) {
+  const shown = people.slice(0, max);
+  const extra = people.length - shown.length;
+  return (
+    <span className="flex items-center -space-x-1.5 rtl:space-x-reverse">
+      {shown.map((person) => (
+        <span
+          key={person.id}
+          title={person.name}
+          className="relative rounded-full transition-transform duration-200 hover:z-10 hover:-translate-y-0.5"
+        >
+          <Avatar name={person.initialsFrom || person.name} src={person.avatar} size="sm" className="!size-6 !text-[9px]" />
+          <span className="sr-only">{person.name}</span>
+        </span>
+      ))}
+      {extra > 0 && (
+        <span className="grid size-6 place-items-center rounded-full bg-ink-100 text-[9px] font-bold text-ink-700 ring-2 ring-white dark:bg-ink-700 dark:text-ink-100 dark:ring-ink-900">
+          +{extra}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function EventCard({ it, ctx, style, compact = false }) {
   const { onSelectEvent, timeFmt, t } = ctx;
   const ev = it.ev;
@@ -242,7 +270,7 @@ function EventCard({ it, ctx, style, compact = false }) {
       </span>
       {!compact && creatorName && (
         <span className="mt-1.5 flex items-center gap-1.5 border-t border-white/15 pt-1.5 text-[10px] text-violet-100">
-          <Avatar name={creatorName} size="sm" className="!size-4 !text-[7px] !ring-0" />
+          <Avatar name={creatorName} src={ctx.assigneeAvatars?.get(String(creatorId)) || ''} size="sm" className="!size-4 !text-[7px] !ring-0" />
           <span className="truncate">{creatorName}</span>
         </span>
       )}

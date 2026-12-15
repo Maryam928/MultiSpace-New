@@ -92,7 +92,7 @@ export default function ShortcutCard({
   const urlSafe = isSafeUrl(shortcut.url);
 
   const { accounts, unreadByApp } = useIntegrations();
-  const { lang } = useT();
+  const { lang, t } = useT();
   const appId = integrationIdForApp(shortcut);
   const account = appId ? accounts[appId] : null;
   const connected = account?.connection_status === 'active';
@@ -176,7 +176,7 @@ export default function ShortcutCard({
                 setNotifsOpen((v) => !v);
               }}
               title="التنبيهات"
-              aria-label="App Notifications"
+              aria-label={t('ui.app_notifications')}
               className={cn(
                 'relative rounded-lg p-1.5 transition',
                 unreadCount > 0
@@ -208,8 +208,8 @@ export default function ShortcutCard({
             <button
               type="button"
               onClick={handleLaunchMini}
-              title="Pop out to a separate browser window"
-              aria-label="Pop out to a separate window"
+              title={t('ui.pop_out_to_a_separate_browser_window')}
+              aria-label={t('ui.pop_out_to_a_separate_window')}
               className="rounded-lg p-1.5 text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/40 transition"
             >
               <AppWindow className="size-4" />
@@ -221,8 +221,8 @@ export default function ShortcutCard({
             <button
               type="button"
               onClick={handleOpenFull}
-              title="Open in new browser tab"
-              aria-label="Launch application"
+              title={t('ui.open_in_new_browser_tab')}
+              aria-label={t('ui.launch_application')}
               className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200 transition"
             >
               <ExternalLink className="size-3.5" />
@@ -233,8 +233,8 @@ export default function ShortcutCard({
             <button
               type="button"
               onClick={() => onEdit(shortcut)}
-              title="Edit application"
-              aria-label="Edit application"
+              title={t('ui.edit_application')}
+              aria-label={t('ui.edit_application')}
               className="rounded-lg p-1.5 text-ink-400 opacity-60 hover:bg-ink-100 hover:text-ink-700 hover:opacity-100 dark:hover:bg-ink-800 dark:hover:text-ink-200 transition"
             >
               <Pencil className="size-3.5" />
@@ -245,8 +245,8 @@ export default function ShortcutCard({
             <button
               type="button"
               onClick={() => onDelete(shortcut)}
-              title="Remove application"
-              aria-label="Remove application"
+              title={t('ui.remove_application')}
+              aria-label={t('ui.remove_application')}
               className="rounded-lg p-1.5 text-ink-400 opacity-60 hover:bg-rose-50 hover:text-rose-600 hover:opacity-100 dark:hover:bg-rose-950/30 dark:hover:text-rose-400 transition"
             >
               <Trash2 className="size-3.5" />
@@ -269,7 +269,7 @@ export default function ShortcutCard({
           )}
           {needsReconnect && (
             <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-              Reconnect
+              {t('ui.reconnect')}
             </span>
           )}
           {readOnly && (
@@ -292,7 +292,7 @@ export default function ShortcutCard({
               accent.text,
             )}
           >
-            {linkKind(shortcut.url)}
+            {(() => { const kind = linkKind(shortcut.url); return kind === 'Website' ? t('apps.kind.website') : kind === 'Email' ? t('apps.kind.email') : kind; })()}
           </span>
 
           {showSpace && spaceLabel && (

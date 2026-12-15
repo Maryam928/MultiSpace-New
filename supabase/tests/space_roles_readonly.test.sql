@@ -51,8 +51,8 @@ begin
   insert into public.tasks (workspace_id, user_id, title)
   values (ws, owner, 'Owner task') returning id into task_id;
 
-  insert into public.files (workspace_id, user_id, file_name, storage_path)
-  values (ws, owner, 'owner.pdf', owner || '/' || ws || '/owner.pdf') returning id into file_id;
+  insert into public.files (workspace_id, user_id, file_name, storage_path, priority)
+  values (ws, owner, 'owner.pdf', owner || '/' || ws || '/owner.pdf', 2) returning id into file_id;
 
   insert into public.file_folders (workspace_id, user_id, name)
   values (ws, owner, 'Owner folder') returning id into folder_id;
@@ -94,7 +94,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    insert into public.files (workspace_id, user_id, file_name) values (ws, viewer, 'viewer.pdf');
+    insert into public.files (workspace_id, user_id, file_name, priority) values (ws, viewer, 'viewer.pdf', 2);
     failures := failures || '[viewer inserted a file row] ';
   exception when insufficient_privilege then null;
   end;
@@ -165,7 +165,7 @@ begin
     failures := failures || format('[editor could not insert a task: %s] ', SQLERRM);
   end;
   begin
-    insert into public.files (workspace_id, user_id, file_name, storage_path) values (ws, editor, 'editor.pdf', editor || '/' || ws || '/editor.pdf') returning id into file_id;
+    insert into public.files (workspace_id, user_id, file_name, storage_path, priority) values (ws, editor, 'editor.pdf', editor || '/' || ws || '/editor.pdf', 2) returning id into file_id;
   exception when others then
     failures := failures || format('[editor could not insert a file row: %s] ', SQLERRM);
   end;

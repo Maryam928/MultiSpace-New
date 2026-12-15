@@ -97,7 +97,7 @@ export function buildRealActivitySeries(tasks = [], files = [], days = 14) {
     buckets.push({
       dateStr: d.toISOString().slice(0, 10),
       timestamp: d.getTime(),
-      label: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      label: d.toLocaleDateString(document.documentElement.lang === 'ar' ? 'ar-u-nu-latn' : undefined, { month: 'short', day: 'numeric' }),
       created: 0,
       completed: 0,
       filesUploaded: 0,

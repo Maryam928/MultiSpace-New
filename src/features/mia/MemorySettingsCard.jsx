@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useT } from '../../contexts/LanguageContext';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
+import { workspaceChoiceLabel } from '../../lib/workspaceLabels';
 import {
   MEMORY_CONSENT_TEXT_AR,
   MEMORY_CONSENT_TEXT_EN,
@@ -199,7 +200,7 @@ export default function MemorySettingsCard() {
               aria-label={tr('Space', 'المساحة')}
               value={space}
               onChange={(e) => setSpace(e.target.value)}
-              options={[{ value: '', label: tr('All spaces', 'كل المساحات') }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]}
+              options={[{ value: '', label: tr('All spaces', 'كل المساحات') }, ...workspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, tr('Shared', 'مشتركة')) }))]}
               className="w-auto"
             />
             <Button variant="danger" icon={Eraser} onClick={() => setConfirmForget(true)}>
@@ -225,7 +226,7 @@ export default function MemorySettingsCard() {
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200">
           <AlertTriangle className="mt-0.5 size-5 shrink-0" />
           <span>
-            {periodLabel[period]} · {space ? workspaces.find((w) => w.id === space)?.name : tr('All spaces', 'كل المساحات')}.{' '}
+            {periodLabel[period]} · {space ? workspaceChoiceLabel(workspaces.find((w) => w.id === space), tr('Shared', 'مشتركة')) : tr('All spaces', 'كل المساحات')}.{' '}
             {tr('These memory events will be deleted and cannot be recovered.', 'الأحداث دي هتتمسح من ذاكرتك ومش هينفع ترجع.')}
           </span>
         </div>

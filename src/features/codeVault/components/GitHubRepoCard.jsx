@@ -22,6 +22,7 @@ import {
   getGitHubWebUrl,
 } from '../../../services/github.service';
 import { formatRelative } from '../../../utils/format';
+import { useT } from '../../../contexts/LanguageContext';
 
 /**
  * GitHub repository preview card:
@@ -30,6 +31,7 @@ import { formatRelative } from '../../../utils/format';
  * Handles rate limits, not found, and private repository notices gracefully.
  */
 export default function GitHubRepoCard({ repoUrl }) {
+  const { t } = useT();
   const [loading, setLoading] = useState(false);
   const [repoData, setRepoData] = useState(null);
   const [commitData, setCommitData] = useState(null);
@@ -99,7 +101,7 @@ export default function GitHubRepoCard({ repoUrl }) {
                 {parsed?.fullName || repoUrl}
               </span>
               <Badge tone="sky" icon={Globe} className="text-[11px]">
-                Public GitHub Repo
+                {t('ui.public_github_repo')}
               </Badge>
             </div>
           </div>
@@ -112,10 +114,10 @@ export default function GitHubRepoCard({ repoUrl }) {
             icon={RefreshCw}
             loading={loading}
             onClick={loadGitHubInfo}
-            aria-label="Refresh GitHub data"
+            aria-label={t('ui.refresh_github_data')}
             className="text-xs"
           >
-            Refresh
+            {t('ui.refresh')}
           </Button>
           <a
             href={webUrl}
@@ -133,7 +135,7 @@ export default function GitHubRepoCard({ repoUrl }) {
         {loading && !repoData ? (
           <div className="flex items-center justify-center py-6">
             <Spinner className="size-5 text-brand-500" />
-            <span className="ms-2 text-xs text-ink-500">Querying GitHub API…</span>
+            <span className="ms-2 text-xs text-ink-500">{t('ui.querying_github_api')}</span>
           </div>
         ) : errorInfo ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
@@ -151,7 +153,7 @@ export default function GitHubRepoCard({ repoUrl }) {
                 {errorInfo.error === 'NOT_FOUND' && (
                   <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-500 dark:text-ink-400">
                     <Lock className="size-3" />
-                    Private repositories require GitHub OAuth app authorization which is not yet enabled.
+                    {t('ui.private_repositories_require_github_oauth_app_au')}
                   </p>
                 )}
               </div>
@@ -225,7 +227,7 @@ export default function GitHubRepoCard({ repoUrl }) {
             )}
           </div>
         ) : (
-          <p className="text-xs text-ink-400">No public repository information available.</p>
+          <p className="text-xs text-ink-400">{t('ui.no_public_repository_information_available')}</p>
         )}
       </div>
     </div>

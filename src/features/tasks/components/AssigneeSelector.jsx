@@ -9,9 +9,9 @@ import { cn } from '../../../utils/cn';
 export function eligibleAssignees(people) {
   if (!people) return [];
   const list = [];
-  if (people.owner?.user_id) list.push({ user_id: String(people.owner.user_id), display_name: people.owner.display_name, role: 'owner' });
+  if (people.owner?.user_id) list.push({ user_id: String(people.owner.user_id), display_name: people.owner.display_name, avatar_url: people.owner.avatar_url || '', role: 'owner' });
   for (const m of people.members || []) {
-    if (m?.user_id && m.role === 'editor') list.push({ user_id: String(m.user_id), display_name: m.display_name, role: 'editor' });
+    if (m?.user_id && m.role === 'editor') list.push({ user_id: String(m.user_id), display_name: m.display_name, avatar_url: m.avatar_url || '', role: 'editor' });
   }
   return list;
 }
@@ -100,7 +100,7 @@ export default function AssigneeSelector({ workspaceId, value = [], onChange, cu
                   (disabled || (on && selected.size === 1)) && 'cursor-not-allowed opacity-70',
                 )}
               >
-                <Avatar name={name} size="sm" className="size-6 text-[10px] ring-0" />
+                <Avatar name={name} src={p.avatar_url || ''} size="sm" className="size-6 text-[10px] ring-0" />
                 <span className="max-w-[10rem] truncate">
                   {name}
                   {isMe ? ` (${t('tasks.assignees.you')})` : ''}

@@ -3,6 +3,7 @@ import { Upload, LayoutGrid, List, FolderOpen, FolderPlus, RefreshCw, Trash2, Fo
 import { Link } from 'react-router-dom';
 import { getAccent } from '../lib/constants';
 import { cn } from '../utils/cn';
+import { workspaceChoiceLabel } from '../lib/workspaceLabels';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -35,6 +36,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
+import { fileCategoryLabel, fileKindLabel } from '../lib/fileLabels';
 import {
   getFilesForWorkspace,
   getFoldersForWorkspace,
@@ -113,7 +115,7 @@ export default function FilesPage() {
         );
       }
     } catch (err) {
-      setError(err.message || 'Failed to load files');
+      setError(err.message || t('files.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -193,7 +195,7 @@ export default function FilesPage() {
       className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition', browseSpaceId === space.id ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-800 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800')}
     >
       <Folder className={cn('size-4', getAccent(space.color).text)} strokeWidth={1.75} />
-      <span className="min-w-0 flex-1 truncate text-start">{space.name}</span>
+      <span className="min-w-0 flex-1 truncate text-start">{workspaceChoiceLabel(space, t('invites.shared'))}</span>
       <ChevronRight className="size-3.5 text-ink-400 rtl:rotate-180" />
     </button>
   );
@@ -245,7 +247,7 @@ export default function FilesPage() {
   };
 
   const handleMoveFile = async (file, folderId) => {
-    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error('This Space is read-only.') };
+    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error(t('files.readOnly')) };
     const { error: moveErr } = await moveFilesToFolder([file.id], folderId);
     if (moveErr) {
       toast({ title: moveErr.message, type: 'error' });
@@ -261,7 +263,7 @@ export default function FilesPage() {
   const handleUpload = async (uploadPayload) => {
     const uploadSpaceId = uploadPayload.workspaceId || (scoped ? workspaceId : browseSpaceId);
     if (!uploadSpaceId || spaceIsReadOnly(uploadSpaceId)) {
-      return { error: new Error('You do not have permission to upload files to this Space.') };
+      return { error: new Error(t('files.noUpload')) };
     }
     const { data: created, error: uploadErr } = await uploadFile({
       ...uploadPayload,
@@ -272,7 +274,7 @@ export default function FilesPage() {
     });
 
     if (uploadErr) {
-      toast({ title: 'Upload failed', description: uploadErr.message, type: 'error' });
+      toast({ title: t('files.toast.uploadFailed'), description: uploadErr.code === 'space_suspended' ? t('spacePrefs.frozenError') : uploadErr.message, type: 'error' });
       return { error: uploadErr };
     }
 
@@ -284,8 +286,8 @@ export default function FilesPage() {
 
     setFiles((prev) => [normalized, ...prev]);
     toast({
-      title: 'File uploaded successfully',
-      description: `“${normalized.title || normalized.name}” is now stored in your space.`,
+      title: t('files.toast.uploaded'),
+      description: t('files.toast.uploadedHint', { name: normalized.title || normalized.name }),
       type: 'success',
     });
     return { data: normalized, error: null };
@@ -293,7 +295,7 @@ export default function FilesPage() {
 
   const handleDownload = async (file) => {
     if (!file?.storage_path) {
-      toast({ title: 'Cannot download file', description: 'Missing storage reference.', type: 'error' });
+      toast({ title: t('files.toast.cannotDownload'), description: t('files.toast.missingRef'), type: 'error' });
       return;
     }
 
@@ -303,7 +305,7 @@ export default function FilesPage() {
     });
 
     if (signErr || !signedUrl) {
-      toast({ title: 'Download failed', description: signErr?.message || 'Could not generate download link', type: 'error' });
+      toast({ title: t('files.toast.downloadFailed'), description: signErr?.message || t('files.toast.noLink'), type: 'error' });
       return;
     }
 
@@ -315,14 +317,14 @@ export default function FilesPage() {
     link.click();
     document.body.removeChild(link);
 
-    toast({ title: 'Download started', description: file.name, type: 'success' });
+    toast({ title: t('files.toast.downloadStarted'), description: file.name, type: 'success' });
   };
 
   const handleDeleteConfirm = async (file) => {
-    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error('This Space is read-only.') };
+    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error(t('files.readOnly')) };
     const { error: hideErr, shared } = await softDeleteFileRecord(file, user.id);
     if (hideErr) {
-      toast({ title: 'Could not move the file to Trash', description: hideErr.message, type: 'error' });
+      toast({ title: t('files.toast.trashFailed'), description: hideErr.message, type: 'error' });
       return { error: hideErr };
     }
     setFiles((prev) => prev.filter((f) => f.id !== file.id));
@@ -330,17 +332,15 @@ export default function FilesPage() {
     if (previewFile?.id === file.id) setPreviewFile(null);
 
     toast({
-      title: 'File moved to Trash',
-      description: shared
-        ? `“${file.name || file.file_name}” is hidden from all members and can be restored from your Trash.`
-        : `“${file.name || file.file_name}” is hidden for you. Other members can still see it.`,
+      title: t('files.toast.trashed'),
+      description: t(shared ? 'files.toast.trashedShared' : 'files.toast.trashedPersonal', { name: file.name || file.file_name }),
       type: 'success',
       action: {
-        label: 'Undo',
+        label: t('common.undo'),
         onClick: async () => {
           await restoreFileRecord(file.id, user?.id);
           fetchFiles();
-          toast({ title: 'File restored', type: 'success' });
+          toast({ title: t('files.toast.restored'), type: 'success' });
         },
       },
     });
@@ -349,10 +349,10 @@ export default function FilesPage() {
 
   const handleUpdateMetadata = async (fileId, patch) => {
     const targetFile = files.find((item) => item.id === fileId);
-    if (!targetFile || spaceIsReadOnly(targetFile.workspace_id)) return { error: new Error('This Space is read-only.') };
+    if (!targetFile || spaceIsReadOnly(targetFile.workspace_id)) return { error: new Error(t('files.readOnly')) };
     const { data: updated, error: updateErr } = await updateFileMetadata(fileId, user.id, patch);
     if (updateErr) {
-      toast({ title: 'Failed to update metadata', description: updateErr.message, type: 'error' });
+      toast({ title: t('files.toast.metaFailed'), description: updateErr.message, type: 'error' });
       return { error: updateErr };
     }
 
@@ -364,12 +364,12 @@ export default function FilesPage() {
 
     setFiles((prev) => prev.map((f) => (f.id === fileId ? normalized : f)));
     if (selected?.id === fileId) setSelected(normalized);
-    toast({ title: 'File details updated', type: 'success' });
+    toast({ title: t('files.toast.metaUpdated'), type: 'success' });
     return { data: normalized, error: null };
   };
 
   const handleConvertToTask = async (file, taskOptions) => {
-    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error('This Space is read-only.') };
+    if (spaceIsReadOnly(file?.workspace_id)) return { error: new Error(t('files.readOnly')) };
     const { data: task, error: convErr } = await convertFileToTask({
       file,
       userId: user.id,
@@ -378,7 +378,7 @@ export default function FilesPage() {
     });
 
     if (convErr) {
-      toast({ title: 'Could not convert to task', description: convErr.message, type: 'error' });
+      toast({ title: t('files.toast.convertFailed'), description: convErr.message, type: 'error' });
       return;
     }
 
@@ -391,8 +391,8 @@ export default function FilesPage() {
     }
 
     toast({
-      title: 'Task created from file',
-      description: `“${task.title}” is now active in your task list.`,
+      title: t('files.toast.converted'),
+      description: t('files.toast.convertedHint', { title: task.title }),
       type: 'success',
     });
   };
@@ -468,10 +468,10 @@ export default function FilesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-ink-900 dark:text-white">
-              {workspace?.name} Files
+              {t('files.scopedTitle', { space: workspace?.name || '' })}
             </h2>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              Documents and private storage in this space
+              {t('files.scopedHint')}
             </p>
           </div>
           <div className="flex gap-2">{actions}</div>
@@ -489,10 +489,10 @@ export default function FilesPage() {
         <div className="mb-5">
           <Alert
             tone="error"
-            title="Failed to load files"
+            title={t('files.loadFailed')}
             action={
               <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchFiles}>
-                Retry
+                {t('common.retry')}
               </Button>
             }
           >
@@ -547,8 +547,8 @@ export default function FilesPage() {
           <div className="mt-auto pt-4">
             <div className="rounded-lg border border-ink-200 bg-ink-50 p-3 dark:border-ink-800 dark:bg-ink-850">
               <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-900 dark:text-white"><HardDrive className="size-4 text-brand-600" />{scoped ? (lang === 'ar' ? 'مساحة هذه المساحة' : 'Used by this space') : (lang === 'ar' ? 'استخدام التخزين' : 'Storage usage')}</p>
-              <p className="mt-2 text-xs text-ink-600 dark:text-ink-400" dir="ltr">{formatBytes(totalBytes)} of {formatBytes(STORAGE_QUOTA_BYTES)} used</p>
-              <ProgressBar value={(totalBytes / STORAGE_QUOTA_BYTES) * 100} className="mt-2" size="sm" label="Storage used" />
+              <p className="mt-2 text-xs text-ink-600 dark:text-ink-400" >{t('files.storageUsed', { used: formatBytes(totalBytes), total: formatBytes(STORAGE_QUOTA_BYTES) })}</p>
+              <ProgressBar value={(totalBytes / STORAGE_QUOTA_BYTES) * 100} className="mt-2" size="sm" label={t('ui.storage_used')} />
               <p className="mt-2 text-[11px] text-ink-500">{files.length} {lang === 'ar' ? 'ملفات · 50 ميجا كحد أقصى للملف' : 'files · 50 MB max per file'}</p>
               <Link to="/app/resources" className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'إدارة التخزين' : 'Manage storage'} <ArrowRight className="size-3.5 rtl:rotate-180" /></Link>
             </div>
@@ -561,37 +561,37 @@ export default function FilesPage() {
             <SearchInput
               value={query}
               onChange={setQuery}
-              placeholder="Search files and folders…"
+              placeholder={t('files.searchPlaceholder')}
               className="w-full min-w-0 lg:min-w-52 lg:flex-1"
-              aria-label="Search files"
+              aria-label={t('files.search')}
             />
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Select
-                aria-label="File type"
+                aria-label={t('files.typeLabel')}
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
-                options={KINDS.map((k) => ({ value: k, label: k === 'All' ? 'All types' : k }))}
+                options={KINDS.map((k) => ({ value: k, label: fileKindLabel(k, t) }))}
                 className="w-full min-w-0 sm:w-auto! sm:min-w-32"
               />
               <Select
-                aria-label="Filter category"
+                aria-label={t('files.categoryLabel')}
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 options={[
-                  { value: 'All', label: 'All categories' },
-                  ...FILE_CATEGORIES.map((c) => ({ value: c, label: c })),
+                  { value: 'All', label: t('files.allCategories') },
+                  ...FILE_CATEGORIES.map((c) => ({ value: c, label: fileCategoryLabel(c, t) })),
                 ]}
                 className="w-full min-w-0 sm:w-auto! sm:min-w-32"
               />
             </div>
             <SegmentedControl
-              label="View"
+              label={t('files.viewLabel')}
               className="max-w-full overflow-x-auto lg:ms-auto"
               value={view}
               onChange={setView}
               options={[
-                { value: 'grid', label: 'Grid', icon: LayoutGrid },
-                { value: 'list', label: 'Table', icon: List },
+                { value: 'grid', label: t('files.view.grid'), icon: LayoutGrid },
+                { value: 'list', label: t('files.view.table'), icon: List },
               ]}
             />
           </div>
@@ -635,7 +635,7 @@ export default function FilesPage() {
           {loading ? (
             <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
               <Spinner className="size-6 text-brand-500" />
-              <span className="ms-2 text-sm text-ink-500">Loading documents…</span>
+              <span className="ms-2 text-sm text-ink-500">{t('ui.loading_documents')}</span>
             </div>
           ) : visible.length === 0 && inFolderView && currentFolderId ? (
             <p className="rounded-2xl border border-dashed border-ink-200 p-8 text-center text-sm text-ink-500 dark:border-ink-700 dark:text-ink-400">
@@ -644,16 +644,16 @@ export default function FilesPage() {
           ) : visible.length === 0 && inFolderView && childFolders.length > 0 ? null : visible.length === 0 ? (
             <EmptyState
               icon={FolderOpen}
-              title="No files found"
+              title={t('files.emptyTitle')}
               description={
                 files.length
-                  ? 'Try another search keyword or filter.'
-                  : 'Get started by uploading your first document or asset to this space.'
+                  ? t('files.emptyNoMatch')
+                  : t('files.emptyNone')
               }
               action={
               canUploadFile ? (
                   <Button icon={Upload} onClick={() => { setDroppedInitialFile(null); setUploadOpen(true); }}>
-                    Upload File
+                    {t('files.uploadFile')}
                   </Button>
                 ) : null
               }

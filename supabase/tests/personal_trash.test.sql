@@ -30,6 +30,7 @@ declare
   editor_file_id uuid;
   owner_file_id  uuid;
   editor_file2   uuid;
+  owner_file3    uuid;
   editor_path2   text;
   job            public.storage_cleanup_jobs%rowtype;
   n int;
@@ -53,13 +54,15 @@ begin
   insert into public.tasks (workspace_id, user_id, title)
   values (ws, owner, 'Shared task') returning id into task_id;
 
-  insert into public.files (workspace_id, user_id, file_name, storage_path)
-  values (ws, editor, 'editor.pdf', editor || '/' || ws || '/editor.pdf') returning id into editor_file_id;
-  insert into public.files (workspace_id, user_id, file_name, storage_path)
-  values (ws, owner, 'owner.pdf', owner || '/' || ws || '/owner.pdf') returning id into owner_file_id;
+  insert into public.files (workspace_id, user_id, file_name, storage_path, priority)
+  values (ws, editor, 'editor.pdf', editor || '/' || ws || '/editor.pdf', 2) returning id into editor_file_id;
+  insert into public.files (workspace_id, user_id, file_name, storage_path, priority)
+  values (ws, owner, 'owner.pdf', owner || '/' || ws || '/owner.pdf', 2) returning id into owner_file_id;
   editor_path2 := editor || '/' || ws || '/still-in-storage.pdf';
-  insert into public.files (workspace_id, user_id, file_name, storage_path)
-  values (ws, editor, 'still-in-storage.pdf', editor_path2) returning id into editor_file2;
+  insert into public.files (workspace_id, user_id, file_name, storage_path, priority)
+  values (ws, editor, 'still-in-storage.pdf', editor_path2, 2) returning id into editor_file2;
+  insert into public.files (workspace_id, user_id, file_name, storage_path, priority)
+  values (ws, owner, 'owner-shared.pdf', owner || '/' || ws || '/owner-shared.pdf', 2) returning id into owner_file3;
   -- A real-looking object, so the server sees it is still in storage.
   insert into storage.objects (bucket_id, name, owner) values ('space-files', editor_path2, editor);
 
@@ -137,11 +140,12 @@ begin
   select count(*) into n from public.tasks where id = task_id;
   if n <> 1 then failures := failures || '[hidden task disappeared for another member] '; end if;
 
-  -- Editor cannot purge the owner''s file (not the uploader, not the owner).
+  -- Since 20261225130000_editor_shared_content.sql an Editor may delete any
+  -- file in a Space they can write to (uses a separate file so later checks keep theirs).
   begin
-    perform public.purge_entity('file', owner_file_id, false);
-    failures := failures || '[editor purged a file uploaded by someone else] ';
-  exception when insufficient_privilege then null;
+    perform public.purge_entity('file', owner_file3, false);
+  exception when others then
+    failures := failures || format('[editor could not purge a shared file: %s] ', SQLERRM);
   end;
 
   -- Editor purges the task: shared deletion + every user's hidden row cleaned up.

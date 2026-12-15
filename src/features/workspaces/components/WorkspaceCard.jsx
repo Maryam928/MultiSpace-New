@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2, EyeOff } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import ProgressBar from '../../../components/ui/ProgressBar';
+import Avatar from '../../../components/ui/Avatar';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import WorkspaceIcon from './WorkspaceIcon';
 import SpaceScene from './SpaceScene';
@@ -25,7 +26,7 @@ const ACCENT_TO_BAR = {
  * Summary card for one space.
  * Whole card opens the space; three-dot menu allows editing or deleting.
  */
-export default function WorkspaceCard({ workspace, usage: suppliedUsage, compact = false, onEdit, onDelete }) {
+export default function WorkspaceCard({ workspace, usage: suppliedUsage, people, compact = false, onEdit, onDelete, onPeople }) {
   const { getUsageFor } = useWorkspaces();
   const { lang, t } = useT();
   const navigate = useNavigate();
@@ -45,14 +46,20 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, compact
   const pct = active > 0 ? (usage.done / active) * 100 : 0;
 
   const isSuspended = Boolean(workspace.is_suspended);
-  const readOnly = workspace.my_role === 'viewer' || Boolean(workspace.is_readonly);
+  // The Viewer label follows the role; a suspended Space is read-only but keeps its role.
+  const readOnly = workspace.my_role === 'viewer';
+  const spaceMembers = Array.isArray(people?.members) ? people.members : [];
+  const sharedAccounts = [people?.owner, ...spaceMembers].filter((person, index, accounts) => (
+    person?.user_id && accounts.findIndex((account) => account?.user_id === person.user_id) === index
+  ));
+  const hasSharedAccounts = spaceMembers.length > 0 && sharedAccounts.length > 0;
 
   // OS Process State derived from live space activity
   const isAr = lang === 'ar';
   const processState = isSuspended
     ? {
         label: isAr ? 'معلّق' : 'SUSPENDED',
-        tip: isAr ? 'المساحة دي متعلّقة: مهامها مش بتتحسب في العدّادات لحد ما تستأنفها.' : 'You suspended this space: its tasks are left out of active counters until you resume it.',
+        tip: t('spacePrefs.suspendedCardTip'),
         cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
         dot: 'bg-amber-500 animate-pulse',
       }
@@ -117,6 +124,11 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, compact
             {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
             {workspace.my_role === 'editor' && <Badge tone="neutral">{t('invites.role.editor')}</Badge>}
             {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
+            {workspace.is_isolated && (
+              <span title={t('spacePrefs.isolatedBadgeTip')}>
+                <Badge tone="neutral" icon={EyeOff}>{t('spacePrefs.isolatedBadge')}</Badge>
+              </span>
+            )}
           </div>
           {!compact && (
             <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-500 dark:text-ink-400">
@@ -125,6 +137,41 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, compact
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {hasSharedAccounts && onPeople && (
+            <button
+              type="button"
+              data-menu-trigger
+              onClick={(e) => {
+                e.stopPropagation();
+                onPeople(workspace);
+              }}
+              aria-label={isAr ? `عرض أعضاء مساحة ${workspace.name}` : `View members of ${workspace.name}`}
+              title={isAr ? 'أعضاء المساحة' : 'Space members'}
+              className="rounded-full px-1 py-1 transition-colors hover:bg-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-ink-800"
+            >
+              <span className="flex items-center -space-x-2 rtl:space-x-reverse">
+                {sharedAccounts.slice(0, 3).map((person) => (
+                  <span
+                    key={person.user_id}
+                    title={person.display_name || (isAr ? 'عضو مساحة' : 'Space member')}
+                    className="relative rounded-full transition-transform duration-200 hover:z-10 hover:-translate-y-1 hover:scale-110"
+                  >
+                    <Avatar
+                      name={person.display_name || ''}
+                      src={person.avatar_url || ''}
+                      size="sm"
+                      className="size-7"
+                    />
+                  </span>
+                ))}
+                {sharedAccounts.length > 3 && (
+                  <span className="grid size-7 place-items-center rounded-full bg-ink-100 text-[9px] font-bold text-ink-700 ring-2 ring-white dark:bg-ink-700 dark:text-ink-100 dark:ring-ink-900">
+                    +{sharedAccounts.length - 3}
+                  </span>
+                )}
+              </span>
+            </button>
+          )}
           {(onEdit || onDelete) && (
             <div data-menu-trigger onClick={(e) => e.stopPropagation()}>
               <Dropdown
@@ -147,12 +194,12 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, compact
                   <div className="py-1">
                     {onEdit && (
                       <DropdownItem icon={Pencil} onClick={(e) => { e.stopPropagation(); close(); onEdit(workspace); }}>
-                        Edit Space
+                        {t('ui.edit_space')}
                       </DropdownItem>
                     )}
                     {onDelete && (
                       <DropdownItem icon={Trash2} danger onClick={(e) => { e.stopPropagation(); close(); onDelete(workspace); }}>
-                        Delete Space
+                        {t('ui.delete_space')}
                       </DropdownItem>
                     )}
                   </div>

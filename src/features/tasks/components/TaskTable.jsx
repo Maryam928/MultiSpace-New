@@ -16,6 +16,7 @@ import { formatMinutes, formatShortDate } from '../../../utils/format';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
 
 function formatTimestamp(isoStr) {
   if (!isoStr) return '—';
@@ -40,6 +41,7 @@ export default function TaskTable({
   showSpace = false,
   getSpace = null,
 }) {
+  const { t } = useT();
   const { getSpace: ctxGetSpace } = useWorkspaces();
   const resolveSpace = getSpace || ctxGetSpace;
   const [sortField, setSortField] = useState('priority');
@@ -90,7 +92,7 @@ export default function TaskTable({
         <thead className="border-b border-ink-100 bg-ink-50/75 text-xs font-semibold text-ink-500 dark:border-ink-800 dark:bg-ink-850 dark:text-ink-400">
           <tr>
             <th scope="col" className="w-10 px-4 py-3.5 text-center">
-              <span className="sr-only">Status</span>
+              <span className="sr-only">{t('ui.status')}</span>
             </th>
             <th
               scope="col"
@@ -98,7 +100,7 @@ export default function TaskTable({
               onClick={() => handleSort('title')}
             >
               <div className="flex items-center">
-                <span>Task</span>
+                <span>{t('ui.task')}</span>
                 {renderSortIcon('title')}
               </div>
             </th>
@@ -116,7 +118,7 @@ export default function TaskTable({
               onClick={() => handleSort('status')}
             >
               <div className="flex items-center">
-                <span>Status</span>
+                <span>{t('ui.status')}</span>
                 {renderSortIcon('status')}
               </div>
             </th>
@@ -126,7 +128,7 @@ export default function TaskTable({
               onClick={() => handleSort('priority')}
             >
               <div className="flex items-center">
-                <span>Priority</span>
+                <span>{t('ui.priority')}</span>
                 {renderSortIcon('priority')}
               </div>
             </th>
@@ -136,7 +138,7 @@ export default function TaskTable({
               onClick={() => handleSort('burst')}
             >
               <div className="flex items-center">
-                <span>Duration</span>
+                <span>{t('ui.duration')}</span>
                 {renderSortIcon('burst')}
               </div>
             </th>
@@ -146,7 +148,7 @@ export default function TaskTable({
               onClick={() => handleSort('arrival')}
             >
               <div className="flex items-center">
-                <span>Arrival</span>
+                <span>{t('ui.arrival')}</span>
                 {renderSortIcon('arrival')}
               </div>
             </th>
@@ -156,12 +158,12 @@ export default function TaskTable({
               onClick={() => handleSort('deadline')}
             >
               <div className="flex items-center">
-                <span>Deadline</span>
+                <span>{t('ui.deadline')}</span>
                 {renderSortIcon('deadline')}
               </div>
             </th>
             <th scope="col" className="px-4 py-3.5 text-end font-semibold">
-              <span>Actions</span>
+              <span>{t('ui.actions')}</span>
             </th>
           </tr>
         </thead>
@@ -272,7 +274,7 @@ export default function TaskTable({
                       }}
                       disabled={!onEdit || (canEditTask && !canEditTask(task))}
                       className="rounded-lg p-1.5 text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-ink-800 dark:hover:text-ink-200 dark:disabled:hover:bg-transparent"
-                      title="Edit task"
+                      title={t('ui.edit_task')}
                     >
                       <Pencil className="size-4" />
                     </button>
@@ -284,7 +286,7 @@ export default function TaskTable({
                       }}
                       disabled={!onDelete || (canDeleteTask && !canDeleteTask(task))}
                       className="rounded-lg p-1.5 text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 dark:disabled:hover:bg-transparent"
-                      title="Delete task"
+                      title={t('ui.delete_task')}
                     >
                       <Trash2 className="size-4" />
                     </button>

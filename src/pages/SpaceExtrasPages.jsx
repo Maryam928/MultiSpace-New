@@ -32,6 +32,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
+import { isSpaceSuspendedError } from '../services/spacePreferences.service';
 import { getTasksForWorkspace, updateTask, updateMyTaskAssignment, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
 import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import { hasAssignees, isTaskAssignee } from '../lib/taskAssignees';
@@ -105,7 +106,7 @@ export function SpaceSchedulerPage() {
       ? await updateMyTaskAssignment(task.id, { status: nextStatus })
       : await updateTask(task.id, user.id, { status: nextStatus });
     if (error) {
-      toast({ title: 'Failed to update task', description: error.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: error.message, type: 'error' });
       return;
     }
     setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));
@@ -205,7 +206,7 @@ export function SpaceNotesPage() {
       if (!active) return;
       setNotes(data || []);
       setLoadingNotes(false);
-      if (error) toast({ type: 'error', title: isAr ? 'تعذر تحميل ملاحظات المساحة المشتركة' : 'Could not load shared Space notes', description: error.message || (isAr ? 'تحققي من تطبيق تحديث مشاركة الملاحظات.' : 'Make sure the shared-notes migration has been applied.') });
+      if (error) toast({ type: 'error', title: isAr ? 'تعذر تحميل ملاحظات المساحة المشتركة' : 'Could not load shared Space notes', description: error.message || (isAr ? 'يُرجى التأكد من تطبيق تحديث مشاركة الملاحظات.' : 'Make sure the shared-notes migration has been applied.') });
     });
     return () => { active = false; };
   }, [workspaceId, user?.id, isReadOnly, toast, isAr]);
@@ -249,7 +250,7 @@ export function SpaceNotesPage() {
       if (emoji || editingNote.emoji) changes.emoji = emoji || null;
       const result = await updateSpaceNote(editingNote.id, changes, workspaceId, user?.id);
       if (result.error) {
-        toast({ type: 'error', title: isAr ? 'تعذر تحديث الملاحظة' : 'Could not update note', description: result.error.message || (isAr ? 'تحققي من اتصالك وصلاحيتك للمساحة.' : 'Check your connection and Space permissions.') });
+        toast({ type: 'error', title: isAr ? 'تعذر تحديث الملاحظة' : 'Could not update note', description: isSpaceSuspendedError(result.error) ? t('spacePrefs.frozenError') : (result.error.message || (isAr ? 'يُرجى التحقق من الاتصال وصلاحيات المساحة.' : 'Check your connection and Space permissions.')) });
         return;
       }
       setNotes((current) => current.map((n) => n.id === editingNote.id ? { ...n, ...changes } : n));
@@ -257,7 +258,7 @@ export function SpaceNotesPage() {
     } else {
       const result = await createSpaceNote(workspaceId, user?.id, { title: cleanTitle, content: cleanContent, ...(emoji ? { emoji } : {}), color, pinned, created_at: nowIso, updated_at: nowIso });
       if (result.error) {
-        toast({ type: 'error', title: isAr ? 'تعذر حفظ الملاحظة' : 'Could not save note', description: result.error.message || (isAr ? 'تحققي من اتصالك وصلاحيتك للمساحة.' : 'Check your connection and Space permissions.') });
+        toast({ type: 'error', title: isAr ? 'تعذر حفظ الملاحظة' : 'Could not save note', description: isSpaceSuspendedError(result.error) ? t('spacePrefs.frozenError') : (result.error.message || (isAr ? 'يُرجى التحقق من الاتصال وصلاحيات المساحة.' : 'Check your connection and Space permissions.')) });
         return;
       }
       setNotes((current) => [result.data, ...current]);
@@ -272,7 +273,7 @@ export function SpaceNotesPage() {
     const changes = { pinned: !note.pinned, updated_at: new Date().toISOString() };
     const result = await updateSpaceNote(noteId, changes, workspaceId, user?.id);
     if (result.error) {
-      toast({ type: 'error', title: isAr ? 'تعذر تحديث التثبيت' : 'Could not update pin' });
+      toast({ type: 'error', title: isAr ? 'تعذر تحديث التثبيت' : 'Could not update pin', description: isSpaceSuspendedError(result.error) ? t('spacePrefs.frozenError') : undefined });
       return;
     }
     setNotes((current) => current.map((n) => n.id === noteId ? { ...n, ...changes } : n));
@@ -281,7 +282,7 @@ export function SpaceNotesPage() {
   const deleteNote = async (noteId) => {
     const result = await deleteSpaceNote(noteId, workspaceId, user?.id);
     if (result.error) {
-      toast({ type: 'error', title: isAr ? 'تعذر حذف الملاحظة' : 'Could not delete note' });
+      toast({ type: 'error', title: isAr ? 'تعذر حذف الملاحظة' : 'Could not delete note', description: isSpaceSuspendedError(result.error) ? t('spacePrefs.frozenError') : undefined });
       return;
     }
     setNotes((current) => current.filter((n) => n.id !== noteId));
@@ -457,12 +458,12 @@ export function SpaceNotesPage() {
             {emojiPickerOpen && (
               <div
                 role="dialog"
-                aria-label={isAr ? 'اختاري إيموجي للنوتة' : 'Choose a note emoji'}
+                aria-label={isAr ? 'اختيار إيموجي للنوتة' : 'Choose a note emoji'}
                 className="absolute end-0 top-full z-20 mt-2 w-64 max-w-[calc(100vw-3rem)] rounded-2xl border border-ink-200 bg-white p-3 shadow-xl dark:border-ink-700 dark:bg-ink-900"
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <p className="text-[11px] font-medium text-ink-500 dark:text-ink-400">
-                    {isAr ? 'اختاري أيقونة للنوتة' : 'Pick an icon for your note'}
+                    {isAr ? 'اختيار أيقونة للنوتة' : 'Pick an icon for your note'}
                   </p>
                   {emoji && (
                     <button
@@ -628,7 +629,7 @@ export function SpaceDeadlinesPage() {
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     const { data: updated, error } = await updateTask(task.id, user.id, { status: nextStatus });
     if (error) {
-      toast({ title: 'Failed to update task', description: error.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: error.message, type: 'error' });
       return;
     }
     setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));
@@ -640,7 +641,7 @@ export function SpaceDeadlinesPage() {
   const isReadOnly = workspace?.my_role === 'viewer' || Boolean(workspace?.is_readonly);
 
   const handleSaveTask = async (data, initialTask) => {
-    if (!user?.id || !initialTask || isReadOnly) return { error: new Error('Task editing is unavailable.') };
+    if (!user?.id || !initialTask || isReadOnly) return { error: new Error(t('ui.task_editing_is_unavailable')) };
     const { data: updated, error } = await updateTask(initialTask.id, user.id, {
       title: data.title,
       description: data.description,
@@ -655,41 +656,41 @@ export function SpaceDeadlinesPage() {
     });
     if (error) {
       const friendly = friendlyTaskError(error);
-      toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
       return { error: friendly, reported: true };
     }
     setTasks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     refreshWorkspaces(true);
-    toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+    toast({ title: t('ui.task_updated'), description: `“${updated.title}” was updated.`, type: 'success' });
     return { data: updated, error: null };
   };
 
   const handleConfirmDelete = async (task) => {
-    if (!user?.id || !task || isReadOnly) return { error: new Error('Task deletion is unavailable.') };
+    if (!user?.id || !task || isReadOnly) return { error: new Error(t('ui.task_deletion_is_unavailable')) };
     const { error, shared } = await softDeleteTask(task, user.id);
     if (error) {
-      toast({ title: 'Failed to delete task', description: error.message, type: 'error' });
+      toast({ title: t('ui.failed_to_delete_task'), description: error.message, type: 'error' });
       return { error };
     }
     setTasks((prev) => prev.filter((item) => item.id !== task.id));
     refreshWorkspaces(true);
     toast({
-      title: 'Task moved to trash',
+      title: t('ui.task_moved_to_trash'),
       description: shared
         ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
         : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
-        label: 'Undo',
+        label: t('ui.undo'),
         onClick: async () => {
           const { error: restoreError } = await restoreTask(task.id, user.id);
           if (restoreError) {
-            toast({ title: 'Could not restore task', description: restoreError.message, type: 'error' });
+            toast({ title: t('ui.could_not_restore_task'), description: restoreError.message, type: 'error' });
             return;
           }
           setTasks((prev) => prev.some((item) => item.id === task.id) ? prev : [...prev, task]);
           refreshWorkspaces(true);
-          toast({ title: 'Task restored', type: 'success' });
+          toast({ title: t('ui.task_restored'), type: 'success' });
         },
       },
     });
@@ -708,8 +709,8 @@ export function SpaceDeadlinesPage() {
     return (
       <EmptyState
         icon={CalendarClock}
-        title="No deadlines scheduled"
-        description="Add a deadline to any task in this space to track upcoming due dates here."
+        title={t('ui.no_deadlines_scheduled')}
+        description={t('ui.add_a_deadline_to_any_task_in_this_space_to_trac')}
       />
     );
   }
@@ -730,15 +731,15 @@ export function SpaceDeadlinesPage() {
       )}
       {upcoming.length > 0 && (
         <Card>
-          <CardHeader title="Upcoming" subtitle={`${upcoming.length}`} icon={CalendarClock} />
+          <CardHeader title={t('ui.upcoming')} subtitle={`${upcoming.length}`} icon={CalendarClock} />
           <TaskList tasks={upcoming} onSelect={setSelected} />
         </Card>
       )}
       {overdue.length === 0 && dueToday.length === 0 && upcoming.length === 0 && (
         <EmptyState
           icon={CheckCircle2}
-          title="All deadlines completed"
-          description="Every task with a deadline in this space is marked done."
+          title={t('ui.all_deadlines_completed')}
+          description={t('ui.every_task_with_a_deadline_in_this_space_is_mark')}
         />
       )}
 

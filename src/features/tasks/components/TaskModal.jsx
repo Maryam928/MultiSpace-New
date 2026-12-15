@@ -8,6 +8,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getMyAssignment, hasAssignees } from '../../../lib/taskAssignees';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 import AssigneeSelector from './AssigneeSelector';
 
 const TITLE_MAX = 200;
@@ -150,20 +151,20 @@ export default function TaskModal({
     e.preventDefault();
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setError('Please enter a task title.');
+      setError(t('taskModal.err.title'));
       return;
     }
     if (trimmedTitle.length > TITLE_MAX) {
-      setError(`Task title must be ${TITLE_MAX} characters or fewer.`);
+      setError(t('taskModal.err.titleLong', { max: TITLE_MAX }));
       return;
     }
     if (!isEdit && !workspaceId && !selectedWorkspace) {
-      setError('Please choose the space this task belongs to.');
+      setError(t('tasks.error.chooseSpace'));
       return;
     }
     const minutes = Number(estimatedMinutes);
     if (!estimateLocked && (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX)) {
-      setError(`Estimated time must be a whole number between ${MINUTES_MIN} and ${MINUTES_MAX} minutes.`);
+      setError(t('taskModal.err.minutes', { min: MINUTES_MIN, max: MINUTES_MAX }));
       return;
     }
 
@@ -176,20 +177,20 @@ export default function TaskModal({
       return;
     }
     if (deadlineMs !== null && Number.isNaN(deadlineMs)) {
-      setError('Please enter a valid deadline.');
+      setError(t('taskModal.err.deadline'));
       return;
     }
     if (deadlineMs !== null && !keptDeadline && deadlineMs <= Date.now()) {
-      setError('The deadline has already passed. Choose a time in the future.');
+      setError(t('taskModal.err.past'));
       return;
     }
     const arrivalMs = arrivalAt ? new Date(arrivalAt).getTime() : null;
     if (arrivalMs !== null && Number.isNaN(arrivalMs)) {
-      setError('Please enter a valid "Available from" time.');
+      setError(t('taskModal.err.available'));
       return;
     }
     if (deadlineMs !== null && arrivalMs !== null && deadlineMs <= arrivalMs) {
-      setError('The deadline must be after the "Available from" time.');
+      setError(t('taskModal.err.order'));
       return;
     }
 
@@ -238,13 +239,13 @@ export default function TaskModal({
       const res = await onSave(payload, initialTask);
       if (res?.error) {
         // Errors already shown as a toast by the page are not repeated inline.
-        if (!res.reported) setError(res.error.message || 'Failed to save task.');
+        if (!res.reported) setError(res.error.message || t('taskModal.err.save'));
         setSubmitting(false);
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
+      setError(err.message || t('common.unexpected'));
       setSubmitting(false);
     }
   };
@@ -253,20 +254,20 @@ export default function TaskModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Edit Task' : 'Create New Task'}
+      title={t(isEdit ? 'taskModal.editTitle' : 'taskModal.createTitle')}
       description={
         isEdit
-          ? 'Update task details, estimated duration, priority, and status.'
-          : 'Add a new task with estimated duration, ready time, and priority.'
+          ? t('taskModal.editHint')
+          : t('taskModal.createHint')
       }
       size="md"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <Button variant="ghost" type="button" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form="task-form" loading={submitting}>
-            {isEdit ? 'Save Changes' : 'Create Task'}
+            {t(isEdit ? 'taskModal.save' : 'taskModal.create')}
           </Button>
         </div>
       }
@@ -274,38 +275,38 @@ export default function TaskModal({
       <form id="task-form" onSubmit={handleSubmit} className="space-y-4">
         {error && <Alert tone="error" title={error} />}
 
-        <Field label="Task Title" htmlFor={titleId}>
+        <Field label={t('taskModal.title')} htmlFor={titleId}>
           <Input
             id={titleId}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Implement CPU scheduler"
+            placeholder={t('taskModal.titlePh')}
             maxLength={TITLE_MAX}
             required
             autoFocus
           />
         </Field>
 
-        <Field label="Description (Optional)" htmlFor={descId}>
+        <Field label={t('taskModal.desc')} htmlFor={descId}>
           <Input
             id={descId}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Details, steps, or requirements"
+            placeholder={t('taskModal.descPh')}
           />
         </Field>
 
         {!workspaceId && !isEdit && workspaces.length === 0 && (
-          <Alert tone="info" title="Create a space first — every task belongs to a space." />
+          <Alert tone="info" title={t('taskModal.noSpace')} />
         )}
 
         {workspaces.length > 0 && !workspaceId && !isEdit && (
-          <Field label="Space" htmlFor={spaceId}>
+          <Field label={t('taskModal.space')} htmlFor={spaceId}>
             <Select
               id={spaceId}
               value={selectedWorkspace}
               onChange={(e) => changeWorkspace(e.target.value)}
-              options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
+              options={workspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) }))}
             />
           </Field>
         )}
@@ -327,34 +328,34 @@ export default function TaskModal({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label={sharedMode ? (mine ? t('tasks.assignees.myStatus') : t('tasks.assignees.statusShared')) : 'Status'} htmlFor={statusId}>
+          <Field label={sharedMode ? (mine ? t('tasks.assignees.myStatus') : t('tasks.assignees.statusShared')) : t('taskModal.status')} htmlFor={statusId}>
             <Select
               id={statusId}
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              options={statusOptions}
+              options={statusOptions.map((o) => ({ value: o.value, label: t(`tasks.status.${o.value}`) }))}
             />
           </Field>
 
           <Field
-            label="Priority"
+            label={t('taskModal.priority')}
             htmlFor={priorityId}
-            hint="Smaller number = higher urgency (1 = Highest)"
+            hint={t('taskModal.priorityHint')}
           >
             <Select
               id={priorityId}
               value={priority}
               onChange={(e) => setPriority(Number(e.target.value))}
-              options={PRIORITY_SELECT_OPTIONS}
+              options={PRIORITY_SELECT_OPTIONS.map((o) => ({ value: o.value, label: t(`tasks.prioritySelect.${o.value}`) }))}
             />
           </Field>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field
-            label={sharedMode && mine ? t('tasks.assignees.myEstimate') : 'Estimated Duration (min)'}
+            label={sharedMode && mine ? t('tasks.assignees.myEstimate') : t('taskModal.estimate')}
             htmlFor={estId}
-            hint={estimateLocked ? t('tasks.assignees.notAssignedHint') : 'Expected time needed to complete this task'}
+            hint={estimateLocked ? t('tasks.assignees.notAssignedHint') : t('taskModal.estimateHint')}
           >
             <Input
               id={estId}
@@ -369,9 +370,9 @@ export default function TaskModal({
           </Field>
 
           <Field
-            label="Available From (Optional)"
+            label={t('taskModal.available')}
             htmlFor={arrId}
-            hint="Leave blank if ready now; set a future time to delay start"
+            hint={t('taskModal.availableHint')}
           >
             <Input
               id={arrId}
@@ -385,7 +386,7 @@ export default function TaskModal({
         <Field
           label={t('tasks.deadline.required')}
           htmlFor={dueId}
-          hint="Target date and time for task delivery"
+          hint={t('taskModal.deadlineHint')}
         >
           <Input
             id={dueId}

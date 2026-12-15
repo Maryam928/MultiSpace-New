@@ -8,6 +8,7 @@ import MiaChat from '../features/mia/MiaChat';
 import { MIA_ALL_SPACES } from '../services/mia.service';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useT } from '../contexts/LanguageContext';
+import { workspaceChoiceLabel } from '../lib/workspaceLabels';
 
 const LAST_SPACE_KEY = 'ms-mia-space';
 
@@ -66,7 +67,7 @@ export default function MiaPage() {
               onChange={(e) => choose(e.target.value)}
               options={[
                 { value: MIA_ALL_SPACES, label: t('mia.allSpaces') },
-                ...workspaces.map((w) => ({ value: w.id, label: w.name })),
+                ...workspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) })),
               ]}
               className="w-auto! min-w-44"
             />

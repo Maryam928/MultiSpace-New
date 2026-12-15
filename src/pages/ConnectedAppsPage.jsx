@@ -95,7 +95,7 @@ export default function ConnectedAppsPage() {
         setApps(mapped);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load apps');
+      setError(err.message || t('apps.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -108,12 +108,12 @@ export default function ConnectedAppsPage() {
   const handleCreateApp = async (data) => {
     const targetSpace = data.workspaceId || (scoped ? workspaceId : workspaces[0]?.id);
     if (!targetSpace) {
-      toast({ title: 'Please select a space first', type: 'error' });
-      return { error: new Error('No space selected') };
+      toast({ title: t('apps.selectSpace'), type: 'error' });
+      return { error: new Error(t('apps.noSpace')) };
     }
     if (!canWriteInSpace(targetSpace)) {
-      toast({ title: 'Read-only space', type: 'error' });
-      return { error: new Error('You have read-only access to this space') };
+      toast({ title: t('apps.readOnlyTitle'), type: 'error' });
+      return { error: new Error(t('vault.readOnly')) };
     }
 
     const { data: created, error: apiErr } = await createConnectedApp({
@@ -126,7 +126,7 @@ export default function ConnectedAppsPage() {
     });
 
     if (apiErr) {
-      toast({ title: 'Could not connect app', description: apiErr.message, type: 'error' });
+      toast({ title: t('apps.toast.connectFailed'), description: apiErr.message, type: 'error' });
       return { error: apiErr };
     }
 
@@ -138,8 +138,8 @@ export default function ConnectedAppsPage() {
 
     setApps((prev) => [normalized, ...prev]);
     toast({
-      title: 'App connected',
-      description: `“${normalized.name}” is now accessible in this space.`,
+      title: t('apps.toast.connected'),
+      description: t('apps.toast.connectedHint', { name: normalized.name }),
       type: 'success',
     });
     return { data: normalized, error: null };
@@ -148,13 +148,13 @@ export default function ConnectedAppsPage() {
   const handleUpdateApp = async (appId, patch) => {
     const target = apps.find((a) => a.id === appId);
     if (!canWriteInSpace(target?.workspace_id)) {
-      toast({ title: 'Read-only space', type: 'error' });
-      return { error: new Error('You have read-only access to this space') };
+      toast({ title: t('apps.readOnlyTitle'), type: 'error' });
+      return { error: new Error(t('vault.readOnly')) };
     }
 
     const { data: updated, error: apiErr } = await updateConnectedApp(appId, user.id, patch);
     if (apiErr) {
-      toast({ title: 'Could not update app', description: apiErr.message, type: 'error' });
+      toast({ title: t('apps.toast.updateFailed'), description: apiErr.message, type: 'error' });
       return { error: apiErr };
     }
 
@@ -166,8 +166,8 @@ export default function ConnectedAppsPage() {
 
     setApps((prev) => prev.map((a) => (a.id === appId ? normalized : a)));
     toast({
-      title: 'App updated',
-      description: `“${normalized.name}” settings have been saved.`,
+      title: t('apps.toast.updated'),
+      description: t('apps.toast.updatedHint', { name: normalized.name }),
       type: 'success',
     });
     return { data: normalized, error: null };
@@ -175,22 +175,22 @@ export default function ConnectedAppsPage() {
 
   const handleDeleteApp = async (appId) => {
     const target = apps.find((a) => a.id === appId);
-    const appName = target?.name || 'Application';
+    const appName = target?.name || t('apps.application');
     if (!canWriteInSpace(target?.workspace_id)) {
-      toast({ title: 'Read-only space', type: 'error' });
-      return { error: new Error('You have read-only access to this space') };
+      toast({ title: t('apps.readOnlyTitle'), type: 'error' });
+      return { error: new Error(t('vault.readOnly')) };
     }
 
     const { error: apiErr } = await deleteConnectedApp(appId, user.id);
     if (apiErr) {
-      toast({ title: 'Could not remove app', description: apiErr.message, type: 'error' });
+      toast({ title: t('apps.toast.removeFailed'), description: apiErr.message, type: 'error' });
       return { error: apiErr };
     }
 
     setApps((prev) => prev.filter((a) => a.id !== appId));
     toast({
-      title: 'App removed',
-      description: `“${appName}” was removed from this workspace.`,
+      title: t('apps.toast.removed'),
+      description: t('apps.toast.removedHint', { name: appName }),
       type: 'success',
     });
     return { error: null };
@@ -220,7 +220,7 @@ export default function ConnectedAppsPage() {
           setAddOpen(true);
         }}
       >
-        Connect App
+        {t('apps.connect')}
       </Button>
     </div>
   ) : null;
@@ -231,10 +231,10 @@ export default function ConnectedAppsPage() {
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-ink-900 dark:text-white">
-              {workspace?.name} Connected Apps
+              {t('apps.scopedTitle', { space: workspace?.name || '' })}
             </h2>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              Web shortcuts and application launchers connected to this space
+              {t('apps.scopedHint')}
             </p>
             {readOnlySpace && (
               <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">
@@ -260,8 +260,8 @@ export default function ConnectedAppsPage() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">{lang === 'ar' ? 'أدواتك' : 'Your toolkit'}</p>
-            <h2 className="mt-1 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'كل اللي محتاجه، في مساحة عمل واحدة.' : 'Everything you need, in one workspace.'}</h2>
-            <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{lang === 'ar' ? 'اربط مرة واحدة، وتحكم في الوصول لكل مساحة لوحدها.' : 'Connect once, then control access independently for each Space.'}</p>
+            <h2 className="mt-1 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'كل الأدوات، في مساحة عمل واحدة.' : 'Everything you need, in one workspace.'}</h2>
+            <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{lang === 'ar' ? 'ربط واحد، مع تحكم مستقل في الوصول لكل مساحة.' : 'Connect once, then control access independently for each Space.'}</p>
           </div>
           <div className="flex gap-8 md:border-s md:border-brand-200 md:ps-8 dark:md:border-brand-500/30">
             <div>
@@ -270,7 +270,7 @@ export default function ConnectedAppsPage() {
             </div>
             <div className="md:border-s md:border-brand-200 md:ps-8 dark:md:border-brand-500/30">
               <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{String(new Set(apps.map((a) => a.workspace_id)).size).padStart(2, '0')}</p>
-              <p className="mt-1 text-xs font-medium text-ink-700 dark:text-ink-300">{lang === 'ar' ? 'مساحات بتستخدم تطبيقات' : 'Spaces using apps'}</p>
+              <p className="mt-1 text-xs font-medium text-ink-700 dark:text-ink-300">{lang === 'ar' ? 'مساحات فيها تطبيقات' : 'Spaces using apps'}</p>
             </div>
           </div>
         </section>
@@ -280,10 +280,10 @@ export default function ConnectedAppsPage() {
         <div className="mb-5">
           <Alert
             tone="error"
-            title="Failed to load apps"
+            title={t('apps.loadFailed')}
             action={
               <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchApps}>
-                Retry
+                {t('common.retry')}
               </Button>
             }
           >
@@ -308,16 +308,16 @@ export default function ConnectedAppsPage() {
       {loading ? (
         <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
           <Spinner className="size-6 text-brand-500" />
-          <span className="ms-2 text-sm text-ink-500">Loading connected apps…</span>
+          <span className="ms-2 text-sm text-ink-500">{t('apps.loading')}</span>
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Plug}
-          title={apps.length === 0 ? 'No apps connected yet' : 'No apps match your search'}
+          title={t(apps.length === 0 ? 'apps.emptyNone' : 'apps.emptyNoMatch')}
           description={
             apps.length === 0
-              ? 'Connect your favorite web tools like Gmail, GitHub, Notion, or Google Drive.'
-              : 'Try searching with a different application name or domain.'
+              ? t('apps.emptyNoneHint')
+              : t('apps.emptyNoMatchHint')
           }
           action={
             apps.length === 0 && canAddApps ? (
@@ -328,7 +328,7 @@ export default function ConnectedAppsPage() {
                   setAddOpen(true);
                 }}
               >
-                Connect First App
+                {t('apps.connectFirst')}
               </Button>
             ) : null
           }
@@ -367,7 +367,7 @@ export default function ConnectedAppsPage() {
                   <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-ink-900 dark:text-white">
                     <WorkspaceIcon workspace={w} size="xs" /> {w.name}
                     <span className="text-xs font-normal text-ink-400">
-                      ({list.length} {list.length === 1 ? 'app' : 'apps'})
+                      {list.length === 1 ? t('apps.countOne') : t('apps.count', { n: list.length })}
                     </span>
                   </h2>
                 </div>
@@ -412,13 +412,13 @@ export default function ConnectedAppsPage() {
       <div className="mt-6 flex items-start gap-3 rounded-xl border border-[#cfe9de] bg-[#e8f5ef] px-4 py-3 text-xs text-[#1d5c4b] dark:border-mint-500/20 dark:bg-mint-500/10 dark:text-mint-200">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
         <span>
-          <span className="block text-[13px] font-semibold">{readOnlySpace ? (lang === 'ar' ? 'التطبيقات المشتركة' : 'Shared apps') : (lang === 'ar' ? 'إنت المتحكم' : 'You’re in control')}</span>
+          <span className="block text-[13px] font-semibold">{readOnlySpace ? (lang === 'ar' ? 'التطبيقات المشتركة' : 'Shared apps') : (lang === 'ar' ? 'التحكم بالكامل لك' : 'You’re in control')}</span>
           {readOnlySpace
             ? (lang === 'ar'
               ? 'تظهر اختصارات التطبيقات للعرض فقط. بيانات الحسابات والتنبيهات الشخصية تظل خاصة.'
               : 'App shortcuts are shown for viewing only. Personal account data and notifications stay private.')
             : (lang === 'ar'
-              ? 'اضغط على أي تطبيق ليفتح في نافذة داخل الموقع. Gmail وGitHub وGoogle Drive تعرض بياناتك وتنبيهاتك الحقيقية بعد ربط الحساب (قراءة فقط).'
+              ? 'الضغط على أي تطبيق يفتحه في نافذة داخل الموقع. Gmail وGitHub وGoogle Drive تعرض البيانات والتنبيهات الحقيقية بعد ربط الحساب (قراءة فقط).'
               : 'Click any app to open it in a window here. Gmail, GitHub and Google Drive show your real data and notifications once connected (read-only).')}
         </span>
       </div>

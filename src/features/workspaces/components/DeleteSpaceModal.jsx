@@ -3,8 +3,10 @@ import { AlertTriangle, Trash2 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import WorkspaceIcon from './WorkspaceIcon';
+import { useT } from '../../../contexts/LanguageContext';
 
 export default function DeleteSpaceModal({ open, onClose, space, onConfirm }) {
+  const { t } = useT();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -40,13 +42,13 @@ export default function DeleteSpaceModal({ open, onClose, space, onConfirm }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Delete Space"
-      description="This action cannot be undone."
+      title={t('ui.delete_space')}
+      description={t('ui.this_action_cannot_be_undone')}
       size="sm"
       footer={
         <div className="flex w-full items-center justify-end gap-2">
           <Button variant="ghost" type="button" onClick={onClose} disabled={deleting}>
-            Cancel
+            {t('ui.cancel')}
           </Button>
           <Button
             variant="danger"
@@ -55,7 +57,7 @@ export default function DeleteSpaceModal({ open, onClose, space, onConfirm }) {
             loading={deleting}
             onClick={handleDelete}
           >
-            Delete Space
+            {t('ui.delete_space')}
           </Button>
         </div>
       }

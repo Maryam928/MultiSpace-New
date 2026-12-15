@@ -16,6 +16,9 @@ function normalizeRpcError(error) {
   if (message.includes('update_space_member_access')) {
     return new Error('Member access editing is not enabled in Supabase yet. Apply 20261225120000_manage_space_member_access.sql after 20261224120000_viewer_space_content_permissions.sql.');
   }
+  if (message.includes('list_invite_suggestions') || message.includes('invite_user_to_workspace')) {
+    return new Error('Choosing people you know is not set up in Supabase yet. Apply 20261231130000_invite_suggestions_and_accept_notice.sql.');
+  }
   if (message.includes('invite_to_workspace') || message.includes('list_my_invites') || error.code === 'PGRST202') {
     return new Error('Space invites are not set up in Supabase yet. Run the space invites SQL migration, then try again.');
   }
@@ -72,6 +75,25 @@ export async function inviteToWorkspace(workspaceId, emails, role = 'viewer', vi
     p_view_permissions: normalizeSpaceViewPermissions(viewPermissions),
   });
   return { data: res.data || [], error: normalizeRpcError(res.error) };
+}
+
+/** People the current user already deals with (chat, contacts, shared Spaces). No emails. */
+export async function listInviteSuggestions() {
+  if (!supabase) return missingClient();
+  const res = await supabase.rpc('list_invite_suggestions');
+  return { data: res.data || [], error: normalizeRpcError(res.error) };
+}
+
+/** Invites one known person by user id; the server looks up their email. */
+export async function inviteUserToWorkspace(workspaceId, userId, role = 'viewer', viewPermissions = DEFAULT_SPACE_VIEW_PERMISSIONS) {
+  if (!supabase) return missingClient();
+  const res = await supabase.rpc('invite_user_to_workspace', {
+    p_workspace_id: workspaceId,
+    p_user_id: userId,
+    p_role: role,
+    p_view_permissions: normalizeSpaceViewPermissions(viewPermissions),
+  });
+  return { data: res.data || null, error: normalizeRpcError(res.error) };
 }
 
 export async function listMyInvites() {

@@ -17,6 +17,7 @@ import { formatBytes, formatRelative, formatShortDate } from '../../../utils/for
 import { cn } from '../../../utils/cn';
 import { getSignedVersionDownloadUrl } from '../../../services/codeVault.service';
 import { useToast } from '../../../contexts/ToastContext';
+import { useT } from '../../../contexts/LanguageContext';
 
 /** Copies code snippet text to the clipboard */
 function CopyButton({ text }) {
@@ -58,6 +59,7 @@ export default function VersionTimeline({
   currentVersionId = null,
   onMarkCurrent,
 }) {
+  const { t } = useT();
   const { toast } = useToast();
   const [downloadingId, setDownloadingId] = useState(null);
   const [restoringId, setRestoringId] = useState(null);
@@ -65,8 +67,8 @@ export default function VersionTimeline({
   const handleDownload = async (v) => {
     if (!v.storage_path) {
       toast({
-        title: 'Demo Version',
-        description: 'This sample version does not have a real storage archive attached.',
+        title: t('ui.demo_version'),
+        description: t('ui.this_sample_version_does_not_have_a_real_storage'),
         type: 'info',
       });
       return;
@@ -81,7 +83,7 @@ export default function VersionTimeline({
 
       if (error || !signedUrl) {
         toast({
-          title: 'Download failed',
+          title: t('ui.download_failed'),
           description: error?.message || 'Could not create signed download URL.',
           type: 'error',
         });
@@ -96,13 +98,13 @@ export default function VersionTimeline({
       document.body.removeChild(a);
 
       toast({
-        title: 'Download started',
+        title: t('ui.download_started'),
         description: `Downloading ${fileName}`,
         type: 'success',
       });
     } catch (err) {
       toast({
-        title: 'Download error',
+        title: t('ui.download_error'),
         description: err.message || 'Failed to download version.',
         type: 'error',
       });
@@ -124,7 +126,7 @@ export default function VersionTimeline({
   if (!versions.length) {
     return (
       <div className="py-6 text-center text-sm text-ink-500 dark:text-ink-400">
-        No recorded versions in this project yet.
+        {t('ui.no_recorded_versions_in_this_project_yet')}
       </div>
     );
   }
@@ -183,13 +185,13 @@ export default function VersionTimeline({
 
                   {isCurrent && (
                     <Badge tone="mint" icon={CheckCircle2} className="text-xs font-semibold">
-                      Current Active
+                      {t('ui.current_active')}
                     </Badge>
                   )}
 
                   {isLatestUpload && (
                     <Badge tone="brand" className="text-xs">
-                      Latest Upload
+                      {t('ui.latest_upload')}
                     </Badge>
                   )}
 
@@ -210,7 +212,7 @@ export default function VersionTimeline({
                       onClick={() => handleSetCurrent(v)}
                       className="text-xs"
                     >
-                      Mark as Current
+                      {t('ui.mark_as_current')}
                     </Button>
                   )}
 
@@ -223,7 +225,7 @@ export default function VersionTimeline({
                       onClick={() => handleDownload(v)}
                       className="text-xs"
                     >
-                      Download ZIP
+                      {t('ui.download_zip')}
                     </Button>
                   ) : (
                     <Button
@@ -233,7 +235,7 @@ export default function VersionTimeline({
                       onClick={() => handleDownload(v)}
                       className="text-xs"
                     >
-                      Download
+                      {t('ui.download')}
                     </Button>
                   )}
                 </div>

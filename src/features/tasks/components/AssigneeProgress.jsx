@@ -41,8 +41,15 @@ export default function AssigneeProgress({ task, currentUserId }) {
   if (onlyMe) return null;
 
   const names = new Map();
-  if (people?.owner?.user_id) names.set(String(people.owner.user_id), people.owner.display_name);
-  for (const m of people?.members || []) names.set(String(m.user_id), m.display_name);
+  const avatars = new Map();
+  if (people?.owner?.user_id) {
+    names.set(String(people.owner.user_id), people.owner.display_name);
+    avatars.set(String(people.owner.user_id), people.owner.avatar_url || '');
+  }
+  for (const m of people?.members || []) {
+    names.set(String(m.user_id), m.display_name);
+    avatars.set(String(m.user_id), m.avatar_url || '');
+  }
 
   const { done, total } = assigneeProgress(task);
   const statusLabel = t(`tasks.status.${task.status === 'canceled' ? 'cancelled' : task.status}`);
@@ -62,7 +69,7 @@ export default function AssigneeProgress({ task, currentUserId }) {
           const name = names.get(String(a.user_id)) || t('tasks.assignees.unknownMember');
           return (
             <li key={a.user_id} className="flex items-center gap-2 rounded-xl bg-ink-50 px-3 py-1.5 text-xs dark:bg-ink-850">
-              <Avatar name={name} size="sm" className="size-6 text-[10px] ring-0" />
+              <Avatar name={name} src={avatars.get(String(a.user_id)) || ''} size="sm" className="size-6 text-[10px] ring-0" />
               <span className="min-w-0 flex-1 truncate font-medium text-ink-800 dark:text-ink-100">
                 {name}
                 {isMe ? ` (${t('tasks.assignees.you')})` : ''}

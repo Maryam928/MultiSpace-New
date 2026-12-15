@@ -108,11 +108,11 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
           )}
           {onDelete ? (
             <Button variant="ghost" icon={Trash2} onClick={onDelete} disabled={readOnly}>
-              Delete
+              {t('ui.delete')}
             </Button>
           ) : (
             <Button variant="ghost" icon={Trash2} disabled>
-              Delete
+              {t('ui.delete')}
             </Button>
           )}
 
@@ -126,11 +126,11 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
               }}
               disabled={readOnly}
             >
-              Edit
+              {t('ui.edit')}
             </Button>
           ) : (
             <Button variant="secondary" icon={Pencil} disabled>
-              Edit
+              {t('ui.edit')}
             </Button>
           )}
 
@@ -151,7 +151,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
             </Button>
           ) : (
             <Button icon={CircleCheck} disabled>
-              Mark done
+              {t('ui.mark_done')}
             </Button>
           )}
         </>
@@ -166,13 +166,13 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
                 {space.name}
               </Link>
             ) : (
-              <span>General</span>
+              <span>{t('ui.general')}</span>
             )}
           </Row>
-          <Row label="Status">
+          <Row label={t('ui.status')}>
             <StatusBadge status={task.status} />
           </Row>
-          <Row label="Priority">
+          <Row label={t('ui.priority')}>
             <PriorityBadge priority={task.priority} />
           </Row>
           <Row label={isAr ? 'التقدير الأصلي' : 'Original Estimate'}>
@@ -196,14 +196,14 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
             {formatFocusDuration(focusMetrics?.totalSpentSeconds || 0, lang)}
           </Row>
           {task.arrival_at && (
-            <Row label="Ready / Arrival">
+            <Row label={t('ui.ready_arrival')}>
               <span>
                 {formatShortDate(task.arrival_at)}{' '}
                 {new Date(task.arrival_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             </Row>
           )}
-          <Row label="Due">
+          <Row label={t('ui.due')}>
             <DueLabel date={task.deadline || task.due_at} done={task.status === 'done'} />
           </Row>
           <AssigneeProgress task={task} currentUserId={user?.id} />

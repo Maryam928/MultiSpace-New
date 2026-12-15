@@ -14,6 +14,7 @@ import { Field, Input, Select, Switch } from '../../../components/ui/FormControl
 import Alert from '../../../components/ui/Alert';
 import { validateVersionZip } from '../../../services/codeVault.service';
 import { formatBytes } from '../../../utils/format';
+import { useT } from '../../../contexts/LanguageContext';
 
 const SNIPPET_LANGUAGES = [
   { value: 'javascript', label: 'JavaScript' },
@@ -56,6 +57,7 @@ export default function UploadVersionModal({
   existingVersions = [],
   onUpload,
 }) {
+  const { t } = useT();
   const [selectedFile, setSelectedFile] = useState(null);
   const [versionName, setVersionName] = useState('');
   const [versionNotes, setVersionNotes] = useState('');
@@ -118,13 +120,13 @@ export default function UploadVersionModal({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedFile) {
-      setError('Please select a project ZIP file to upload.');
+      setError(t('ui.please_select_a_project_zip_file_to_upload'));
       return;
     }
 
     const trimmedVersion = versionName.trim();
     if (!trimmedVersion) {
-      setError('Please provide a version tag (e.g. v1.0.0).');
+      setError(t('ui.please_provide_a_version_tag_eg_v100'));
       return;
     }
 
@@ -159,13 +161,13 @@ export default function UploadVersionModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Upload Project Version"
+      title={t('ui.upload_project_version')}
       description={`Record an immutable version for “${project?.name || 'Project'}”. Previous versions are never overwritten.`}
       size="md"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={uploading}>
-            Cancel
+            {t('ui.cancel')}
           </Button>
           <Button
             variant="primary"
@@ -174,7 +176,7 @@ export default function UploadVersionModal({
             disabled={!selectedFile || !versionName.trim()}
             onClick={handleSubmit}
           >
-            Upload Version
+            {t('ui.upload_version')}
           </Button>
         </>
       }
@@ -185,7 +187,7 @@ export default function UploadVersionModal({
         {/* File Dropzone */}
         <div>
           <label className="block text-sm font-semibold text-ink-700 dark:text-ink-200 mb-1.5">
-            Project ZIP File
+            {t('ui.project_zip_file')}
           </label>
           {selectedFile ? (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-500/30 dark:bg-brand-950/20">
@@ -206,7 +208,7 @@ export default function UploadVersionModal({
                 type="button"
                 onClick={() => setSelectedFile(null)}
                 className="rounded-lg p-1 text-ink-400 hover:bg-white hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
-                aria-label="Remove selected file"
+                aria-label={t('ui.remove_selected_file')}
               >
                 <X className="size-5" />
               </button>
@@ -227,10 +229,10 @@ export default function UploadVersionModal({
                 <FileUp className="size-6 text-brand-500" />
               </div>
               <p className="mt-3 text-sm font-semibold text-ink-800 dark:text-ink-100">
-                Click to browse or drag and drop your project ZIP
+                {t('ui.click_to_browse_or_drag_and_drop_your_project_zi')}
               </p>
               <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">
-                ZIP archives up to 50 MB are securely stored in Supabase Storage.
+                {t('ui.zip_archives_up_to_50_mb_are_securely_stored_in')}
               </p>
             </div>
           )}
@@ -238,7 +240,7 @@ export default function UploadVersionModal({
 
         {/* Version Label */}
         <Field
-          label="Version Label / Tag"
+          label={t('ui.version_label_tag')}
           htmlFor={verId}
           hint="e.g. v1.0.0, v1.1.0, 2026.11"
         >
@@ -256,9 +258,9 @@ export default function UploadVersionModal({
 
         {/* Version Notes / Changelog */}
         <Field
-          label="Version Notes & Changelog"
+          label={t('ui.version_notes_changelog')}
           htmlFor={notesId}
-          hint="Describe what was added, changed, or fixed in this version."
+          hint={t('ui.describe_what_was_added_changed_or_fixed_in_this')}
         >
           <textarea
             id={notesId}
@@ -274,16 +276,16 @@ export default function UploadVersionModal({
         <div className="flex items-center justify-between rounded-2xl border border-ink-100 bg-ink-50/50 p-3.5 dark:border-ink-800 dark:bg-ink-850/50">
           <div>
             <p className="text-sm font-semibold text-ink-800 dark:text-ink-100">
-              Set as current active version
+              {t('ui.set_as_current_active_version')}
             </p>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              Immediately highlights this version as the primary active release.
+              {t('ui.immediately_highlights_this_version_as_the_prima')}
             </p>
           </div>
           <Switch
             checked={makeCurrent}
             onChange={setMakeCurrent}
-            label="Set as current active version"
+            label={t('ui.set_as_current_active_version')}
           />
         </div>
 
@@ -300,7 +302,7 @@ export default function UploadVersionModal({
 
           {showSnippetField && (
             <div className="mt-3 space-y-3 rounded-2xl border border-ink-100 bg-ink-50/50 p-4 dark:border-ink-800 dark:bg-ink-850/50">
-              <Field label="Snippet Language" htmlFor={snipLangId}>
+              <Field label={t('ui.snippet_language')} htmlFor={snipLangId}>
                 <Select
                   id={snipLangId}
                   value={snippetLanguage}
@@ -309,7 +311,7 @@ export default function UploadVersionModal({
                 />
               </Field>
 
-              <Field label="Code Snippet" hint="Key architectural snippet or usage example">
+              <Field label={t('ui.code_snippet')} hint={t('ui.key_architectural_snippet_or_usage_example')}>
                 <textarea
                   rows={4}
                   value={snippet}

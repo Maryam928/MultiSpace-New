@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Layers, Sparkles, RefreshCw, Trash2, ChevronRight } from 'lucide-react';
 import CountUp from '../components/ui/CountUp';
 import PageHeader from '../components/ui/PageHeader';
@@ -10,12 +10,14 @@ import Alert from '../components/ui/Alert';
 import Spinner from '../components/ui/Spinner';
 import WorkspaceCard from '../features/workspaces/components/WorkspaceCard';
 import SpaceModal from '../features/workspaces/components/SpaceModal';
+import SpacePeopleModal from '../features/workspaces/components/SpacePeopleModal';
 import DeleteSpaceModal from '../features/workspaces/components/DeleteSpaceModal';
 import TrashBinModal from '../features/files/components/TrashBinModal';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useT } from '../contexts/LanguageContext';
 import { personalTaskView } from '../lib/taskAssignees';
+import { listSpacePeople } from '../services/invites.service';
 
 const TYPE_FILTERS = ['all', 'study', 'coding', 'work', 'personal', 'custom'];
 
@@ -47,6 +49,15 @@ export default function MySpacesPage() {
   const [editingSpace, setEditingSpace] = useState(null);
   const [deletingSpace, setDeletingSpace] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [peopleSpace, setPeopleSpace] = useState(null);
+  const [spacePeopleById, setSpacePeopleById] = useState({});
+  const requestedPeopleIds = useRef(new Set());
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -56,6 +67,34 @@ export default function MySpacesPage() {
         (!q || `${w.name} ${w.description || ''}`.toLowerCase().includes(q)),
     );
   }, [workspaces, query, type]);
+
+  useEffect(() => {
+    const spacesToLoad = visible.filter((space) => (
+      !spacePeopleById[space.id] && !requestedPeopleIds.current.has(space.id)
+    ));
+    if (spacesToLoad.length === 0) return;
+
+    spacesToLoad.forEach((space) => requestedPeopleIds.current.add(space.id));
+    Promise.all(spacesToLoad.map(async (space) => {
+      try {
+        const { data, error: peopleError } = await listSpacePeople(space.id);
+        if (peopleError) {
+          requestedPeopleIds.current.delete(space.id);
+          return null;
+        }
+        return [space.id, data];
+      } catch {
+        requestedPeopleIds.current.delete(space.id);
+        return null;
+      }
+    })).then((results) => {
+      if (!mountedRef.current) return;
+      const loaded = Object.fromEntries(results.filter(Boolean));
+      if (Object.keys(loaded).length > 0) {
+        setSpacePeopleById((current) => ({ ...current, ...loaded }));
+      }
+    });
+  }, [visible, spacePeopleById]);
 
   const totals = useMemo(() => workspaces.reduce((acc, w) => {
     const u = getUsageFor ? getUsageFor(w.id) : {};
@@ -140,7 +179,7 @@ export default function MySpacesPage() {
             {incomingInvites.map((invite) => (
               <li key={invite.id} className="flex flex-col gap-3 rounded-2xl bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:bg-ink-900">
                 <p className="text-sm text-ink-700 dark:text-ink-200">
-                  {t('invites.banner.item', {
+                  {t(invite.role === 'share_only' ? 'invites.banner.item.shareOnly' : 'invites.banner.item', {
                     name: invite.inviter_name || t('invites.someone'),
                     space: invite.space_name || t('spaces.title'),
                   })}
@@ -179,10 +218,10 @@ export default function MySpacesPage() {
         <div className="mb-6">
           <Alert
             tone="error"
-            title="Failed to load spaces"
+            title={t('ui.failed_to_load_spaces')}
             action={
               <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => refreshWorkspaces()}>
-                Retry
+                {t('ui.retry')}
               </Button>
             }
           >
@@ -207,14 +246,14 @@ export default function MySpacesPage() {
         />
         <div className="overflow-x-auto">
           <SegmentedControl
-            label="Filter by type"
+            label={t('ui.filter_by_type')}
             size="sm"
             value={type}
             onChange={setType}
-            options={TYPE_FILTERS.map((t) => ({
-              value: t,
-              label: t === 'all' ? 'All' : t[0].toUpperCase() + t.slice(1),
-              count: t === 'all' ? workspaces.length : workspaces.filter((w) => w.type === t).length,
+            options={TYPE_FILTERS.map((kind) => ({
+              value: kind,
+              label: t(kind === 'all' ? 'spaces.kindAll' : `spaces.kind.${kind}`),
+              count: kind === 'all' ? workspaces.length : workspaces.filter((w) => w.type === kind).length,
             }))}
           />
         </div>
@@ -225,21 +264,21 @@ export default function MySpacesPage() {
       {loading && workspaces.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
           <Spinner className="size-8 text-brand-500" />
-          <p className="text-sm font-medium">Loading your spaces…</p>
+          <p className="text-sm font-medium">{t('ui.loading_your_spaces')}</p>
         </div>
       ) : workspaces.length === 0 ? (
         /* Empty State: No spaces created yet */
         <EmptyState
           icon={Layers}
-          title="No spaces yet"
-          description="Create your first dedicated Space to organize your tasks, files, and applications."
+          title={t('ui.no_spaces_yet')}
+          description={t('ui.create_your_first_dedicated_space_to_organize_yo')}
           action={
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-                Create a space
+                {t('ui.create_a_space')}
               </Button>
               <Button variant="secondary" icon={Sparkles} onClick={() => seedStarterSpaces()}>
-                Add starter spaces
+                {t('ui.add_starter_spaces')}
               </Button>
             </div>
           }
@@ -248,8 +287,8 @@ export default function MySpacesPage() {
         /* Filter Empty State */
         <EmptyState
           icon={Layers}
-          title="No spaces match"
-          description="Try another search term or select 'All' categories."
+          title={t('ui.no_spaces_match')}
+          description={t('ui.try_another_search_term_or_select_all_categories')}
           action={
             <Button
               variant="secondary"
@@ -258,7 +297,7 @@ export default function MySpacesPage() {
                 setType('all');
               }}
             >
-              Clear filters
+              {t('ui.clear_filters')}
             </Button>
           }
         />
@@ -270,6 +309,8 @@ export default function MySpacesPage() {
               key={w.id}
               workspace={w}
               usage={usageForSpace(w)}
+              people={spacePeopleById[w.id]}
+              onPeople={setPeopleSpace}
               onEdit={w.my_role === 'owner' ? (space) => setEditingSpace(space) : undefined}
               onDelete={w.my_role === 'owner' ? (space) => setDeletingSpace(space) : undefined}
             />
@@ -284,7 +325,7 @@ export default function MySpacesPage() {
             <span className="grid size-11 place-items-center rounded-xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
               <Plus className="size-6" />
             </span>
-            <span className="text-sm font-semibold">Create a new space</span>
+            <span className="text-sm font-semibold">{t('spaces.createNew')}</span>
           </button>
         </div>
       )}
@@ -316,6 +357,13 @@ export default function MySpacesPage() {
         initialData={editingSpace}
         onClose={() => setEditingSpace(null)}
         onSave={handleSaveEdit}
+      />
+
+      <SpacePeopleModal
+        open={Boolean(peopleSpace)}
+        workspace={peopleSpace}
+        isOwner={peopleSpace?.my_role === 'owner'}
+        onClose={() => setPeopleSpace(null)}
       />
 
       {/* Delete Confirmation Modal */}

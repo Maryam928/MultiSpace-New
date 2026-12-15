@@ -51,7 +51,9 @@ const QUOTES_AR = [
 export default function FocusPage() {
   const { workspaceId, workspace, scoped } = useSpaceScope();
   const { user } = useAuth();
-  const { tasks, workspaces } = useWorkspaces();
+  const { tasks: allTasks, globalTasks, workspaces } = useWorkspaces();
+  // Inside a Space: all of its tasks. Global Focus: isolated Spaces are left out.
+  const tasks = scoped ? allTasks : globalTasks;
   const { lang } = useT();
   const isAr = lang === 'ar';
   const spaceById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);

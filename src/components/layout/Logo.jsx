@@ -28,7 +28,7 @@ export function Logo({ to = '/app', tone = 'default', asStatic = false, compact 
       <HyperLayersIcon tone={tone} active={active} className="size-[34px]" />
       <span
         className={cn(
-          'text-[21px] leading-none font-bold tracking-[-0.03em] whitespace-nowrap transition-opacity duration-200',
+          'ms-wordmark text-[21px] leading-none font-bold tracking-[-0.03em] whitespace-nowrap transition-opacity duration-200',
           onDark ? 'text-white' : 'text-ink-900 dark:text-white',
           compact ? 'pointer-events-none opacity-0' : 'opacity-100',
         )}

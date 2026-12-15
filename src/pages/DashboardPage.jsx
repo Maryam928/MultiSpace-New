@@ -30,6 +30,19 @@ function greeting(t) {
   return t('dashboard.greeting.evening');
 }
 
+// The same site can be added in several Spaces (own and shared). Quick launch
+// shows each address once, keeping the newest entry (rows arrive newest first).
+function uniqueAppsByUrl(apps) {
+  const seen = new Set();
+  return apps.filter((app) => {
+    const raw = String(app.app_url || app.url || '').trim().toLowerCase();
+    const key = raw.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '') || `id:${app.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export default function DashboardPage() {
   const [selected, setSelected] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -38,7 +51,13 @@ export default function DashboardPage() {
   const [viewerApp, setViewerApp] = useState(null);
   const [quickApps, setQuickApps] = useState([]);
   const { user, displayName } = useAuth();
-  const { workspaces, tasks: realTasks, files: realFiles, refreshWorkspaces } = useWorkspaces();
+  // globalTasks leaves out this person's isolated Spaces (they stay usable inside the Space).
+  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, refreshWorkspaces } = useWorkspaces();
+  // Isolated Spaces stay out of this person's Dashboard (files too).
+  const realFiles = useMemo(
+    () => allFiles.filter((file) => !file.workspace_id || !isolatedIds.has(String(file.workspace_id))),
+    [allFiles, isolatedIds],
+  );
   const { toast } = useToast();
   const { lang, t } = useT();
   const { stats: focusStats } = useFocus();
@@ -96,7 +115,7 @@ export default function DashboardPage() {
     }
     let cancelled = false;
     getAllAppsForUser(user.id).then(({ data }) => {
-      if (!cancelled && data) setQuickApps(data.slice(0, 4));
+      if (!cancelled && data) setQuickApps(uniqueAppsByUrl(data).slice(0, 4));
     });
     return () => {
       cancelled = true;
@@ -104,9 +123,9 @@ export default function DashboardPage() {
   }, [user?.id]);
 
   const handleSaveTask = async (data, initialTask) => {
-    if (!user?.id) return { error: new Error('Not signed in') };
+    if (!user?.id) return { error: new Error(t('ui.not_signed_in')) };
     if (initialTask) {
-      if (!canManageTask(initialTask)) return { error: new Error('This task is read-only in this Space.') };
+      if (!canManageTask(initialTask)) return { error: new Error(t('ui.this_task_is_readonly_in_this_space')) };
       const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
         title: data.title,
         description: data.description,
@@ -122,21 +141,21 @@ export default function DashboardPage() {
       });
       if (apiErr) {
         const friendly = friendlyTaskError(apiErr);
-        toast({ title: 'Could not update task', description: friendly.message, type: 'error' });
+        toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
         return { error: friendly, reported: true };
       }
       await refreshWorkspaces(true);
-      toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+      toast({ title: t('ui.task_updated'), description: `“${updated.title}” was updated.`, type: 'success' });
       return { data: updated, error: null };
     }
 
     const targetSpace = data.workspaceId || writableWorkspaces[0]?.id;
     if (!targetSpace) {
-      toast({ title: 'Please create a space first', type: 'error' });
-      return { error: new Error('No space available') };
+      toast({ title: t('ui.please_create_a_space_first'), type: 'error' });
+      return { error: new Error(t('ui.no_space_available')) };
     }
     if (!canManageTask({ workspace_id: targetSpace })) {
-      return { error: new Error('You do not have permission to create tasks in this Space.') };
+      return { error: new Error(t('ui.you_do_not_have_permission_to_create_tasks_in_th')) };
     }
     const { data: created, error: apiErr } = await createTask({
       userId: user.id,
@@ -153,11 +172,11 @@ export default function DashboardPage() {
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: 'Could not create task', description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_create_task'), description: friendly.message, type: 'error' });
       return { error: friendly, reported: true };
     }
     await refreshWorkspaces(true);
-    toast({ title: 'Task created', description: `“${created.title}” was added.`, type: 'success' });
+    toast({ title: t('ui.task_created'), description: `“${created.title}” was added.`, type: 'success' });
     return { data: created, error: null };
   };
 
@@ -169,7 +188,7 @@ export default function DashboardPage() {
       ? await updateMyTaskAssignment(task.id, { status: nextStatus })
       : await updateTask(task.id, user.id, { status: nextStatus });
     if (apiErr) {
-      toast({ title: 'Failed to update task', description: apiErr.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: apiErr.message, type: 'error' });
       return;
     }
     setSelected(null);
@@ -178,26 +197,26 @@ export default function DashboardPage() {
   };
 
   const handleConfirmDelete = async (task) => {
-    if (!user?.id || !task || !canManageTask(task)) return { error: new Error('This task is read-only in this Space.') };
+    if (!user?.id || !task || !canManageTask(task)) return { error: new Error(t('ui.this_task_is_readonly_in_this_space')) };
     const { error: apiErr, shared } = await softDeleteTask(task, user.id);
     if (apiErr) {
-      toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
+      toast({ title: t('ui.failed_to_delete_task'), description: apiErr.message, type: 'error' });
       return { error: apiErr };
     }
     setSelected(null);
     await refreshWorkspaces(true);
     toast({
-      title: 'Task moved to trash',
+      title: t('ui.task_moved_to_trash'),
       description: shared
         ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
         : `“${task.title}” is hidden for you. Other members can still see it.`,
       type: 'info',
       action: {
-        label: 'Undo',
+        label: t('ui.undo'),
         onClick: async () => {
           await restoreTask(task.id, user.id);
           await refreshWorkspaces(true);
-          toast({ title: 'Task restored', type: 'success' });
+          toast({ title: t('ui.task_restored'), type: 'success' });
         },
       },
     });
@@ -209,7 +228,7 @@ export default function DashboardPage() {
     [workspaces],
   );
 
-  const activeWorkspaces = workspaces.filter((w) => !w.is_suspended);
+  const activeWorkspaces = workspaces.filter((w) => !w.is_suspended && !isolatedIds.has(String(w.id)));
   const tasks = dashboardTasks;
   const today = new Date().toDateString();
   const doneTodayCount = dashboardTasks.filter(

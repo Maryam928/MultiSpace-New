@@ -8,12 +8,14 @@ import Spinner from '../components/ui/Spinner';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { friendlyAuthError, readLinkError } from '../lib/authErrors';
+import { useT } from '../contexts/LanguageContext';
 
 /**
  * Landing page for the "confirm your email" link: /auth/callback?code=…
  * Trades the one-time code for a session, then opens the Dashboard.
  */
 export default function AuthCallbackPage() {
+  const { t } = useT();
   const { loading, session, exchangeCode } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -31,7 +33,7 @@ export default function AuthCallbackPage() {
     exchangeCode(link.code).then(({ data, error }) => {
       if (cancelled) return;
       if (!error && data?.session) {
-        toast({ type: 'success', title: 'Email confirmed', description: 'Welcome to MultiSpace!' });
+        toast({ type: 'success', title: t('ui.email_confirmed'), description: t('ui.welcome_to_multispace') });
         navigate('/app', { replace: true });
       } else if (error?.name === 'AuthPKCECodeVerifierMissingError') {
         // The link was opened in a different browser than the one used to sign up.
@@ -55,11 +57,11 @@ export default function AuthCallbackPage() {
 
   if (problem) {
     return (
-      <AuthLayout icon={TriangleAlert} title="This link doesn’t work">
+      <AuthLayout icon={TriangleAlert} title={t('ui.this_link_doesnt_work')}>
         <div className="space-y-4">
           <Alert tone="error">{problem}</Alert>
           <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>
-            Go to login
+            {t('ui.go_to_login')}
           </Button>
         </div>
       </AuthLayout>
@@ -67,7 +69,7 @@ export default function AuthCallbackPage() {
   }
 
   return (
-    <AuthLayout icon={MailCheck} title="Confirming your email…">
+    <AuthLayout icon={MailCheck} title={t('ui.confirming_your_email')}>
       <div role="status" className="flex items-center gap-2 text-sm text-ink-500 dark:text-ink-400">
         <Spinner className="text-brand-500" /> Hang tight, this only takes a moment.
       </div>

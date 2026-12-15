@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 export const EVENT_TYPES = ['interview', 'presentation', 'appointment', 'competition', 'project_deadline', 'other'];
 export const EVENT_STATUSES = ['scheduled', 'completed', 'cancelled'];
@@ -109,7 +110,7 @@ export default function EventFormModal({ open, onClose, event = null, scoped, wo
             <Select
               value={form.workspace_id}
               onChange={set('workspace_id')}
-              options={[{ value: '', label: t('schedule.event.personal') }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]}
+              options={[{ value: '', label: t('schedule.event.personal') }, ...workspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) }))]}
             />
           </Field>
         )}

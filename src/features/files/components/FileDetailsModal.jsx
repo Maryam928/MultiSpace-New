@@ -8,6 +8,7 @@ import { FILE_CATEGORIES } from '../../../services/files.service';
 import { PRIORITY_SELECT_OPTIONS } from '../../tasks/components/TaskModal';
 import { TASK_STATUSES } from '../../../lib/constants';
 import { formatBytes } from '../../../utils/format';
+import { useT } from '../../../contexts/LanguageContext';
 
 export default function FileDetailsModal({
   file,
@@ -23,6 +24,7 @@ export default function FileDetailsModal({
   folderLabel = 'Folder',
   onMove,
 }) {
+  const { t } = useT();
   const [isEditing, setIsEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('General');
@@ -94,10 +96,10 @@ export default function FileDetailsModal({
           {isEditing ? (
             <>
               <Button variant="ghost" type="button" onClick={() => setIsEditing(false)} disabled={saving}>
-                Cancel
+                {t('ui.cancel')}
               </Button>
               <Button type="submit" form="edit-file-form" loading={saving}>
-                Save Changes
+                {t('ui.save_changes')}
               </Button>
             </>
           ) : (
@@ -109,7 +111,7 @@ export default function FileDetailsModal({
                 disabled={readOnly || !onDelete}
                 className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
               >
-                Delete
+                {t('ui.delete')}
               </Button>
 
               <div className="flex items-center gap-2 ms-auto">
@@ -119,20 +121,20 @@ export default function FileDetailsModal({
                   onClick={() => setIsEditing(true)}
                   disabled={readOnly || !onUpdateMetadata}
                 >
-                  Edit
+                  {t('ui.edit')}
                 </Button>
                 <Button
                   variant="secondary"
                   icon={Eye}
                   onClick={() => onPreview?.(file)}
                 >
-                  Preview
+                  {t('ui.preview')}
                 </Button>
                 <Button
                   icon={Download}
                   onClick={() => onDownload?.(file)}
                 >
-                  Download
+                  {t('ui.download')}
                 </Button>
               </div>
             </>
@@ -142,16 +144,16 @@ export default function FileDetailsModal({
     >
       {isEditing ? (
         <form id="edit-file-form" onSubmit={handleSave} className="space-y-4">
-          <Field label="Title / Label">
+          <Field label={t('ui.title_label')}>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="File title"
+              placeholder={t('ui.file_title')}
               required
             />
           </Field>
 
-          <Field label="Category / Subject">
+          <Field label={t('ui.category_subject')}>
             <Select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
@@ -159,11 +161,11 @@ export default function FileDetailsModal({
             />
           </Field>
 
-          <Field label="Personal Note">
+          <Field label={t('ui.personal_note')}>
             <Input
               value={personalNote}
               onChange={(e) => setPersonalNote(e.target.value)}
-              placeholder="Add key notes, reminders, or chapter info"
+              placeholder={t('ui.add_key_notes_reminders_or_chapter_info')}
             />
           </Field>
         </form>
@@ -185,13 +187,13 @@ export default function FileDetailsModal({
 
           <dl className="divide-y divide-ink-100 rounded-2xl border border-ink-100 bg-ink-50/50 px-4 text-xs dark:divide-ink-800 dark:border-ink-800 dark:bg-ink-850/50">
             <div className="flex items-center justify-between py-2">
-              <dt className="text-ink-500">File Type</dt>
+              <dt className="text-ink-500">{t('ui.file_type')}</dt>
               <dd className="font-medium text-ink-800 dark:text-ink-200">
                 {fileKind(file.mime_type).label} ({file.mime_type || 'binary'})
               </dd>
             </div>
             <div className="flex items-center justify-between py-2">
-              <dt className="text-ink-500">File Size</dt>
+              <dt className="text-ink-500">{t('ui.file_size')}</dt>
               <dd className="font-medium text-ink-800 dark:text-ink-200">
                 {formatBytes(file.file_size || file.size_bytes)}
               </dd>
@@ -215,7 +217,7 @@ export default function FileDetailsModal({
               </div>
             )}
             <div className="flex items-center justify-between py-2">
-              <dt className="text-ink-500">Uploaded</dt>
+              <dt className="text-ink-500">{t('ui.uploaded')}</dt>
               <dd className="font-medium text-ink-800 dark:text-ink-200">
                 {new Date(file.created_at).toLocaleString()}
               </dd>
@@ -226,7 +228,7 @@ export default function FileDetailsModal({
           {file.personal_note && (
             <div className="rounded-2xl border border-ink-200/60 bg-ink-50/60 p-3 dark:border-ink-800 dark:bg-ink-850">
               <span className="text-[11px] font-semibold text-ink-500 uppercase tracking-wider block mb-1">
-                Personal Note
+                {t('ui.personal_note')}
               </span>
               <p className="text-xs text-ink-700 dark:text-ink-200 whitespace-pre-wrap">
                 {file.personal_note}
@@ -262,24 +264,24 @@ export default function FileDetailsModal({
             )}
             {!file.linked_task_id && showConvertOptions && (
               <div className="mt-3 grid grid-cols-1 gap-3 border-t border-brand-200/70 pt-3 dark:border-brand-500/20 sm:grid-cols-2">
-                <Field label="Task priority (Required)">
+                <Field label={t('ui.task_priority_required')}>
                   <Select
                     required
                     value={convertPriority}
                     onChange={(e) => setConvertPriority(e.target.value)}
-                    options={[{ value: '', label: 'Choose priority…' }, ...PRIORITY_SELECT_OPTIONS]}
+                    options={[{ value: '', label: t('ui.choose_priority') }, ...PRIORITY_SELECT_OPTIONS]}
                   />
                 </Field>
-                <Field label="Task status (Required)">
+                <Field label={t('ui.task_status_required')}>
                   <Select
                     required
                     value={convertStatus}
                     onChange={(e) => setConvertStatus(e.target.value)}
-                    options={[{ value: '', label: 'Choose status…' }, ...TASK_STATUSES]}
+                    options={[{ value: '', label: t('ui.choose_status') }, ...TASK_STATUSES]}
                   />
                 </Field>
                 <div className="sm:col-span-2">
-                  <Field label="Task deadline (Required)">
+                  <Field label={t('ui.task_deadline_required')}>
                     <Input
                       type="datetime-local"
                       required
@@ -295,7 +297,7 @@ export default function FileDetailsModal({
                     disabled={!convertPriority || !convertStatus || !convertDeadline}
                     onClick={handleConvert}
                   >
-                    Create Task
+                    {t('ui.create_task')}
                   </Button>
                 </div>
               </div>

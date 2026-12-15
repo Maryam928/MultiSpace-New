@@ -21,7 +21,7 @@ function dateKey(d) {
 
 /** Monthly calendar grid displaying tasks on their deadline dates. */
 export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, getSpace = null }) {
-  const { lang } = useT();
+  const { lang, t } = useT();
   const { getSpace: ctxGetSpace } = useWorkspaces();
   const resolveSpace = getSpace || ctxGetSpace;
   const isAr = lang === 'ar';
@@ -88,7 +88,7 @@ export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, 
             size="sm"
             variant="secondary"
             onClick={() => setCursor(new Date(year, month - 1, 1))}
-            aria-label="Previous month"
+            aria-label={t('ui.previous_month')}
           >
             <ChevronLeft className="size-4 rtl:rotate-180" />
           </Button>
@@ -106,7 +106,7 @@ export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, 
             size="sm"
             variant="secondary"
             onClick={() => setCursor(new Date(year, month + 1, 1))}
-            aria-label="Next month"
+            aria-label={t('ui.next_month')}
           >
             <ChevronRight className="size-4 rtl:rotate-180" />
           </Button>

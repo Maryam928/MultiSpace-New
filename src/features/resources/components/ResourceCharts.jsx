@@ -27,26 +27,38 @@ import ChartCard, { ChartLegend } from '../../../components/charts/ChartCard';
 import { useChartTheme } from '../../../components/charts/chartTheme';
 import { formatBytes, formatMinutes, formatShortDate } from '../../../utils/format';
 import { getAccent } from '../../../lib/constants';
+import { useT } from '../../../contexts/LanguageContext';
+
+const PRIORITY_KEYS = { 1: 'charts.priority.p1', 2: 'charts.priority.p2', 3: 'charts.priority.p3', 4: 'charts.priority.p4', 5: 'charts.priority.p5' };
+const FILE_TYPE_KEYS = {
+  'PDF Documents': 'charts.ftype.pdf',
+  Images: 'charts.ftype.images',
+  'Word & Text': 'charts.ftype.word',
+  Spreadsheets: 'charts.ftype.sheets',
+  'Archives & Code': 'charts.ftype.archives',
+  'Other Files': 'charts.ftype.other',
+};
 
 /**
  * 1. Storage Distribution by Space (Stacked Bar Chart: Files + Code Vault).
  */
 export function StorageDistributionChart({ data = [], height = 280 }) {
   const t = useChartTheme();
+  const { t: tr } = useT();
   const filtered = data.filter((d) => (d.totalBytes || 0) > 0);
 
   if (!filtered.length) {
     return (
       <ChartCard
-        title="Storage distribution by Space"
-        subtitle="Uploaded files & Code Vault archives"
+        title={tr('charts.storage.title')}
+        subtitle={tr('charts.storage.emptySub')}
         icon={HardDrive}
         height={height}
       >
         <div className="flex h-full flex-col items-center justify-center text-center p-6 text-ink-400">
           <HardDrive className="size-8 stroke-1 text-ink-300 dark:text-ink-600 mb-2" />
-          <p className="text-xs font-medium">No storage consumed yet</p>
-          <p className="text-[11px] text-ink-400">Upload files or code versions to see space usage.</p>
+          <p className="text-xs font-medium">{tr('charts.storage.empty')}</p>
+          <p className="text-[11px] text-ink-400">{tr('charts.storage.emptyHint')}</p>
         </div>
       </ChartCard>
     );
@@ -54,15 +66,15 @@ export function StorageDistributionChart({ data = [], height = 280 }) {
 
   return (
     <ChartCard
-      title="Storage distribution by Space"
-      subtitle="Actual files and Code Vault archives"
+      title={tr('charts.storage.title')}
+      subtitle={tr('charts.storage.sub')}
       icon={HardDrive}
       height={height}
       footer={
         <ChartLegend
           items={[
-            { label: 'Space Files', color: '#8b5cf6' },
-            { label: 'Code Vault Releases', color: '#3b8beb' },
+            { label: tr('charts.storage.files'), color: '#8b5cf6' },
+            { label: tr('charts.storage.vault'), color: '#3b8beb' },
           ]}
         />
       }
@@ -86,7 +98,7 @@ export function StorageDistributionChart({ data = [], height = 280 }) {
           <Tooltip {...t.tooltip} formatter={(v) => formatBytes(v)} />
           <Bar
             dataKey="filesBytes"
-            name="Files"
+            name={tr('charts.storage.filesShort')}
             stackId="storage"
             fill="#8b5cf6"
             radius={[0, 0, 4, 4]}
@@ -94,7 +106,7 @@ export function StorageDistributionChart({ data = [], height = 280 }) {
           />
           <Bar
             dataKey="vaultBytes"
-            name="Code Vault"
+            name={tr('charts.storage.vaultShort')}
             stackId="storage"
             fill="#3b8beb"
             radius={[4, 4, 0, 0]}
@@ -111,20 +123,21 @@ export function StorageDistributionChart({ data = [], height = 280 }) {
  */
 export function TaskCompletionBySpaceChart({ data = [], height = 280 }) {
   const t = useChartTheme();
+  const { t: tr } = useT();
   const filtered = data.filter((d) => (d.tasksTotal || 0) > 0);
 
   if (!filtered.length) {
     return (
       <ChartCard
-        title="Task completion by Space"
-        subtitle="Completed vs pending tasks"
+        title={tr('charts.tasks.title')}
+        subtitle={tr('charts.tasks.emptySub')}
         icon={CheckCircle2}
         height={height}
       >
         <div className="flex h-full flex-col items-center justify-center text-center p-6 text-ink-400">
           <CheckCircle2 className="size-8 stroke-1 text-ink-300 dark:text-ink-600 mb-2" />
-          <p className="text-xs font-medium">No tasks recorded in spaces</p>
-          <p className="text-[11px] text-ink-400">Add tasks to see progress by workspace.</p>
+          <p className="text-xs font-medium">{tr('charts.tasks.empty')}</p>
+          <p className="text-[11px] text-ink-400">{tr('charts.tasks.emptyHint')}</p>
         </div>
       </ChartCard>
     );
@@ -132,15 +145,15 @@ export function TaskCompletionBySpaceChart({ data = [], height = 280 }) {
 
   return (
     <ChartCard
-      title="Task completion by Space"
-      subtitle="Completed vs pending across workspaces"
+      title={tr('charts.tasks.title')}
+      subtitle={tr('charts.tasks.sub')}
       icon={CheckCircle2}
       height={height}
       footer={
         <ChartLegend
           items={[
-            { label: 'Completed', color: '#22ad80' },
-            { label: 'Pending', color: '#8b5cf6' },
+            { label: tr('charts.tasks.completed'), color: '#22ad80' },
+            { label: tr('charts.tasks.pending'), color: '#8b5cf6' },
           ]}
         />
       }
@@ -163,14 +176,14 @@ export function TaskCompletionBySpaceChart({ data = [], height = 280 }) {
           <Tooltip {...t.tooltip} />
           <Bar
             dataKey="tasksCompleted"
-            name="Completed"
+            name={tr('charts.tasks.completed')}
             fill="#22ad80"
             radius={[4, 4, 0, 0]}
             maxBarSize={28}
           />
           <Bar
             dataKey="tasksPending"
-            name="Pending"
+            name={tr('charts.tasks.pending')}
             fill="#8b5cf6"
             radius={[4, 4, 0, 0]}
             maxBarSize={28}
@@ -186,19 +199,20 @@ export function TaskCompletionBySpaceChart({ data = [], height = 280 }) {
  */
 export function TaskPriorityChart({ data = [], totalTasks = 0, height = 260 }) {
   const t = useChartTheme();
+  const { t: tr } = useT();
 
   if (!data.length || totalTasks === 0) {
     return (
       <ChartCard
-        title="Task priority distribution"
-        subtitle="Priority weighting (P1–P5)"
+        title={tr('charts.priority.title')}
+        subtitle={tr('charts.priority.emptySub')}
         icon={PieIcon}
         height={height}
       >
         <div className="flex h-full flex-col items-center justify-center text-center p-6 text-ink-400">
           <PieIcon className="size-8 stroke-1 text-ink-300 dark:text-ink-600 mb-2" />
-          <p className="text-xs font-medium">No tasks found</p>
-          <p className="text-[11px] text-ink-400">Tasks with assigned priority will appear here.</p>
+          <p className="text-xs font-medium">{tr('charts.priority.empty')}</p>
+          <p className="text-[11px] text-ink-400">{tr('charts.priority.emptyHint')}</p>
         </div>
       </ChartCard>
     );
@@ -206,14 +220,14 @@ export function TaskPriorityChart({ data = [], totalTasks = 0, height = 260 }) {
 
   return (
     <ChartCard
-      title="Task priority distribution"
-      subtitle={`${totalTasks} total tasks mapped`}
+      title={tr('charts.priority.title')}
+      subtitle={tr('charts.priority.sub', { n: totalTasks })}
       icon={PieIcon}
       height={height}
       footer={
         <ChartLegend
           items={data.map((r) => ({
-            label: r.name,
+            label: PRIORITY_KEYS[r.priority] ? tr(PRIORITY_KEYS[r.priority]) : r.name,
             color: r.color,
             value: r.count,
           }))}
@@ -248,19 +262,20 @@ export function TaskPriorityChart({ data = [], totalTasks = 0, height = 260 }) {
  */
 export function FileTypesChart({ data = [], totalFiles = 0, height = 260 }) {
   const t = useChartTheme();
+  const { t: tr } = useT();
 
   if (!data.length || totalFiles === 0) {
     return (
       <ChartCard
-        title="File types distribution"
-        subtitle="Uploaded documents & archives"
+        title={tr('charts.types.title')}
+        subtitle={tr('charts.types.emptySub')}
         icon={FolderOpen}
         height={height}
       >
         <div className="flex h-full flex-col items-center justify-center text-center p-6 text-ink-400">
           <FolderOpen className="size-8 stroke-1 text-ink-300 dark:text-ink-600 mb-2" />
-          <p className="text-xs font-medium">No files uploaded</p>
-          <p className="text-[11px] text-ink-400">Upload PDFs, images, or documents to see breakdown.</p>
+          <p className="text-xs font-medium">{tr('charts.types.empty')}</p>
+          <p className="text-[11px] text-ink-400">{tr('charts.types.emptyHint')}</p>
         </div>
       </ChartCard>
     );
@@ -268,14 +283,14 @@ export function FileTypesChart({ data = [], totalFiles = 0, height = 260 }) {
 
   return (
     <ChartCard
-      title="File types distribution"
-      subtitle={`${totalFiles} files categorized`}
+      title={tr('charts.types.title')}
+      subtitle={tr('charts.types.sub', { n: totalFiles })}
       icon={FolderOpen}
       height={height}
       footer={
         <ChartLegend
           items={data.map((r) => ({
-            label: `${r.name} (${formatBytes(r.bytes)})`,
+            label: `${FILE_TYPE_KEYS[r.name] ? tr(FILE_TYPE_KEYS[r.name]) : r.name} (${formatBytes(r.bytes)})`,
             color: r.color,
             value: r.count,
           }))}
@@ -313,20 +328,21 @@ export function FileTypesChart({ data = [], totalFiles = 0, height = 260 }) {
  */
 export function ActivityTimelineChart({ data = [], days = 14, height = 260 }) {
   const t = useChartTheme();
+  const { t: tr } = useT();
   const hasActivity = data.some((d) => d.created > 0 || d.completed > 0 || d.filesUploaded > 0);
 
   return (
     <ChartCard
-      title="Recent Activity"
-      subtitle={`Daily actions over the last ${days} days`}
+      title={tr('charts.activity.title')}
+      subtitle={tr('charts.activity.sub', { n: days })}
       icon={Activity}
       height={height}
       footer={
         <ChartLegend
           items={[
-            { label: 'Tasks created', color: '#8b5cf6' },
-            { label: 'Tasks completed', color: '#22ad80' },
-            { label: 'Files uploaded', color: '#3b8beb' },
+            { label: tr('charts.activity.created'), color: '#8b5cf6' },
+            { label: tr('charts.activity.completed'), color: '#22ad80' },
+            { label: tr('charts.activity.files'), color: '#3b8beb' },
           ]}
         />
       }
@@ -334,8 +350,8 @@ export function ActivityTimelineChart({ data = [], days = 14, height = 260 }) {
       {!hasActivity ? (
         <div className="flex h-full flex-col items-center justify-center text-center p-6 text-ink-400">
           <Activity className="size-8 stroke-1 text-ink-300 dark:text-ink-600 mb-2" />
-          <p className="text-xs font-medium">No recorded activity in this timeframe</p>
-          <p className="text-[11px] text-ink-400">Activity will automatically track as you work.</p>
+          <p className="text-xs font-medium">{tr('charts.activity.empty')}</p>
+          <p className="text-[11px] text-ink-400">{tr('charts.activity.emptyHint')}</p>
         </div>
       ) : (
         <ResponsiveContainer width="100%" height="100%">
@@ -373,7 +389,7 @@ export function ActivityTimelineChart({ data = [], days = 14, height = 260 }) {
             <Area
               type="monotone"
               dataKey="created"
-              name="Created Tasks"
+              name={tr('charts.activity.createdShort')}
               stroke="#8b5cf6"
               strokeWidth={2}
               fill="url(#gActCreated)"
@@ -381,7 +397,7 @@ export function ActivityTimelineChart({ data = [], days = 14, height = 260 }) {
             <Area
               type="monotone"
               dataKey="completed"
-              name="Completed Tasks"
+              name={tr('charts.activity.completedShort')}
               stroke="#22ad80"
               strokeWidth={2}
               fill="url(#gActCompleted)"
@@ -389,7 +405,7 @@ export function ActivityTimelineChart({ data = [], days = 14, height = 260 }) {
             <Area
               type="monotone"
               dataKey="filesUploaded"
-              name="Files Uploaded"
+              name={tr('charts.activity.filesShort')}
               stroke="#3b8beb"
               strokeWidth={2}
               fill="url(#gActFiles)"

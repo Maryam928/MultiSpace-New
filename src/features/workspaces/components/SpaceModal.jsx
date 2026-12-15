@@ -7,6 +7,7 @@ import { Field, Input } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
 import { WORKSPACE_ICONS, ACCENTS, getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
+import { useT } from '../../../contexts/LanguageContext';
 
 export const CATEGORIES = [
   {
@@ -84,6 +85,7 @@ const AVAILABLE_ICONS = [
 ];
 
 export default function SpaceModal({ open, onClose, onSave, initialData = null }) {
+  const { t } = useT();
   const isEditing = Boolean(initialData);
 
   const [name, setName] = useState('');
@@ -132,11 +134,11 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
     const trimmed = name.trim();
 
     if (!trimmed) {
-      setError('Please enter a name for your space.');
+      setError(t('ui.please_enter_a_name_for_your_space'));
       return;
     }
     if (trimmed.length > 80) {
-      setError('Space name must be 80 characters or fewer.');
+      setError(t('ui.space_name_must_be_80_characters_or_fewer'));
       return;
     }
 
@@ -154,13 +156,13 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
 
       const res = await onSave(payload);
       if (res?.error) {
-        setError(res.error.message || 'Failed to save space. Please try again.');
+        setError(res.error.message || t('spaceModal.saveFailed'));
         setSubmitting(false);
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
+      setError(err.message || t('common.unexpected'));
       setSubmitting(false);
     }
   };
@@ -172,17 +174,17 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
     <Modal
       open={open}
       onClose={onClose}
-      title={isEditing ? 'Edit Space' : 'Create New Space'}
+      title={t(isEditing ? 'spaceModal.editTitle' : 'spaceModal.createTitle')}
       description={
         isEditing
-          ? 'Update your space details, icon, and appearance.'
-          : 'Organize your focus with a dedicated workspace for your projects and goals.'
+          ? t('spaceModal.editHint')
+          : t('spaceModal.createHint')
       }
       size="lg"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <Button variant="ghost" type="button" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('ui.cancel')}
           </Button>
           <Button
             type="submit"
@@ -190,7 +192,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
             loading={submitting}
             icon={isEditing ? null : Sparkles}
           >
-            {isEditing ? 'Save Changes' : 'Create Space'}
+            {t(isEditing ? 'ui.save_changes' : 'spaceModal.create')}
           </Button>
         </div>
       }
@@ -200,7 +202,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
 
         {/* Live Preview Card */}
         <div className="rounded-2xl border border-ink-200/80 bg-ink-50/50 p-4 transition-all dark:border-ink-800 dark:bg-ink-850/50">
-          <p className="mb-2 text-xs font-bold tracking-wider text-ink-400 uppercase">Live Preview</p>
+          <p className="mb-2 text-xs font-bold tracking-wider text-ink-400 uppercase">{t('ui.live_preview')}</p>
           <div className="relative overflow-hidden rounded-2xl border border-ink-200 bg-white p-4 shadow-soft dark:border-ink-800 dark:bg-ink-900">
             <div className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', selectedAccent.gradient)} />
             <div className="flex items-center gap-3.5">
@@ -215,14 +217,14 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <h4 className="truncate text-base font-bold text-ink-900 dark:text-white">
-                    {name.trim() || 'Untitled Space'}
+                    {name.trim() || t('spaceModal.untitled')}
                   </h4>
                   <Badge className={cn(selectedAccent.soft, selectedAccent.text)}>
-                    {category}
+                    {t(`spaces.kind.${category}`)}
                   </Badge>
                 </div>
                 <p className="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">
-                  {description.trim() || 'No description yet.'}
+                  {description.trim() || t('spaceModal.noDesc')}
                 </p>
               </div>
             </div>
@@ -232,7 +234,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
         {/* Category Selection */}
         <div>
           <label className="mb-2 block text-sm font-semibold text-ink-700 dark:text-ink-200">
-            Select Category
+            {t('ui.select_category')}
           </label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {CATEGORIES.map((cat) => {
@@ -266,7 +268,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
                       active ? 'text-brand-700 dark:text-brand-300' : 'text-ink-700 dark:text-ink-300',
                     )}
                   >
-                    {cat.label}
+                    {t(`spaces.kind.${cat.id}`)}
                   </span>
                   {active && (
                     <span className="absolute top-2 end-2 size-2 rounded-full bg-brand-500 ring-2 ring-white dark:ring-ink-900" />
@@ -278,12 +280,12 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
         </div>
 
         {/* Space Name */}
-        <Field label="Space Name" htmlFor={nameId} hint="A friendly title like 'Operating Systems' or 'Personal Growth'">
+        <Field label={t('ui.space_name')} htmlFor={nameId} hint={t('ui.a_friendly_title_like_operating_systems_or_perso')}>
           <Input
             id={nameId}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Algorithms & Data Structures"
+            placeholder={t('spaceModal.namePh')}
             maxLength={80}
             required
             autoFocus
@@ -291,12 +293,12 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
         </Field>
 
         {/* Space Description */}
-        <Field label="Description (Optional)" htmlFor={descId} hint="Briefly describe what goes into this space">
+        <Field label={t('ui.description_optional')} htmlFor={descId} hint={t('ui.briefly_describe_what_goes_into_this_space')}>
           <Input
             id={descId}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Lecture notes, problem sets, and study deadlines"
+            placeholder={t('spaceModal.descPh')}
             maxLength={250}
           />
         </Field>
@@ -306,7 +308,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
           {/* Icon Picker */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-ink-700 dark:text-ink-200">
-              Choose an Icon
+              {t('ui.choose_an_icon')}
             </label>
             <div className="grid grid-cols-4 gap-2">
               {AVAILABLE_ICONS.map((item) => {
@@ -317,7 +319,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
                     key={item.key}
                     type="button"
                     onClick={() => setIcon(item.key)}
-                    title={item.label}
+                    title={t(`ui.icon.${item.label.toLowerCase()}`)}
                     className={cn(
                       'flex flex-col items-center justify-center gap-1 rounded-xl border p-2 transition',
                       active
@@ -327,7 +329,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
                   >
                     <ItemIcon className="size-4" />
                     <span className="text-[10px] font-medium leading-none truncate max-w-full">
-                      {item.label}
+                      {t(`ui.icon.${item.label.toLowerCase()}`)}
                     </span>
                   </button>
                 );
@@ -338,7 +340,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
           {/* Color Picker */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-ink-700 dark:text-ink-200">
-              Choose Color Theme
+              {t('ui.choose_color_theme')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {Object.entries(ACCENTS).map(([key, item]) => {
@@ -364,7 +366,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
                       {active && <Check className="size-3 stroke-[3]" />}
                     </span>
                     <span className="text-xs font-semibold text-ink-800 dark:text-ink-200">
-                      {item.label}
+                      {t(`ui.color.${key}`)}
                     </span>
                   </button>
                 );

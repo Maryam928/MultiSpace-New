@@ -7,6 +7,23 @@
 import { supabase } from '../lib/supabase';
 import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs, setOwnerSharedItemVisibility, isMissingSharedVisibilitySupport } from './hiddenItems.service';
 import { createTask } from './tasks.service';
+import { isSpaceSuspendedError } from './spacePreferences.service';
+
+/**
+ * A write refused because the Space is suspended (frozen). Database guards say
+ * `space_suspended`; Storage only says "row-level security", so ask the server.
+ */
+async function frozenSpaceError(error, workspaceId) {
+  if (!error) return null;
+  let frozen = isSpaceSuspendedError(error);
+  if (!frozen && workspaceId && /row-level security|unauthorized|42501|403/i.test(`${error.message || ''} ${error.statusCode || ''} ${error.code || ''}`)) {
+    const { data } = await supabase.rpc('is_space_frozen', { p_workspace_id: workspaceId });
+    frozen = data === true;
+  }
+  return frozen
+    ? Object.assign(new Error('This Space is suspended. Resume it to make changes.'), { code: 'space_suspended' })
+    : null;
+}
 
 export const STORAGE_BUCKET = 'space-files';
 export const MAX_FILE_SIZE_BYTES = 52428800; // 50 MB
@@ -181,9 +198,10 @@ export async function uploadFile({
     });
 
   if (storageError) {
+    const frozen = await frozenSpaceError(storageError, workspaceId);
     return {
       data: null,
-      error: new Error(`Storage upload failed: ${storageError.message}`),
+      error: frozen || new Error(`Storage upload failed: ${storageError.message}`),
     };
   }
 
@@ -231,9 +249,10 @@ export async function uploadFile({
   // 4. Cleanup storage object if DB insert failed
   if (dbResult.error) {
     await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+    const frozen = await frozenSpaceError(dbResult.error, workspaceId);
     return {
       data: null,
-      error: new Error(`Database record failed: ${dbResult.error.message}`),
+      error: frozen || new Error(`Database record failed: ${dbResult.error.message}`),
     };
   }
 
@@ -428,6 +447,7 @@ const FOLDER_COLUMNS = 'id, workspace_id, user_id, parent_id, name, color, creat
 
 function folderError(error) {
   if (!error) return null;
+  if (isSpaceSuspendedError(error)) return Object.assign(new Error('This Space is suspended. Resume it to make changes.'), { code: 'space_suspended' });
   if (error.code === '23505') return new Error('A folder with this name already exists here.');
   if (error.code === '23514') return new Error(error.message || 'That folder move is not allowed.');
   if (error.code === '42501') return new Error('You do not have permission to change this folder.');

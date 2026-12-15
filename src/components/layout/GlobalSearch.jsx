@@ -8,12 +8,13 @@ import { getAllProjectsForUser } from '../../services/codeVault.service';
 import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useT } from '../../contexts/LanguageContext';
 import { cn } from '../../utils/cn';
+import { workspaceChoiceLabel } from '../../lib/workspaceLabels';
 
 /** Builds the searchable index from the signed-in user's real data. */
-function buildIndex({ userSpaces = [], tasks = [], files = [], projects = [], apps = [] } = {}) {
+function buildIndex({ userSpaces = [], tasks = [], files = [], projects = [], apps = [], sharedLabel = 'Shared' } = {}) {
   const pages = [...MAIN_NAV, ...SECONDARY_NAV].map((n) => ({ id: `page-${n.to}`, group: 'Pages', icon: n.icon, title: n.label, to: n.to }));
-  const spaces = userSpaces.map((w) => ({ id: `space-${w.id}`, group: 'Spaces', icon: Layers, title: w.name, subtitle: w.description, to: `/app/w/${w.id}` }));
-  const spaceMap = new Map(userSpaces.map((w) => [w.id, w.name]));
+  const spaces = userSpaces.map((w) => ({ id: `space-${w.id}`, group: 'Spaces', icon: Layers, title: workspaceChoiceLabel(w, sharedLabel), subtitle: w.description, to: `/app/w/${w.id}` }));
+  const spaceMap = new Map(userSpaces.map((w) => [w.id, workspaceChoiceLabel(w, sharedLabel)]));
   const spaceTo = (workspaceId, section) =>
     workspaceId ? `/app/w/${workspaceId}/${section}` : `/app/${section}`;
   const subtitle = (workspaceId) => spaceMap.get(workspaceId) || 'Space';
@@ -70,8 +71,8 @@ export default function GlobalSearch({ compact = false }) {
   const triggerRef = useRef(null);
   const navigate = useNavigate();
   const index = useMemo(
-    () => buildIndex({ userSpaces: workspaces, tasks, files, ...extra }),
-    [workspaces, tasks, files, extra],
+    () => buildIndex({ userSpaces: workspaces, tasks, files, sharedLabel: t('invites.shared'), ...extra }),
+    [workspaces, tasks, files, extra, t],
   );
 
   const results = useMemo(() => {
@@ -180,7 +181,7 @@ export default function GlobalSearch({ compact = false }) {
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]" role="dialog" aria-modal="true" aria-label="Search">
+        <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]" role="dialog" aria-modal="true" aria-label={t('ui.search')}>
           <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div ref={panelRef} className="relative w-full max-w-xl animate-pop-in overflow-hidden rounded-3xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
             <div className="flex items-center gap-3 border-b border-ink-100 px-5 dark:border-ink-800">

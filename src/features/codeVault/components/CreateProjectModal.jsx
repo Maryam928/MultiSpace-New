@@ -4,6 +4,8 @@ import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
+import { useT } from '../../../contexts/LanguageContext';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 const COMMON_LANGUAGES = [
   { value: 'JavaScript', label: 'JavaScript' },
@@ -29,6 +31,7 @@ export default function CreateProjectModal({
   onCreate,
   onCreateWorkspace,
 }) {
+  const { t } = useT();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
@@ -69,12 +72,12 @@ export default function CreateProjectModal({
     e.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Project name is required.');
+      setError(t('ui.project_name_is_required'));
       return;
     }
 
     if (!selectedWorkspaceId) {
-      setError('Please select or create a Coding Space for this project.');
+      setError(t('ui.please_select_or_create_a_coding_space_for_this'));
       return;
     }
 
@@ -91,12 +94,12 @@ export default function CreateProjectModal({
       });
 
       if (res?.error) {
-        setError(res.error.message || 'Failed to create project.');
+        setError(res.error.message || t('vault.form.createFailed'));
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
+      setError(err.message || t('common.unexpected'));
     } finally {
       setLoading(false);
     }
@@ -108,13 +111,13 @@ export default function CreateProjectModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Create Coding Project"
-      description="Add a project to your Coding Space to manage versions and sync with GitHub."
+      title={t('ui.create_coding_project')}
+      description={t('ui.add_a_project_to_your_coding_space_to_manage_ver')}
       size="md"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={loading}>
-            Cancel
+            {t('ui.cancel')}
           </Button>
           <Button
             variant="primary"
@@ -123,7 +126,7 @@ export default function CreateProjectModal({
             disabled={hasNoCodingSpaces}
             onClick={handleSubmit}
           >
-            Create Project
+            {t('ui.create_project')}
           </Button>
         </>
       }
@@ -137,10 +140,10 @@ export default function CreateProjectModal({
               <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
               <div>
                 <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-                  No Coding Space Found
+                  {t('ui.no_coding_space_found')}
                 </h4>
                 <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-                  Smart Code Vault projects must be connected to a space categorized as “Coding”.
+                  {t('vault.form.mustBeCoding')}
                 </p>
                 {onCreateWorkspace && (
                   <Button
@@ -153,7 +156,7 @@ export default function CreateProjectModal({
                       onCreateWorkspace();
                     }}
                   >
-                    Create a Coding Space
+                    {t('ui.create_a_coding_space')}
                   </Button>
                 )}
               </div>
@@ -163,9 +166,9 @@ export default function CreateProjectModal({
           <>
             {/* Coding Space Selector */}
             <Field
-              label="Target Coding Space"
+              label={t('ui.target_coding_space')}
               htmlFor={wsId}
-              hint="Connects this project to a dedicated coding space."
+              hint={t('ui.connects_this_project_to_a_dedicated_coding_spac')}
             >
               <Select
                 id={wsId}
@@ -173,29 +176,29 @@ export default function CreateProjectModal({
                 onChange={(e) => setSelectedWorkspaceId(e.target.value)}
                 options={codingSpaces.map((w) => ({
                   value: w.id,
-                  label: `${w.name} (${w.type})`,
+                  label: `${workspaceChoiceLabel(w, t('invites.shared'))} (${['study', 'coding', 'work', 'personal', 'custom'].includes(w.type) ? t(`spaces.kind.${w.type}`) : w.type})`,
                 }))}
               />
             </Field>
 
             {/* Project Name */}
             <Field
-              label="Project Name"
+              label={t('ui.project_name')}
               htmlFor={nameId}
-              hint="e.g. MultiSpace Core, Task Engine, React Portfolio"
+              hint={t('vault.form.nameHint')}
             >
               <Input
                 id={nameId}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="My Awesome App"
+                placeholder={t('ui.my_awesome_app')}
                 required
                 autoFocus
               />
             </Field>
 
             {/* Primary Language */}
-            <Field label="Primary Language" htmlFor={langId}>
+            <Field label={t('ui.primary_language')} htmlFor={langId}>
               <Select
                 id={langId}
                 value={language}
@@ -206,9 +209,9 @@ export default function CreateProjectModal({
 
             {/* GitHub Repository URL */}
             <Field
-              label="GitHub Repository URL (Optional)"
+              label={t('ui.github_repository_url_optional')}
               htmlFor={repoId}
-              hint="Public GitHub repositories are supported (e.g. https://github.com/facebook/react)."
+              hint={t('ui.public_github_repositories_are_supported_eg_http')}
             >
               <div className="relative">
                 <Input
@@ -224,16 +227,16 @@ export default function CreateProjectModal({
 
             {/* Description */}
             <Field
-              label="Description (Optional)"
+              label={t('ui.description_optional')}
               htmlFor={descId}
-              hint="Brief summary of what this code project does."
+              hint={t('ui.brief_summary_of_what_this_code_project_does')}
             >
               <textarea
                 id={descId}
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Project overview, stack, and goals…"
+                placeholder={t('ui.project_overview_stack_and_goals')}
                 className="w-full rounded-xl border border-ink-200 bg-white p-3 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 focus:outline-none dark:border-ink-700 dark:bg-ink-850 dark:text-ink-100"
               />
             </Field>

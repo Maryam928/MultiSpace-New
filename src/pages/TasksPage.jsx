@@ -22,8 +22,10 @@ import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
+import { withoutSpaces } from '../lib/spacePreferences';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
+import { workspaceChoiceLabel } from '../lib/workspaceLabels';
 import {
   getTasksForWorkspace,
   getAllTasksForUser,
@@ -56,7 +58,7 @@ export default function TasksPage() {
   const navigate = useNavigate();
   const { workspaceId, workspace, scoped } = useSpaceScope();
   const { user } = useAuth();
-  const { workspaces, getSpace, refreshWorkspaces } = useWorkspaces();
+  const { workspaces, getSpace, refreshWorkspaces, isolatedIds, planningExcludedIds } = useWorkspaces();
   const { toast } = useToast();
   const { t } = useT();
 
@@ -104,7 +106,7 @@ export default function TasksPage() {
         setTasks(raw.filter((t) => !trashIds.has(t.id)));
       }
     } catch (err) {
-      setError(err.message || 'Failed to load tasks');
+      setError(err.message || t('tasks.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -164,6 +166,8 @@ export default function TasksPage() {
   const taskManagerTasks = scoped
     ? tasks
     : tasks.flatMap((task) => {
+        // Global view only: this person's isolated Spaces stay out (still full inside the Space).
+        if (task?.workspace_id && isolatedIds.has(String(task.workspace_id))) return [];
         const taskSpace = task?.workspace_id ? getSpace(task.workspace_id) : null;
         if (!taskSpace || taskSpace.is_readonly || !['owner', 'editor'].includes(taskSpace.my_role)) return [];
         const personalTask = personalTaskView(task, user?.id);
@@ -173,7 +177,7 @@ export default function TasksPage() {
 
   const handleSaveTask = async (data, initialTask) => {
     if (initialTask) {
-      if (!canManageTask(initialTask)) return { error: new Error('This task is read-only in this Space.') };
+      if (!canManageTask(initialTask)) return { error: new Error(t('tasks.error.readOnly')) };
       // Edit existing task
       const { data: updated, error: apiErr } = await updateTask(initialTask.id, user.id, {
         title: data.title,
@@ -191,13 +195,13 @@ export default function TasksPage() {
 
       if (apiErr) {
         const friendly = friendlyTaskError(apiErr);
-        toast({ title: 'Could not update task', description: taskErrorMessage(apiErr, t), type: 'error' });
+        toast({ title: t('tasks.toast.updateFailed'), description: taskErrorMessage(apiErr, t), type: 'error' });
         return { error: friendly, reported: true };
       }
 
       setTasks((prev) => prev.map((t) => (t.id === initialTask.id ? updated : t)));
       refreshWorkspaces(true);
-      toast({ title: 'Task updated', description: `“${updated.title}” was updated.`, type: 'success' });
+      toast({ title: t('tasks.toast.updated'), description: t('tasks.toast.updatedHint', { title: updated.title }), type: 'success' });
       return { data: updated, error: null };
     }
 
@@ -205,10 +209,10 @@ export default function TasksPage() {
     const targetSpace = scoped ? workspaceId : data.workspaceId;
     if (!targetSpace) {
       // Keep the window open and show the problem inside it.
-      return { error: new Error('Please choose the space this task belongs to.') };
+      return { error: new Error(t('tasks.error.chooseSpace')) };
     }
     if (!canManageTask({ workspace_id: targetSpace })) {
-      return { error: new Error('You do not have permission to create tasks in this Space.') };
+      return { error: new Error(t('tasks.error.noCreate')) };
     }
 
     const { data: created, error: apiErr } = await createTask({
@@ -227,13 +231,13 @@ export default function TasksPage() {
 
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: 'Could not create task', description: taskErrorMessage(apiErr, t), type: 'error' });
+      toast({ title: t('tasks.toast.createFailed'), description: taskErrorMessage(apiErr, t), type: 'error' });
       return { error: friendly, reported: true };
     }
 
     setTasks((prev) => [created, ...prev]);
     refreshWorkspaces(true);
-    toast({ title: 'Task created', description: `“${created.title}” was added.`, type: 'success' });
+    toast({ title: t('tasks.toast.created'), description: t('tasks.toast.createdHint', { title: created.title }), type: 'success' });
     return { data: created, error: null };
   };
 
@@ -253,7 +257,7 @@ export default function TasksPage() {
       : await updateTask(task.id, user.id, { status: nextStatus });
 
     if (apiErr) {
-      toast({ title: 'Failed to update task', description: taskErrorMessage(apiErr, t), type: 'error' });
+      toast({ title: t('tasks.toast.updateFailed'), description: taskErrorMessage(apiErr, t), type: 'error' });
     } else {
       setTasks((prev) => prev.map((x) => (x.id === task.id ? updated : x)));
       refreshWorkspaces(true);
@@ -261,36 +265,36 @@ export default function TasksPage() {
       toast({
         title: shared
           ? (nextStatus === 'done' ? t('tasks.assignees.myPartDone') : t('tasks.assignees.myPartReopened'))
-          : updated.status === 'done' ? 'Task completed' : 'Task reopened',
+          : t(updated.status === 'done' ? 'tasks.toast.completed' : 'tasks.toast.reopened'),
         type: 'success',
       });
     }
   };
 
   const handleConfirmDelete = async (task) => {
-    if (!canManageTask(task)) return { error: new Error('This task is read-only in this Space.') };
+    if (!canManageTask(task)) return { error: new Error(t('tasks.error.readOnly')) };
     const { error: apiErr, shared } = await softDeleteTask(task, user.id);
     if (apiErr) {
-      toast({ title: 'Failed to delete task', description: apiErr.message, type: 'error' });
+      toast({ title: t('tasks.toast.deleteFailed'), description: apiErr.message, type: 'error' });
       return { error: apiErr };
     }
 
-    setTasks((prev) => prev.filter((t) => t.id !== task.id));
+    setTasks((prev) => prev.filter((row) => row.id !== task.id));
     refreshWorkspaces(true);
     if (selected?.id === task.id) setSelected(null);
     toast({
-      title: 'Task moved to trash',
+      title: t('tasks.toast.trashed'),
       description: shared
-        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
-        : `“${task.title}” is hidden for you. Other members can still see it.`,
+        ? t('tasks.toast.trashedShared', { title: task.title })
+        : t('tasks.toast.trashedPersonal', { title: task.title }),
       type: 'info',
       action: {
-        label: 'Undo',
+        label: t('common.undo'),
         onClick: async () => {
           await restoreTask(task.id, user.id);
           fetchTasks();
           refreshWorkspaces(true);
-          toast({ title: 'Task restored', type: 'success' });
+          toast({ title: t('tasks.toast.restored'), type: 'success' });
         },
       },
     });
@@ -380,10 +384,10 @@ export default function TasksPage() {
 
       <section className="mb-4 grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
         {[
-          { value: counts.todo, label: 'To do' },
-          { value: counts.in_progress, label: 'In progress' },
-          { value: counts.done, label: 'Completed' },
-          { value: counts.cancelled, label: 'Cancelled' },
+          { value: counts.todo, label: t('tasks.status.todo') },
+          { value: counts.in_progress, label: t('tasks.status.in_progress') },
+          { value: counts.done, label: t('tasks.stat.completed') },
+          { value: counts.cancelled, label: t('tasks.status.cancelled') },
         ].map((item, i) => (
           <div key={item.label} className={i > 0 ? 'px-4 py-1 md:border-s md:border-ink-200 md:dark:border-ink-800' : 'px-4 py-1'}>
             <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
@@ -395,7 +399,7 @@ export default function TasksPage() {
       {/* Main Mode Switcher Pill */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <SegmentedControl
-          label="Mode"
+          label={t('tasks.mode.label')}
           className="max-w-full overflow-x-auto"
           value={activeTab}
           onChange={setActiveTab}
@@ -413,10 +417,10 @@ export default function TasksPage() {
         <div className="mb-5">
           <Alert
             tone="error"
-            title="Failed to load tasks"
+            title={t('tasks.loadFailed')}
             action={
               <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchTasks}>
-                Retry
+                {t('common.retry')}
               </Button>
             }
           >
@@ -429,7 +433,7 @@ export default function TasksPage() {
       {activeTab === 'scheduler' ? (
         <div className="space-y-6">
         <SmartPlanner
-          tasks={taskManagerTasks}
+          tasks={scoped ? taskManagerTasks : withoutSpaces(taskManagerTasks, planningExcludedIds)}
           onTasksChange={setTasks}
           scoped={scoped}
           workspaceId={scoped ? workspaceId : null}
@@ -450,8 +454,8 @@ export default function TasksPage() {
                 scoped
                   ? null
                   : [
-                      { value: 'all', label: 'All spaces' },
-                      ...writableWorkspaces.map((w) => ({ value: w.id, label: w.name })),
+                      { value: 'all', label: t('tasks.filter.allSpaces') },
+                      ...writableWorkspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) })),
                     ]
               }
             />
@@ -460,27 +464,27 @@ export default function TasksPage() {
           {loading ? (
             <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
               <Spinner className="size-6 text-brand-500" />
-              <span className="ms-2 text-sm text-ink-500">Loading tasks…</span>
+              <span className="ms-2 text-sm text-ink-500">{t('ui.loading_tasks')}</span>
             </div>
           ) : visible.length === 0 ? (
             <EmptyState
               icon={ListTodo}
-              title={taskManagerTasks.length === 0 ? 'No tasks yet' : 'No tasks match'}
+              title={t(taskManagerTasks.length === 0 ? 'tasks.emptyNone' : 'tasks.emptyNoMatch')}
               description={
                 taskManagerTasks.length === 0
-                  ? 'Get started by creating your first task in this space.'
-                  : 'Try a different search or filter.'
+                  ? t('tasks.emptyNoneHint')
+                  : t('tasks.emptyNoMatchHint')
               }
               action={
                   taskManagerTasks.length === 0 ? (
                   canCreateTask ? (
                     <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-                      Create task
+                      {t('tasks.create')}
                     </Button>
                   ) : null
                 ) : (
                   <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
-                    Reset filters
+                    {t('tasks.resetFilters')}
                   </Button>
                 )
               }
@@ -523,8 +527,8 @@ export default function TasksPage() {
           )}
           {!loading && visible.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white px-4 py-3 text-xs text-ink-700 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-              <span className="inline-flex items-center gap-2"><CheckCircle2 className="size-4 text-[#247761]" />{counts.done} tasks completed</span>
-              <span>Showing {visible.length} tasks{scoped ? '' : ` across ${new Set(visible.map((task) => task.workspace_id)).size} spaces`}</span>
+              <span className="inline-flex items-center gap-2"><CheckCircle2 className="size-4 text-[#247761]" />{t('tasks.footer.done', { n: counts.done })}</span>
+              <span>{t('tasks.footer.showing', { n: visible.length })}{scoped ? '' : t('tasks.footer.across', { n: new Set(visible.map((task) => task.workspace_id)).size })}</span>
             </div>
           )}
         </>

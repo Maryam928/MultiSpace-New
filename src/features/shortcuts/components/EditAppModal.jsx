@@ -6,6 +6,8 @@ import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
 import IconPicker from './IconPicker';
 import { validateAppUrl } from '../../../services/connectedApps.service';
+import { useT } from '../../../contexts/LanguageContext';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 /**
  * Modal to edit or delete an existing connected application shortcut.
@@ -18,6 +20,7 @@ export default function EditAppModal({
   onUpdate,
   onDelete,
 }) {
+  const { t } = useT();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [icon, setIcon] = useState('globe');
@@ -50,7 +53,7 @@ export default function EditAppModal({
     const trimmedUrl = url.trim();
 
     if (!trimmedName) {
-      setError('Please enter an app name.');
+      setError(t('ui.please_enter_an_app_name'));
       return;
     }
 
@@ -73,13 +76,13 @@ export default function EditAppModal({
       });
 
       if (res?.error) {
-        setError(res.error.message || 'Failed to update app.');
+        setError(res.error.message || t('apps.form.updateFailed'));
         setSubmitting(false);
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
+      setError(err.message || t('common.unexpected'));
       setSubmitting(false);
     }
   };
@@ -89,13 +92,13 @@ export default function EditAppModal({
     try {
       const res = await onDelete(app.id);
       if (res?.error) {
-        setError(res.error.message || 'Failed to delete app.');
+        setError(res.error.message || t('apps.form.deleteFailed'));
         setSubmitting(false);
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'Failed to remove application.');
+      setError(err.message || t('apps.form.removeFailed'));
       setSubmitting(false);
     }
   };
@@ -106,8 +109,8 @@ export default function EditAppModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Edit Connected Application"
-      description={`Update settings for “${app.app_name || app.name}”.`}
+      title={t('ui.edit_connected_application')}
+      description={t('apps.form.editHint', { name: app.app_name || app.name })}
       size="md"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
@@ -120,7 +123,7 @@ export default function EditAppModal({
                 className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
                 onClick={() => setConfirmDelete(true)}
               >
-                Remove App
+                {t('ui.remove_app')}
               </Button>
             ) : (
               <div className="flex items-center gap-1.5">
@@ -130,14 +133,14 @@ export default function EditAppModal({
                   loading={submitting}
                   onClick={handleDelete}
                 >
-                  Confirm Remove
+                  {t('ui.confirm_remove')}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setConfirmDelete(false)}
                 >
-                  Cancel
+                  {t('ui.cancel')}
                 </Button>
               </div>
             )}
@@ -145,10 +148,10 @@ export default function EditAppModal({
 
           <div className="flex gap-2">
             <Button variant="ghost" type="button" onClick={onClose} disabled={submitting}>
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button type="submit" form="edit-app-form" loading={submitting}>
-              Save Changes
+              {t('ui.save_changes')}
             </Button>
           </div>
         </div>
@@ -159,9 +162,9 @@ export default function EditAppModal({
 
         {workspaces.length > 1 && (
           <Field
-            label="Assigned Space"
+            label={t('ui.assigned_space')}
             htmlFor={wsId}
-            hint="Move this application to another workspace."
+            hint={t('ui.move_this_application_to_another_workspace')}
           >
             <Select
               id={wsId}
@@ -169,13 +172,13 @@ export default function EditAppModal({
               onChange={(e) => setSelectedWorkspaceId(e.target.value)}
               options={workspaces.map((w) => ({
                 value: w.id,
-                label: `${w.name} (${w.type})`,
+                label: `${workspaceChoiceLabel(w, t('invites.shared'))} (${['study', 'coding', 'work', 'personal', 'custom'].includes(w.type) ? t(`spaces.kind.${w.type}`) : w.type})`,
               }))}
             />
           </Field>
         )}
 
-        <Field label="Application Name" htmlFor={nameId}>
+        <Field label={t('ui.application_name')} htmlFor={nameId}>
           <Input
             id={nameId}
             value={name}
@@ -185,7 +188,7 @@ export default function EditAppModal({
           />
         </Field>
 
-        <Field label="Website URL or App Link" htmlFor={urlId}>
+        <Field label={t('ui.website_url_or_app_link')} htmlFor={urlId}>
           <div className="relative">
             <Input
               id={urlId}

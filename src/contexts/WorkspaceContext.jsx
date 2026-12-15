@@ -2,12 +2,22 @@ import { createContext, useContext, useEffect, useState, useCallback, useMemo, u
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
+import { useT } from './LanguageContext';
+
+// A suspended Space is frozen: read-only for everyone (owner included) until
+// it is resumed. `my_role` keeps the real role; the database enforces this too.
+function withFreeze(spaces) {
+  return spaces.map((space) => ({
+    ...space,
+    is_readonly: space.my_role === 'viewer' || Boolean(space.is_suspended),
+  }));
+}
 import {
   getMyWorkspaces,
   createWorkspace,
   updateWorkspace,
   seedDefaultWorkspaces,
-  isSpaceSuspendedLocally,
+  getLocalSuspendedSpaces,
   setSpaceSuspendedLocally,
   softDeleteWorkspace,
   restoreWorkspace,
@@ -23,6 +33,15 @@ import {
   applyFocusCheckpointToTask,
 } from '../features/focus/focusTracking';
 import { getAllFilesForUser } from '../services/files.service';
+import { listMySpacePreferences, setSpacePreference, setSpaceSuspendedShared } from '../services/spacePreferences.service';
+import {
+  hasSharedSuspension,
+  isolatedSpaceIds,
+  legacySuspensionsToMigrate,
+  mergeSpacePreferences,
+  planningExcludedSpaceIds,
+  withoutSpaces,
+} from '../lib/spacePreferences';
 import { hasAssignees, personalTaskView, withAssignment } from '../lib/taskAssignees';
 import {
   ensureHiddenLoaded,
@@ -37,6 +56,9 @@ const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {
   const { user, session } = useAuth();
   const { toast } = useToast();
+  const { t } = useT();
+  // False until the Space rows carry the shared suspension column (freeze migration).
+  const sharedSuspensionRef = useRef(false);
 
   const [workspaces, setWorkspaces] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -69,20 +91,22 @@ export function WorkspaceProvider({ children }) {
       await migrateLocalTrashOnce(user.id);
       await ensureHiddenLoaded(user.id, { force: true });
 
-      const [wsRes, tasksRes, filesRes, invitesRes] = await Promise.all([
+      const [wsRes, tasksRes, filesRes, invitesRes, prefsRes] = await Promise.all([
         getMyWorkspaces(user.id),
         getAllTasksForUser(user.id),
         getAllFilesForUser(user.id),
         listMyInvites(),
+        listMySpacePreferences(),
       ]);
+      const prefRows = prefsRes?.data || null;
 
       if (wsRes.error) {
         console.error('Failed to load workspaces:', wsRes.error);
         setError(wsRes.error.message);
       } else {
         const trashSpaceIds = getHiddenIds('space');
-        setWorkspaces(
-          (wsRes.data || [])
+        const legacySuspended = getLocalSuspendedSpaces();
+        const visibleSpaces = (wsRes.data || [])
             .filter((w) => !trashSpaceIds.has(w.id) && !w.deleted_at && !w.is_archived)
             .map((workspace) => {
               const isOwner = workspace.user_id === user.id;
@@ -92,16 +116,33 @@ export function WorkspaceProvider({ children }) {
               const assignedRole = isOwner
                 ? 'owner'
                 : (dbRole || getLocalSpaceRole(workspace.id, 'viewer'));
-              const isSuspended = workspace.is_suspended || isSpaceSuspendedLocally(workspace.id);
               return {
                 ...workspace,
-                is_suspended: Boolean(isSuspended),
                 my_role: assignedRole,
                 is_readonly: assignedRole === 'viewer',
                 view_permissions: workspace.view_permissions,
               };
-            }),
-        );
+            });
+        // Suspend / Isolate are this person's own settings (never on the shared row).
+        setWorkspaces(withFreeze(mergeSpacePreferences(visibleSpaces, prefRows, legacySuspended)));
+        // Suspension is shared on the Space row once the freeze migration is in.
+        sharedSuspensionRef.current = hasSharedSuspension(visibleSpaces);
+        // Suspensions made before they were saved in the database lived only
+        // in this browser: copy them over once, then forget the local copy.
+        const toMove = legacySuspensionsToMigrate(visibleSpaces, legacySuspended, user.id);
+        toMove.forEach((id) => {
+          setSpaceSuspendedShared(id, true).then(({ data: moved, error: moveErr }) => {
+            if (moveErr) return; // keep the local copy and try again next time
+            setSpaceSuspendedLocally(id, false);
+            setWorkspaces((prev) => withFreeze(prev.map((w) => (String(w.id) === id
+              ? { ...w, is_suspended: true, suspended_at: moved?.suspended_at || w.suspended_at || null }
+              : w))));
+          });
+        });
+        if (sharedSuspensionRef.current) {
+          // Already stored on the Space rows: the old browser list is not needed.
+          legacySuspended.filter((id) => !toMove.includes(String(id))).forEach((id) => setSpaceSuspendedLocally(id, false));
+        }
       }
 
       if (invitesRes.error) {
@@ -182,11 +223,11 @@ export function WorkspaceProvider({ children }) {
   // Create a new space
   const createSpace = useCallback(
     async ({ name, description, icon, color, type }) => {
-      if (!user?.id) return { data: null, error: new Error('You must be logged in to create a space') };
+      if (!user?.id) return { data: null, error: new Error(t('ui.you_must_be_logged_in_to_create_a_space')) };
 
       const trimmedName = (name || '').trim();
       if (!trimmedName) {
-        const err = new Error('Space name is required');
+        const err = new Error(t('ui.space_name_is_required'));
         return { data: null, error: err };
       }
 
@@ -201,7 +242,7 @@ export function WorkspaceProvider({ children }) {
 
       if (apiErr) {
         toast({
-          title: 'Could not create space',
+          title: t('ui.could_not_create_space'),
           description: apiErr.message || 'Please check your inputs and try again.',
           type: 'error',
         });
@@ -210,7 +251,7 @@ export function WorkspaceProvider({ children }) {
 
       setWorkspaces((prev) => [...prev, { ...data, my_role: 'owner' }]);
       toast({
-        title: 'Space created',
+        title: t('ui.space_created'),
         description: `“${data.name}” is ready to use.`,
         type: 'success',
       });
@@ -219,27 +260,79 @@ export function WorkspaceProvider({ children }) {
     [user?.id, toast],
   );
 
+  // Suspend (freeze for every member) / Resume. Owner only. Isolation is untouched.
+  const setSpaceSuspended = useCallback(
+    async (workspaceId, suspended) => {
+      if (!user?.id) return { data: null, error: new Error(t('ui.you_must_be_logged_in')) };
+      let suspendedAt = suspended ? new Date().toISOString() : null;
+      if (sharedSuspensionRef.current) {
+        const { data: frozen, error: prefErr } = await setSpaceSuspendedShared(workspaceId, suspended);
+        suspendedAt = frozen?.suspended_at || null;
+        if (prefErr) {
+          toast({ title: t('spacePrefs.error'), description: prefErr.message, type: 'error' });
+          return { data: null, error: prefErr };
+        }
+        setSpaceSuspendedLocally(workspaceId, false);
+      } else {
+        // Database table not there yet: keep the old browser-only behavior.
+        setSpaceSuspendedLocally(workspaceId, suspended);
+      }
+      setWorkspaces((prev) => withFreeze(prev.map((w) => (w.id === workspaceId ? { ...w, is_suspended: suspended, suspended_at: suspended ? suspendedAt : null } : w))));
+      toast({
+        title: t(suspended ? 'spacePrefs.suspended' : 'spacePrefs.resumed'),
+        description: t(suspended ? 'spacePrefs.suspendedHint' : 'spacePrefs.resumedHint'),
+        type: 'success',
+      });
+      return { data: { id: workspaceId, is_suspended: suspended }, error: null };
+    },
+    [user?.id, toast, t],
+  );
+
+  // Isolate / Remove isolation for this person. Suspension is left as it is.
+  const setSpaceIsolated = useCallback(
+    async (workspaceId, isolated) => {
+      if (!user?.id) return { data: null, error: new Error(t('ui.you_must_be_logged_in')) };
+      const { error: prefErr } = await setSpacePreference(workspaceId, { isolated });
+      if (prefErr) {
+        toast({ title: t('spacePrefs.error'), description: prefErr.message, type: 'error' });
+        return { data: null, error: prefErr };
+      }
+      setWorkspaces((prev) => prev.map((w) => (w.id === workspaceId ? { ...w, is_isolated: isolated } : w)));
+      toast({
+        title: t(isolated ? 'spacePrefs.isolated' : 'spacePrefs.unisolated'),
+        description: t(isolated ? 'spacePrefs.isolatedHint' : 'spacePrefs.unisolatedHint'),
+        type: 'success',
+      });
+      return { data: { id: workspaceId, is_isolated: isolated }, error: null };
+    },
+    [user?.id, toast, t],
+  );
+
   // Update an existing space
   const updateSpace = useCallback(
     async (workspaceId, patch) => {
-      if (!user?.id) return { data: null, error: new Error('You must be logged in') };
+      if (!user?.id) return { data: null, error: new Error(t('ui.you_must_be_logged_in')) };
+
+      // Suspend / Resume always goes through the shared, owner-only path.
+      if (patch.is_suspended !== undefined) {
+        const { is_suspended: nextSuspended, ...rest } = patch;
+        const suspendRes = await setSpaceSuspended(workspaceId, Boolean(nextSuspended));
+        if (suspendRes.error || Object.keys(rest).length === 0) return suspendRes;
+        patch = rest;
+      }
 
       const { data, error: apiErr } = await updateWorkspace(workspaceId, user.id, patch);
 
       if (apiErr) {
         toast({
-          title: 'Could not update space',
-          description: apiErr.message || 'Failed to save changes.',
+          title: t('spaces.toast.updateFailed'),
+          description: apiErr.message || t('spaces.toast.updateFailedHint'),
           type: 'error',
         });
         return { data: null, error: apiErr };
       }
 
       const updatedRecord = data ? { ...data } : {};
-      if (patch.is_suspended !== undefined) {
-        updatedRecord.is_suspended = Boolean(patch.is_suspended);
-        setSpaceSuspendedLocally(workspaceId, Boolean(patch.is_suspended));
-      }
 
       setWorkspaces((prev) =>
         prev.map((w) =>
@@ -249,25 +342,19 @@ export function WorkspaceProvider({ children }) {
         ),
       );
       toast({
-        title: patch.is_suspended !== undefined
-          ? (patch.is_suspended ? 'Space suspended' : 'Space resumed')
-          : 'Space updated',
-        description: patch.is_suspended !== undefined
-          ? (patch.is_suspended
-              ? 'This space has been suspended (Process State: Suspended).'
-              : 'This space is active and ready for focus.')
-          : 'Your changes have been saved.',
+        title: t('spaces.toast.updated'),
+        description: t('spaces.toast.updatedHint'),
         type: 'success',
       });
       return { data: { ...data, ...updatedRecord }, error: null };
     },
-    [user?.id, toast],
+    [user?.id, toast, t, setSpaceSuspended],
   );
 
   // Soft delete a space
   const deleteSpace = useCallback(
     async (workspaceId) => {
-      if (!user?.id) return { error: new Error('You must be logged in') };
+      if (!user?.id) return { error: new Error(t('ui.you_must_be_logged_in')) };
 
       const target = workspaces.find((w) => w.id === workspaceId);
       const spaceName = target?.name || 'Space';
@@ -277,7 +364,7 @@ export function WorkspaceProvider({ children }) {
 
       if (apiErr) {
         toast({
-          title: 'Could not delete space',
+          title: t('ui.could_not_delete_space'),
           description: apiErr.message || 'Failed to remove space.',
           type: 'error',
         });
@@ -291,17 +378,17 @@ export function WorkspaceProvider({ children }) {
       }
 
       toast({
-        title: 'Space moved to trash',
+        title: t('ui.space_moved_to_trash'),
         description: apiRes.shared
           ? `“${spaceName}” is hidden from all members and can be restored from your Trash.`
           : `“${spaceName}” is hidden for you. Other members still see it.`,
         type: 'info',
         action: {
-          label: 'Undo',
+          label: t('ui.undo'),
           onClick: async () => {
             await restoreWorkspace(workspaceId, user.id, { archived: Boolean(apiRes.shared) });
             await loadData(true);
-            toast({ title: 'Space restored', type: 'success' });
+            toast({ title: t('ui.space_restored'), type: 'success' });
           },
         },
       });
@@ -312,10 +399,11 @@ export function WorkspaceProvider({ children }) {
 
   const respondToSpaceInvite = useCallback(
     async (invite, accept) => {
-      const { error: apiErr } = await respondToInvite(invite.id, accept);
+      const { data: response, error: apiErr } = await respondToInvite(invite.id, accept);
+      const isShareOnly = invite.role === 'share_only' || Boolean(response?.share_only);
       if (apiErr) {
         toast({
-          title: accept ? 'Could not accept invite' : 'Could not decline invite',
+          title: t(accept ? 'invites.toast.acceptFailed' : 'invites.toast.declineFailed'),
           description: apiErr.message,
           type: 'error',
         });
@@ -324,14 +412,18 @@ export function WorkspaceProvider({ children }) {
 
       setIncomingInvites((prev) => prev.filter((item) => item.id !== invite.id));
       toast({
-        title: accept ? 'Invite accepted' : 'Invite declined',
-        description: accept
-          ? `You can now open “${invite.space_name}”.`
-          : `You declined the invite to “${invite.space_name}”.`,
+        title: t(accept ? 'invites.toast.accepted' : 'invites.toast.declined'),
+        description: t(
+          accept ? (isShareOnly ? 'invites.toast.copyReady' : 'invites.toast.canOpen') : 'invites.toast.declinedHint',
+          { space: invite.space_name || '' },
+        ),
         type: 'success',
       });
 
-      if (accept) {
+      if (accept && isShareOnly) {
+        // A Share Only copy is the recipient's own Space: no shared role to remember.
+        await loadData(true);
+      } else if (accept) {
         // Retrieve role from invite metadata if present
         if (invite.role) {
           setLocalSpaceRole(invite.workspace_id, invite.role);
@@ -347,9 +439,9 @@ export function WorkspaceProvider({ children }) {
         }
         await loadData(true);
       }
-      return { error: null };
+      return { error: null, data: response };
     },
-    [toast, loadData],
+    [toast, t, loadData],
   );
 
   const leaveSharedSpace = useCallback(
@@ -358,7 +450,7 @@ export function WorkspaceProvider({ children }) {
       const { error: apiErr } = await leaveSpace(workspaceId);
       if (apiErr) {
         toast({
-          title: 'Could not leave space',
+          title: t('ui.could_not_leave_space'),
           description: apiErr.message,
           type: 'error',
         });
@@ -369,7 +461,7 @@ export function WorkspaceProvider({ children }) {
       setTasks((prev) => prev.filter((t) => t.workspace_id !== workspaceId));
       setFiles((prev) => prev.filter((f) => f.workspace_id !== workspaceId));
       toast({
-        title: 'You left the space',
+        title: t('ui.you_left_the_space'),
         description: target?.name ? `“${target.name}” is no longer in your list.` : 'The space was removed from your list.',
         type: 'success',
       });
@@ -385,7 +477,7 @@ export function WorkspaceProvider({ children }) {
     const { data, error: apiErr } = await seedDefaultWorkspaces(user.id);
     if (apiErr) {
       toast({
-        title: 'Failed to create starter spaces',
+        title: t('ui.failed_to_create_starter_spaces'),
         description: apiErr.message,
         type: 'error',
       });
@@ -396,8 +488,8 @@ export function WorkspaceProvider({ children }) {
     setWorkspaces((data || []).map((workspace) => ({ ...workspace, my_role: 'owner' })));
     setLoading(false);
     toast({
-      title: 'Starter spaces created',
-      description: 'Study, Coding, Work, and Personal spaces were set up for you.',
+      title: t('ui.starter_spaces_created'),
+      description: t('ui.study_coding_work_and_personal_spaces_were_set_u'),
       type: 'success',
     });
     return { data, error: null };
@@ -566,6 +658,13 @@ export function WorkspaceProvider({ children }) {
     [user?.id, broadcastTaskFocusUpdate],
   );
 
+  // Global views (not the Space pages) leave out this person's isolated
+  // Spaces; global planning also leaves out suspended ones.
+  const isolatedIds = useMemo(() => isolatedSpaceIds(workspaces), [workspaces]);
+  const planningExcludedIds = useMemo(() => planningExcludedSpaceIds(workspaces), [workspaces]);
+  const globalTasks = useMemo(() => withoutSpaces(tasks, isolatedIds), [tasks, isolatedIds]);
+  const planningTasks = useMemo(() => withoutSpaces(tasks, planningExcludedIds), [tasks, planningExcludedIds]);
+
   const value = useMemo(
     () => ({
       workspaces,
@@ -579,6 +678,12 @@ export function WorkspaceProvider({ children }) {
       getSpace,
       getUsageFor,
       tasks,
+      globalTasks,
+      planningTasks,
+      isolatedIds,
+      planningExcludedIds,
+      setSpaceSuspended,
+      setSpaceIsolated,
       files,
       incomingInvites,
       invitesError,
@@ -588,7 +693,7 @@ export function WorkspaceProvider({ children }) {
       saveFocusCheckpoint,
       finalizeFocusSession,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

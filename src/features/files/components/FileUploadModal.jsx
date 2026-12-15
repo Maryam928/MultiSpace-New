@@ -9,6 +9,9 @@ import { FILE_CATEGORIES, validateFile } from '../../../services/files.service';
 import { TASK_STATUSES } from '../../../lib/constants';
 import { PRIORITY_SELECT_OPTIONS } from '../../tasks/components/TaskModal';
 import { formatBytes } from '../../../utils/format';
+import { useT } from '../../../contexts/LanguageContext';
+import { fileCategoryLabel } from '../../../lib/fileLabels';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 export default function FileUploadModal({
   open,
@@ -18,6 +21,7 @@ export default function FileUploadModal({
   workspaces = [],
   onUpload,
 }) {
+  const { t } = useT();
   const [selectedFile, setSelectedFile] = useState(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('General');
@@ -80,17 +84,17 @@ export default function FileUploadModal({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedFile) {
-      setError('Please choose a file to upload.');
+      setError(t('files.upload.errNoFile'));
       return;
     }
 
     const targetSpace = selectedWorkspace || workspaceId;
     if (!targetSpace) {
-      setError('Please select a space for this file.');
+      setError(t('files.upload.errNoSpace'));
       return;
     }
     if (createLinkedTask && (!priority || !status || !deadline)) {
-      setError('Choose a task priority, status, and deadline before creating the linked task.');
+      setError(t('files.upload.errTask'));
       return;
     }
 
@@ -111,13 +115,13 @@ export default function FileUploadModal({
       });
 
       if (res?.error) {
-        setError(res.error.message || 'Upload failed.');
+        setError(res.error.code === 'space_suspended' ? t('spacePrefs.frozenError') : (res.error.message || t('files.upload.errGeneric')));
         setUploading(false);
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred during upload.');
+      setError(err.message || t('files.upload.errUnexpected'));
       setUploading(false);
     }
   };
@@ -126,13 +130,13 @@ export default function FileUploadModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Upload File"
-      description="Upload documents, PDFs, images or archives to private space storage."
+      title={t('files.upload.title')}
+      description={t('files.upload.description')}
       size="md"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <Button variant="ghost" type="button" onClick={onClose} disabled={uploading}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -141,7 +145,7 @@ export default function FileUploadModal({
             disabled={!selectedFile || (createLinkedTask && (!priority || !status))}
             icon={Upload}
           >
-            Upload File
+            {t('files.upload.title')}
           </Button>
         </div>
       }
@@ -162,10 +166,10 @@ export default function FileUploadModal({
               <FileUp className="size-5" />
             </span>
             <span className="text-xs font-semibold text-ink-800 dark:text-ink-100">
-              Click to browse or drop file here
+              {t('files.upload.browse')}
             </span>
             <span className="text-[11px] text-ink-400">
-              PDF, Word, Text, Images, ZIP · up to 50 MB
+              {t('files.drop.hint')}
             </span>
           </label>
         ) : (
@@ -177,7 +181,7 @@ export default function FileUploadModal({
                   {selectedFile.name}
                 </p>
                 <p className="text-[11px] text-ink-400">
-                  {formatBytes(selectedFile.size)} · {selectedFile.type || 'Document'}
+                  {formatBytes(selectedFile.size)} · {selectedFile.type || t('files.kind.document')}
                 </p>
               </div>
             </div>
@@ -185,7 +189,7 @@ export default function FileUploadModal({
               type="button"
               onClick={() => setSelectedFile(null)}
               className="rounded-lg p-1 text-ink-400 hover:bg-ink-200/60 hover:text-ink-700 dark:hover:bg-ink-700"
-              title="Choose a different file"
+              title={t('files.upload.changeFile')}
             >
               <X className="size-4" />
             </button>
@@ -193,41 +197,41 @@ export default function FileUploadModal({
         )}
 
         {workspaces.length > 0 && !workspaceId && (
-          <Field label="Space" htmlFor={spaceId}>
+          <Field label={t('files.upload.space')} htmlFor={spaceId}>
             <Select
               id={spaceId}
               value={selectedWorkspace}
               onChange={(e) => setSelectedWorkspace(e.target.value)}
-              options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
+              options={workspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) }))}
             />
           </Field>
         )}
 
-        <Field label="File Title / Label" htmlFor={titleId}>
+        <Field label={t('files.upload.fileTitle')} htmlFor={titleId}>
           <Input
             id={titleId}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Operating Systems Lecture Notes Chapter 5"
+            placeholder={t('files.upload.fileTitlePh')}
             required
           />
         </Field>
 
-        <Field label="Category / Subject" htmlFor={catId}>
+        <Field label={t('files.upload.category')} htmlFor={catId}>
           <Select
             id={catId}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            options={FILE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            options={FILE_CATEGORIES.map((c) => ({ value: c, label: fileCategoryLabel(c, t) }))}
           />
         </Field>
 
-        <Field label="Personal Note (Optional)" htmlFor={noteId}>
+        <Field label={t('files.upload.note')} htmlFor={noteId}>
           <Input
             id={noteId}
             value={personalNote}
             onChange={(e) => setPersonalNote(e.target.value)}
-            placeholder="Add key takeaways, reminders, or chapter references"
+            placeholder={t('files.upload.notePh')}
           />
         </Field>
 
@@ -242,35 +246,35 @@ export default function FileUploadModal({
             />
             <div className="text-xs">
               <span className="font-semibold text-ink-800 dark:text-ink-200">
-                Also create a space task linked to this file
+                {t('files.upload.linkTask')}
               </span>
               <p className="text-[11px] text-ink-500 dark:text-ink-400">
-                Adds a new task to your task manager with this file attached.
+                {t('files.upload.linkTaskHint')}
               </p>
             </div>
           </label>
           {createLinkedTask && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Task priority (Required)" htmlFor={priorityId}>
+              <Field label={t('files.upload.priority')} htmlFor={priorityId}>
                 <Select
                   id={priorityId}
                   required
                   value={priority}
                   onChange={(e) => setPriority(e.target.value)}
-                  options={[{ value: '', label: 'Choose priority…' }, ...PRIORITY_SELECT_OPTIONS]}
+                  options={[{ value: '', label: t('files.upload.choosePriority') }, ...PRIORITY_SELECT_OPTIONS.map((o) => ({ value: o.value, label: t(`tasks.prioritySelect.${o.value}`) }))]}
                 />
               </Field>
-              <Field label="Task status (Required)" htmlFor={statusId}>
+              <Field label={t('files.upload.status')} htmlFor={statusId}>
                 <Select
                   id={statusId}
                   required
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  options={[{ value: '', label: 'Choose status…' }, ...TASK_STATUSES]}
+                  options={[{ value: '', label: t('files.upload.chooseStatus') }, ...TASK_STATUSES.map((o) => ({ value: o.value, label: t(`tasks.status.${o.value}`) }))]}
                 />
               </Field>
               <div className="sm:col-span-2">
-                <Field label="Task deadline (Required)" htmlFor={dueId}>
+                <Field label={t('files.upload.deadline')} htmlFor={dueId}>
                   <Input
                     id={dueId}
                     type="datetime-local"

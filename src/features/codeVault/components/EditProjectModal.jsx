@@ -4,6 +4,7 @@ import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
+import { useT } from '../../../contexts/LanguageContext';
 
 const COMMON_LANGUAGES = [
   { value: 'JavaScript', label: 'JavaScript' },
@@ -28,6 +29,7 @@ export default function EditProjectModal({
   onUpdate,
   onDelete,
 }) {
+  const { t } = useT();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
@@ -57,7 +59,7 @@ export default function EditProjectModal({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Project name is required.');
+      setError(t('ui.project_name_is_required'));
       return;
     }
 
@@ -73,12 +75,12 @@ export default function EditProjectModal({
       });
 
       if (res?.error) {
-        setError(res.error.message || 'Failed to update project.');
+        setError(res.error.message || t('vault.form.updateFailed'));
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
+      setError(err.message || t('common.unexpected'));
     } finally {
       setLoading(false);
     }
@@ -89,12 +91,12 @@ export default function EditProjectModal({
     try {
       const res = await onDelete(project.id);
       if (res?.error) {
-        setError(res.error.message || 'Failed to delete project.');
+        setError(res.error.message || t('vault.form.deleteFailed'));
       } else {
         onClose();
       }
     } catch (err) {
-      setError(err.message || 'Failed to delete project.');
+      setError(err.message || t('vault.form.deleteFailed'));
     } finally {
       setLoading(false);
     }
@@ -104,8 +106,8 @@ export default function EditProjectModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Edit Coding Project"
-      description="Update project details and GitHub repository synchronization."
+      title={t('ui.edit_coding_project')}
+      description={t('ui.update_project_details_and_github_repository_syn')}
       size="md"
       footer={
         <div className="flex w-full items-center justify-between">
@@ -117,7 +119,7 @@ export default function EditProjectModal({
                 className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
                 onClick={() => setConfirmDelete(true)}
               >
-                Delete project
+                {t('ui.delete_project')}
               </Button>
             ) : (
               <div className="flex items-center gap-1">
@@ -127,14 +129,14 @@ export default function EditProjectModal({
                   loading={loading}
                   onClick={handleDelete}
                 >
-                  Confirm Delete
+                  {t('ui.confirm_delete')}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setConfirmDelete(false)}
                 >
-                  Cancel
+                  {t('ui.cancel')}
                 </Button>
               </div>
             )}
@@ -142,14 +144,14 @@ export default function EditProjectModal({
 
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose} disabled={loading}>
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="primary"
               loading={loading}
               onClick={handleSubmit}
             >
-              Save Changes
+              {t('ui.save_changes')}
             </Button>
           </div>
         </div>
@@ -158,7 +160,7 @@ export default function EditProjectModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <Alert tone="error" title={error} />}
 
-        <Field label="Project Name" htmlFor={nameId}>
+        <Field label={t('ui.project_name')} htmlFor={nameId}>
           <Input
             id={nameId}
             value={name}
@@ -168,7 +170,7 @@ export default function EditProjectModal({
           />
         </Field>
 
-        <Field label="Primary Language" htmlFor={langId}>
+        <Field label={t('ui.primary_language')} htmlFor={langId}>
           <Select
             id={langId}
             value={language}
@@ -178,9 +180,9 @@ export default function EditProjectModal({
         </Field>
 
         <Field
-          label="GitHub Repository URL"
+          label={t('ui.github_repository_url')}
           htmlFor={repoId}
-          hint="Public GitHub repository URL (e.g. https://github.com/facebook/react)."
+          hint={t('ui.public_github_repository_url_eg_httpsgithubcomfa')}
         >
           <div className="relative">
             <Input
@@ -194,7 +196,7 @@ export default function EditProjectModal({
           </div>
         </Field>
 
-        <Field label="Description" htmlFor={descId}>
+        <Field label={t('ui.description')} htmlFor={descId}>
           <textarea
             id={descId}
             rows={3}

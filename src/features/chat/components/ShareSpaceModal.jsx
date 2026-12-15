@@ -9,6 +9,8 @@ import { inviteContactToWorkspace } from '../../../services/chat.service';
 import { DEFAULT_SPACE_VIEW_PERMISSIONS } from '../../../lib/spaceViewPermissions';
 import ViewerContentPermissionsFields from '../../workspaces/components/ViewerContentPermissionsFields';
 
+const ROLE_KEYS = { viewer: 'chat.share.viewer', editor: 'chat.share.editor', share_only: 'chat.share.shareOnly' };
+
 export default function ShareSpaceModal({ open, onClose, conversationId, recipientUserId, userId, t, onShared }) {
   const [spaces, setSpaces] = useState([]);
   const [spacesLoading, setSpacesLoading] = useState(false);
@@ -67,13 +69,19 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
         invited: 'chat.share.result.invited',
         already_pending: 'chat.share.result.alreadyPending',
         already_member: 'chat.share.result.alreadyMember',
+        already_has_copy: 'chat.share.result.alreadyHasCopy',
       }[data?.status];
-      if (!key) throw new Error('Unexpected sharing response');
+      if (!key) throw new Error(t('ui.unexpected_sharing_response'));
       setResultKey(key);
       setConfirming(false);
       onShared?.();
     } catch (error) {
       const message = String(error?.message ?? '').toLowerCase();
+      if (message.includes('publish content')) {
+        setErrorKey('chat.share.error.notPublished');
+        setConfirming(false);
+        return;
+      }
       setErrorKey(message.includes('contact') || message.includes('permission') || message.includes('owner')
         ? 'chat.share.error.permission'
         : 'chat.share.error.request');
@@ -117,7 +125,8 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
           <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
             <p className="font-semibold">{t('chat.share.confirmPrompt')}</p>
             <p className="mt-2">{selectedSpace.name}</p>
-            <p className="mt-1 text-xs opacity-80">{t(role === 'viewer' ? 'chat.share.viewer' : 'chat.share.editor')}</p>
+            <p className="mt-1 text-xs opacity-80">{t(ROLE_KEYS[role])}</p>
+            {role === 'share_only' && <p className="mt-1 text-xs opacity-80">{t('chat.share.eventShareOnly')}</p>}
           </div>
         )}
 
@@ -151,15 +160,16 @@ export default function ShareSpaceModal({ open, onClose, conversationId, recipie
 
             <fieldset disabled={spacesLoading || spacesError || spaces.length === 0}>
               <legend className="mb-2 text-sm font-semibold text-ink-800 dark:text-ink-100">{t('chat.share.permission')}</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {['viewer', 'editor'].map((value) => (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {['viewer', 'editor', 'share_only'].map((value) => (
                   <label key={value} className="flex cursor-pointer items-center gap-2 rounded-xl border border-ink-200 p-3 text-sm text-ink-700 dark:border-ink-700 dark:text-ink-200">
                     <input type="radio" name="share-role" value={value} checked={role === value} onChange={() => setRole(value)} className="accent-brand-600" />
-                    {t(value === 'viewer' ? 'chat.share.viewer' : 'chat.share.editor')}
+                    {t(ROLE_KEYS[value])}
                   </label>
                 ))}
               </div>
             </fieldset>
+            {role === 'share_only' && <Alert tone="info">{t('share.explain')}</Alert>}
             {role === 'viewer' && (
               <ViewerContentPermissionsFields
                 value={viewPermissions}

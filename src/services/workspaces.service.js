@@ -9,6 +9,12 @@ import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs, isSpaceOw
 import { normalizeSpaceViewPermissions } from '../lib/spaceViewPermissions';
 
 const WORKSPACE_COLUMNS = 'id, user_id, name, description, icon, color, type, is_archived, created_at, updated_at';
+// Shared suspension (freeze) columns, added by 20261231150000_space_suspension_freeze.sql.
+const WORKSPACE_READ_COLUMNS = `${WORKSPACE_COLUMNS}, is_suspended, suspended_at`;
+
+function isMissingSuspensionColumn(error) {
+  return error?.code === '42703' || /is_suspended|suspended_at/.test(error?.message || '');
+}
 const SUSPENDED_SPACES_KEY = 'ms-suspended-spaces';
 
 export function getLocalSuspendedSpaces() {
@@ -73,17 +79,22 @@ export const DEFAULT_STARTER_SPACES = [
 export async function getMyWorkspaces(userId) {
   if (!supabase || !userId) return { data: [], error: null };
 
-  const [spacesRes, membersRes] = await Promise.all([
-    supabase
-      .from('workspaces')
-      .select(WORKSPACE_COLUMNS)
-      .eq('is_archived', false)
-      .order('created_at', { ascending: true }),
+  const listSpaces = (cols) => supabase
+    .from('workspaces')
+    .select(cols)
+    .eq('is_archived', false)
+    .order('created_at', { ascending: true });
+  const [firstSpacesRes, membersRes] = await Promise.all([
+    listSpaces(WORKSPACE_READ_COLUMNS),
     // RLS lets a member read only their own membership rows. `role` is the
     // source of truth for viewer / editor, so the UI never guesses it again.
     supabase.from('workspace_members').select('workspace_id, role, view_permissions').eq('user_id', userId),
   ]);
 
+  // Before the freeze migration the columns do not exist: read without them.
+  const spacesRes = firstSpacesRes.error && isMissingSuspensionColumn(firstSpacesRes.error)
+    ? await listSpaces(WORKSPACE_COLUMNS)
+    : firstSpacesRes;
   if (spacesRes.error) return { data: [], error: spacesRes.error };
 
   const roles = new Map(
@@ -107,7 +118,11 @@ export async function getMyWorkspaces(userId) {
  */
 export async function getWorkspaceById(workspaceId) {
   if (!supabase || !workspaceId) return { data: null, error: null };
-  return supabase.from('workspaces').select(WORKSPACE_COLUMNS).eq('id', workspaceId).maybeSingle();
+  const res = await supabase.from('workspaces').select(WORKSPACE_READ_COLUMNS).eq('id', workspaceId).maybeSingle();
+  if (res.error && isMissingSuspensionColumn(res.error)) {
+    return supabase.from('workspaces').select(WORKSPACE_COLUMNS).eq('id', workspaceId).maybeSingle();
+  }
+  return res;
 }
 
 /**

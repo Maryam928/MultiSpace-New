@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogOut, Mail, Pencil, UserMinus, X } from 'lucide-react';
+import { Copy, LogOut, Mail, Pencil, Upload, UserMinus, X } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import Badge from '../../../components/ui/Badge';
+import Avatar from '../../../components/ui/Avatar';
 import Alert from '../../../components/ui/Alert';
 import Spinner from '../../../components/ui/Spinner';
 import { Field, Input } from '../../../components/ui/FormControls';
@@ -10,8 +11,13 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { DEFAULT_SPACE_VIEW_PERMISSIONS, normalizeSpaceViewPermissions } from '../../../lib/spaceViewPermissions';
 import ViewerContentPermissionsFields from './ViewerContentPermissionsFields';
+import PublishShareModal from './PublishShareModal';
+import ShareOnlyDistribution from './ShareOnlyDistribution';
+import InviteSuggestions from './InviteSuggestions';
+import { getShareDistribution } from '../../../services/shareOnly.service';
 import {
   inviteToWorkspace,
+  inviteUserToWorkspace,
   listSpacePeople,
   parseInviteEmails,
   removeSpaceMember,
@@ -25,13 +31,22 @@ const STATUS_KEYS = {
   self: 'invites.status.self',
   already_member: 'invites.status.already_member',
   already_pending: 'invites.status.already_pending',
+  already_has_copy: 'invites.status.already_has_copy',
 };
+
+const INVITE_ROLES = ['viewer', 'editor', 'share_only'];
 
 export default function SpacePeopleModal({ open, workspace, isOwner, onClose, onLeave }) {
   const { t } = useT();
   const { toast } = useToast();
   const [emails, setEmails] = useState('');
-  const [role, setRole] = useState('viewer'); // 'viewer' | 'editor'
+  // People picked from "people you know" (invited by user id, no email shown).
+  const [pickedPeople, setPickedPeople] = useState([]);
+  const [role, setRole] = useState('viewer'); // 'viewer' | 'editor' | 'share_only'
+  const [distribution, setDistribution] = useState(null);
+  const [distributionLoading, setDistributionLoading] = useState(false);
+  const [distributionError, setDistributionError] = useState('');
+  const [publishOpen, setPublishOpen] = useState(false);
   const [viewPermissions, setViewPermissions] = useState({ ...DEFAULT_SPACE_VIEW_PERMISSIONS });
   const [people, setPeople] = useState(null);
   const [results, setResults] = useState([]);
@@ -59,9 +74,34 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
     setPeople(data);
   }, [workspace?.id]);
 
+  const loadDistribution = useCallback(async () => {
+    if (!workspace?.id || !isOwner) return;
+    setDistributionLoading(true);
+    const { data, error: apiErr } = await getShareDistribution(workspace.id);
+    setDistributionLoading(false);
+    setDistributionError(apiErr ? apiErr.message : '');
+    if (!apiErr) setDistribution(data);
+  }, [workspace?.id, isOwner]);
+
+  useEffect(() => {
+    if (open) loadDistribution();
+  }, [open, loadDistribution]);
+
+  const hasPublishedContent = Boolean(distribution?.publication?.latest_release_no);
+  // Share Only content is published for someone: never before an email is typed
+  // here, or (for later updates) before anyone has been invited.
+  const typedEmails = parseInviteEmails(emails);
+  const hasInvitees = typedEmails.length > 0 || pickedPeople.length > 0;
+  const hasShareRecipients = (distribution?.recipients || []).length > 0;
+  // Set when publishing from the invite form: send to the typed emails right after.
+  const [sendAfterPublish, setSendAfterPublish] = useState(false);
+
   useEffect(() => {
     if (!open) {
+      setPublishOpen(false);
+      setSendAfterPublish(false);
       setEmails('');
+      setPickedPeople([]);
       setResults([]);
       setRole('viewer');
       setViewPermissions({ ...DEFAULT_SPACE_VIEW_PERMISSIONS });
@@ -74,25 +114,37 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
   }, [open, load]);
 
   async function sendInvites(event) {
-    event.preventDefault();
+    event?.preventDefault();
     const list = parseInviteEmails(emails);
-    if (list.length === 0) {
+    if (list.length === 0 && pickedPeople.length === 0) {
       setError(t('invites.emails.hint'));
       return;
     }
     setSending(true);
     setError(null);
-    const { data, error: apiErr } = await inviteToWorkspace(workspace.id, list, role, viewPermissions);
-    setSending(false);
-    if (apiErr) {
-      setError(apiErr.message);
-      return;
+    const rows = [];
+    let firstError = null;
+    if (list.length > 0) {
+      const { data, error: apiErr } = await inviteToWorkspace(workspace.id, list, role, viewPermissions);
+      if (apiErr) firstError = apiErr;
+      else (Array.isArray(data) ? data : []).forEach((row) => rows.push({ key: row.email, label: row.email, status: row.status }));
     }
-    const rows = Array.isArray(data) ? data : [];
+    for (const person of pickedPeople) {
+      const { data, error: apiErr } = await inviteUserToWorkspace(workspace.id, person.id, role, viewPermissions);
+      if (apiErr) {
+        firstError = firstError || apiErr;
+        continue;
+      }
+      rows.push({ key: person.id, label: person.display_name || t('invites.someone'), status: data?.status || 'invalid' });
+    }
+    setSending(false);
+    if (firstError) setError(firstError.message);
     setResults(rows);
     const sent = rows.filter((row) => row.status === 'invited').length;
     if (sent > 0) {
       setEmails('');
+      setPickedPeople([]);
+      if (role === 'share_only') loadDistribution();
       toast({
         title: t('invites.send'),
         description: t('invites.status.invited'),
@@ -168,9 +220,10 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
   const ownerName = people?.owner?.display_name || t('invites.owner');
 
   return (
+    <>
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={publishOpen ? () => {} : onClose}
       title={t('invites.title')}
       description={isOwner ? t('invites.description') : workspace?.name}
       size="lg"
@@ -194,45 +247,41 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
             />
           </Field>
 
+          <InviteSuggestions
+            open={open}
+            selected={pickedPeople}
+            onChange={setPickedPeople}
+            excludeIds={(people?.members || []).map((m) => m.user_id)}
+            t={t}
+          />
+
           {/* Role selector: Viewer (Read-Only) vs Editor (Read/Write) */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-ink-700 dark:text-ink-200">
               {t('invites.permission') || 'Permissions Role'}
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setRole('viewer')}
-                className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition ${
-                  role === 'viewer'
-                    ? 'border-brand-500 bg-brand-50/70 dark:border-brand-400 dark:bg-brand-500/10'
-                    : 'border-ink-200 hover:border-ink-300 dark:border-ink-800 dark:hover:border-ink-700'
-                }`}
-              >
-                <span className="text-xs font-bold text-ink-900 dark:text-white">
-                  {t('invites.role.viewer') || 'Viewer (Read-Only)'}
-                </span>
-                <span className="text-[11px] text-ink-500 dark:text-ink-400">
-                  {t('invites.role.viewer.desc') || 'Can view & download, cannot edit/delete'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRole('editor')}
-                className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition ${
-                  role === 'editor'
-                    ? 'border-brand-500 bg-brand-50/70 dark:border-brand-400 dark:bg-brand-500/10'
-                    : 'border-ink-200 hover:border-ink-300 dark:border-ink-800 dark:hover:border-ink-700'
-                }`}
-              >
-                <span className="text-xs font-bold text-ink-900 dark:text-white">
-                  {t('invites.role.editor') || 'Editor (Read/Write)'}
-                </span>
-                <span className="text-[11px] text-ink-500 dark:text-ink-400">
-                  {t('invites.role.editor.desc') || 'Full access to tasks, files, notes'}
-                </span>
-              </button>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {INVITE_ROLES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={role === value}
+                  onClick={() => setRole(value)}
+                  className={`flex flex-col items-start rounded-xl border p-2.5 text-start transition ${
+                    role === value
+                      ? 'border-brand-500 bg-brand-50/70 dark:border-brand-400 dark:bg-brand-500/10'
+                      : 'border-ink-200 hover:border-ink-300 dark:border-ink-800 dark:hover:border-ink-700'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-ink-900 dark:text-white">
+                    {value === 'share_only' && <Copy className="size-3.5" />}
+                    {t(`invites.role.${value}`)}
+                  </span>
+                  <span className="text-[11px] text-ink-500 dark:text-ink-400">
+                    {t(`invites.role.${value}.desc`)}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
 
@@ -245,14 +294,38 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
             />
           )}
 
-          <Button type="submit" icon={Mail} loading={sending}>
+          {role === 'share_only' && (
+            <div className="space-y-2">
+              <Alert tone="info">{t('share.explain')}</Alert>
+              {!hasPublishedContent && !distributionLoading && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
+                  <span>{hasInvitees ? t('share.needPublish') : t('share.needEmailFirst')}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    icon={Upload}
+                    disabled={!hasInvitees}
+                    onClick={() => {
+                      setSendAfterPublish(true);
+                      setPublishOpen(true);
+                    }}
+                  >
+                    {t('share.publish.open')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <Button type="submit" icon={Mail} loading={sending} disabled={role === 'share_only' && !hasPublishedContent}>
             {t('invites.send')}
           </Button>
           {results.length > 0 && (
             <ul className="space-y-1 text-sm">
               {results.map((row) => (
-                <li key={row.email} className="flex items-center justify-between gap-3 text-ink-600 dark:text-ink-300">
-                  <span className="truncate">{row.email}</span>
+                <li key={row.key} className="flex items-center justify-between gap-3 text-ink-600 dark:text-ink-300">
+                  <span className="truncate">{row.label}</span>
                   <span className="shrink-0 text-xs font-semibold">{t(STATUS_KEYS[row.status] || 'invites.status.invalid')}</span>
                 </li>
               ))}
@@ -270,7 +343,7 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
         <div className="space-y-5">
           <section>
             <h3 className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('invites.owner')}</h3>
-            <PersonRow name={ownerName} role={t('invites.owner')} />
+            <PersonRow name={ownerName} avatarUrl={people?.owner?.avatar_url || ''} role={t('invites.owner')} />
           </section>
 
           <section>
@@ -283,6 +356,7 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
                   <li key={member.user_id}>
                     <PersonRow
                       name={member.display_name || t('invites.member')}
+                      avatarUrl={member.avatar_url || ''}
                       role={t(member.role === 'editor' ? 'invites.role.editor' : 'invites.role.viewer')}
                       action={
                         isOwner ? (
@@ -378,7 +452,7 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
                   <li key={invite.id}>
                     <PersonRow
                       name={invite.email}
-                      role={t('invites.pending')}
+                      role={`${t('invites.pending')} · ${t(`invites.role.${INVITE_ROLES.includes(invite.role) ? invite.role : 'viewer'}`)}`}
                       action={
                         <Button
                           size="sm"
@@ -395,6 +469,20 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
                 ))}
               </ul>
             </section>
+          )}
+
+          {isOwner && (
+            <ShareOnlyDistribution
+              distribution={distribution}
+              loading={distributionLoading}
+              error={distributionError}
+              onPublish={() => {
+                setSendAfterPublish(false);
+                setPublishOpen(true);
+              }}
+              canPublish={hasShareRecipients}
+              t={t}
+            />
           )}
 
           {!isOwner && (
@@ -421,15 +509,31 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
         </div>
       )}
     </Modal>
+    {isOwner && (
+      <PublishShareModal
+        open={open && publishOpen}
+        workspace={workspace}
+        onClose={() => {
+          setPublishOpen(false);
+          setSendAfterPublish(false);
+        }}
+        onPublished={async () => {
+          await loadDistribution();
+          if (sendAfterPublish) {
+            setSendAfterPublish(false);
+            await sendInvites();
+          }
+        }}
+      />
+    )}
+    </>
   );
 }
 
-function PersonRow({ name, role, action }) {
+function PersonRow({ name, avatarUrl = '', role, action }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-ink-50 px-3 py-2 dark:bg-ink-800/60">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">
-        {(name || '?').slice(0, 1).toUpperCase()}
-      </span>
+      <Avatar name={name || '?'} src={avatarUrl} size="sm" className="ring-0" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-ink-900 dark:text-white">{name}</span>
       </span>

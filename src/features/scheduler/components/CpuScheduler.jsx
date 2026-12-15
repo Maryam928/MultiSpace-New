@@ -327,7 +327,7 @@ export default function CpuScheduler({
                   type="button"
                   onClick={() => handleQuantumChange(safeQuantum - 1)}
                   className="grid size-7 place-items-center rounded-lg bg-white text-xs font-bold text-ink-700 ring-1 ring-ink-200 transition hover:bg-brand-50 hover:text-brand-600 dark:bg-ink-900 dark:text-ink-200 dark:ring-ink-700"
-                  aria-label="Decrease quantum"
+                  aria-label={t('ui.decrease_quantum')}
                 >
                   -
                 </button>
@@ -344,7 +344,7 @@ export default function CpuScheduler({
                   type="button"
                   onClick={() => handleQuantumChange(safeQuantum + 1)}
                   className="grid size-7 place-items-center rounded-lg bg-white text-xs font-bold text-ink-700 ring-1 ring-ink-200 transition hover:bg-brand-50 hover:text-brand-600 dark:bg-ink-900 dark:text-ink-200 dark:ring-ink-700"
-                  aria-label="Increase quantum"
+                  aria-label={t('ui.increase_quantum')}
                 >
                   +
                 </button>

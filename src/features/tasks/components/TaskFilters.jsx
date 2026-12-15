@@ -4,27 +4,29 @@ import SearchInput from '../../../components/ui/SearchInput';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
 import { Select } from '../../../components/ui/FormControls';
 import { PRIORITIES } from '../../../lib/constants';
+import { useT } from '../../../contexts/LanguageContext';
 
 export const SORT_OPTIONS = [
-  { value: 'priority', label: 'Sort: Priority' },
-  { value: 'due', label: 'Sort: Due date' },
-  { value: 'duration', label: 'Sort: Duration' },
-  { value: 'title', label: 'Sort: Title' },
+  { value: 'priority', label: 'Sort: Priority', key: 'tasks.sort.priority' },
+  { value: 'due', label: 'Sort: Due date', key: 'tasks.sort.due' },
+  { value: 'duration', label: 'Sort: Duration', key: 'tasks.sort.duration' },
+  { value: 'title', label: 'Sort: Title', key: 'tasks.sort.title' },
 ];
 
 /** Search, status, priority, sort and view controls for the task list. */
 export default function TaskFilters({ filters, onChange, counts, view, onViewChange, spaceOptions }) {
+  const { t } = useT();
   const set = (patch) => onChange({ ...filters, ...patch });
   const views = [
-    { value: 'board', label: 'Board', icon: LayoutGrid },
-    { value: 'list', label: 'List', icon: List },
-    { value: 'table', label: 'Table', icon: Table },
-    { value: 'calendar', label: 'Calendar', icon: Calendar },
+    { value: 'board', label: t('tasks.view.board'), icon: LayoutGrid },
+    { value: 'list', label: t('tasks.view.list'), icon: List },
+    { value: 'table', label: t('tasks.view.table'), icon: Table },
+    { value: 'calendar', label: t('tasks.view.calendar'), icon: Calendar },
   ];
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="View">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('tasks.filter.view')}>
           {views.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -44,33 +46,33 @@ export default function TaskFilters({ filters, onChange, counts, view, onViewCha
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SearchInput value={filters.query} onChange={(query) => set({ query })} placeholder="Search tasks…" className="w-full sm:w-56" aria-label="Search tasks" />
+          <SearchInput value={filters.query} onChange={(query) => set({ query })} placeholder={t('tasks.search')} className="w-full sm:w-56" aria-label={t('tasks.search')} />
           {spaceOptions && (
-            <Select aria-label="Filter by space" value={filters.space} onChange={(e) => set({ space: e.target.value })} options={spaceOptions} className="w-auto! min-w-36" />
+            <Select aria-label={t('tasks.filter.bySpace')} value={filters.space} onChange={(e) => set({ space: e.target.value })} options={spaceOptions} className="w-auto! min-w-36" />
           )}
           <Select
-            aria-label="Filter by priority"
+            aria-label={t('tasks.filter.byPriority')}
             value={filters.priority}
             onChange={(e) => set({ priority: e.target.value })}
-            options={[{ value: 'all', label: 'All priorities' }, ...PRIORITIES.map((p) => ({ value: String(p.value), label: `P${p.value} · ${p.label}` }))]}
+            options={[{ value: 'all', label: t('tasks.filter.allPriority') }, ...PRIORITIES.map((p) => ({ value: String(p.value), label: `P${p.value} · ${t(`tasks.priorityLevel.${p.value}`)}` }))]}
             className="w-auto! min-w-36"
           />
-          <Select aria-label="Sort tasks" value={filters.sort} onChange={(e) => set({ sort: e.target.value })} options={SORT_OPTIONS} className="w-auto! min-w-36" />
+          <Select aria-label={t('tasks.sort.label')} value={filters.sort} onChange={(e) => set({ sort: e.target.value })} options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.key) }))} className="w-auto! min-w-36" />
         </div>
       </div>
       {(view === 'list' || view === 'table') && (
         <div className="overflow-x-auto">
           <SegmentedControl
-            label="Status"
+            label={t('tasks.filter.status')}
             size="sm"
             value={filters.status}
             onChange={(status) => set({ status })}
             options={[
-              { value: 'all', label: 'All', count: counts.all },
-              { value: 'todo', label: 'To do', count: counts.todo },
-              { value: 'in_progress', label: 'In progress', count: counts.in_progress },
-              { value: 'done', label: 'Done', count: counts.done },
-              { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+              { value: 'all', label: t('tasks.filter.all'), count: counts.all },
+              { value: 'todo', label: t('tasks.status.todo'), count: counts.todo },
+              { value: 'in_progress', label: t('tasks.status.in_progress'), count: counts.in_progress },
+              { value: 'done', label: t('tasks.status.done'), count: counts.done },
+              { value: 'cancelled', label: t('tasks.status.cancelled'), count: counts.cancelled },
             ]}
           />
         </div>

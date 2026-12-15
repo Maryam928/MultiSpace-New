@@ -6,6 +6,7 @@ import ProgressBar from '../../../components/ui/ProgressBar';
 import { Input, Select } from '../../../components/ui/FormControls';
 import { MINUTE_MS, toMs } from '../../../lib/planning';
 import { cn } from '../../../utils/cn';
+import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 const OPEN = (task) => !['done', 'cancelled', 'canceled'].includes(String(task?.status || 'todo'));
 
@@ -235,7 +236,7 @@ export default function EventDetailsModal({
                     className="sm:col-span-3"
                     value={space}
                     onChange={(e) => setSpace(e.target.value)}
-                    options={[{ value: '', label: t('schedule.prep.space') }, ...spaceChoices.map((w) => ({ value: w.id, label: w.name }))]}
+                    options={[{ value: '', label: t('schedule.prep.space') }, ...spaceChoices.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) }))]}
                   />
                 )}
               </form>

@@ -86,7 +86,7 @@ export default function SmartPlanner({
 }) {
   const { t, lang } = useT();
   const { toast } = useToast();
-  const { user, displayName } = useAuth();
+  const { user, displayName, avatarUrl } = useAuth();
   const { getSpace, workspaces, refreshWorkspaces } = useWorkspaces();
   const navigate = useNavigate();
   const { people: spacePeople } = useSpacePeople(scoped ? workspaceId : null);
@@ -98,24 +98,30 @@ export default function SmartPlanner({
       .filter((id) => id && authorizedIds.has(id)))].sort();
   }, [scheduleTasks, workspaces]);
   const [globalSpacePeople, setGlobalSpacePeople] = useState(() => new Map());
+  const [globalSpaceAvatars, setGlobalSpaceAvatars] = useState(() => new Map());
   useEffect(() => {
     let active = true;
     if (scoped || scheduleWorkspaceIds.length === 0) {
       setGlobalSpacePeople(new Map());
+      setGlobalSpaceAvatars(new Map());
       return () => { active = false; };
     }
     Promise.all(scheduleWorkspaceIds.map((id) => listSpacePeople(id)))
       .then((results) => {
         if (!active) return;
         const names = new Map();
+        const avatars = new Map();
         for (const { data, error } of results) {
           if (error || !data) continue;
           if (data.owner?.user_id && data.owner.display_name) names.set(String(data.owner.user_id), data.owner.display_name);
+          if (data.owner?.user_id && data.owner.avatar_url) avatars.set(String(data.owner.user_id), data.owner.avatar_url);
           for (const member of data.members || []) {
             if (member?.user_id && member.display_name) names.set(String(member.user_id), member.display_name);
+            if (member?.user_id && member.avatar_url) avatars.set(String(member.user_id), member.avatar_url);
           }
         }
         setGlobalSpacePeople(names);
+        setGlobalSpaceAvatars(avatars);
       })
       .catch(() => {
         if (active) setGlobalSpacePeople(new Map());
@@ -131,6 +137,16 @@ export default function SmartPlanner({
     }
     return names;
   }, [globalSpacePeople, spacePeople, user?.id, displayName]);
+  // Profile photos (when set) for the same people; initials are the fallback.
+  const assigneeAvatars = useMemo(() => {
+    const avatars = new Map(globalSpaceAvatars);
+    if (spacePeople?.owner?.user_id && spacePeople.owner.avatar_url) avatars.set(String(spacePeople.owner.user_id), spacePeople.owner.avatar_url);
+    for (const member of spacePeople?.members || []) {
+      if (member?.user_id && member.avatar_url) avatars.set(String(member.user_id), member.avatar_url);
+    }
+    if (user?.id && avatarUrl) avatars.set(String(user.id), avatarUrl);
+    return avatars;
+  }, [globalSpaceAvatars, spacePeople, user?.id, avatarUrl]);
   const canWriteSpace = (id) => {
     if (readOnly) return false;
     const space = getSpace?.(id);
@@ -429,9 +445,9 @@ export default function SmartPlanner({
   };
 
   const saveTask = async (form, initialTask) => {
-    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     if (initialTask) {
-      if (!canManageScheduleTask(initialTask)) return { error: new Error('Assign this task to yourself before editing it.') };
+      if (!canManageScheduleTask(initialTask)) return { error: new Error(t('ui.assign_this_task_to_yourself_before_editing_it')) };
       const { data: updated, error } = await updateTask(initialTask.id, user.id, {
         title: form.title,
         description: form.description,
@@ -493,19 +509,19 @@ export default function SmartPlanner({
     refreshWorkspaces?.(true);
   };
   const confirmDeleteTask = async (task) => {
-    if (!canManageScheduleTask(task)) return { error: new Error('Assign this task to yourself before deleting it.') };
+    if (!canManageScheduleTask(task)) return { error: new Error(t('ui.assign_this_task_to_yourself_before_deleting_it')) };
     const { error } = await softDeleteTask(task, user?.id);
     if (error) return { error };
     setTasks((prev) => prev.filter((item) => item.id !== task.id));
     setDeletingTask(null);
     setSelectedTaskId(null);
     refreshWorkspaces?.(true);
-    toast({ title: 'Task moved to trash', type: 'success' });
+    toast({ title: t('ui.task_moved_to_trash'), type: 'success' });
     return { error: null };
   };
 
   const changeMyAssignment = async (task, remove = false) => {
-    if (readOnly || !canWriteSpace(task?.workspace_id)) return { error: new Error('This Space is read-only.') };
+    if (readOnly || !canWriteSpace(task?.workspace_id)) return { error: new Error(t('ui.this_space_is_readonly')) };
     const result = remove
       ? await removeMyTaskAssignment(task, user?.id)
       : await assignTaskToMe(task, user?.id);
@@ -522,15 +538,15 @@ export default function SmartPlanner({
   };
 
   const togglePin = async (block) => {
-    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
-    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error('Only the task assignees can change its schedule.') };
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
+    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error(t('ui.only_the_task_assignees_can_change_its_schedule')) };
     const res = block.pinned ? await data.unpin(block.pinId) : await data.pin(block);
     if (res.error) toast({ title: t(block.pinned ? 'planner.pin.unpinError' : 'planner.pin.error'), description: res.error.message, type: 'error' });
     return res;
   };
   const moveTask = async (block) => {
-    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
-    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error('Only the task assignees can change its schedule.') };
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
+    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error(t('ui.only_the_task_assignees_can_change_its_schedule')) };
     const res = await data.pin(block);
     if (res.error) toast({ title: t('schedule.task.move.error'), description: res.error.message, type: 'error' });
     else toast({ title: t('schedule.task.move.done'), type: 'success' });
@@ -538,7 +554,7 @@ export default function SmartPlanner({
   };
 
   const saveEvent = async (payload, id) => {
-    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     const res = await data.saveEvent(payload, id);
     if (res.error) return res;
     toast({ title: id ? t('schedule.event.saved') : t('schedule.event.created'), type: 'success' });
@@ -548,9 +564,9 @@ export default function SmartPlanner({
   const selectedEvent = data.events.find((e) => String(e.id) === String(selectedEventId)) || null;
 
   const createPrepTask = async ({ title, minutes, workspaceId: target }) => {
-    if (readOnly || !canWriteSpace(target)) return { error: new Error('This Space schedule is read-only.') };
+    if (readOnly || !canWriteSpace(target)) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     const eventStart = toMs(selectedEvent?.starts_at);
-    if (eventStart === null) return { error: new Error('A preparation task needs a valid event time.') };
+    if (eventStart === null) return { error: new Error(t('ui.a_preparation_task_needs_a_valid_event_time')) };
     const prepLead = Math.max(0, Number(selectedEvent.prep_lead_minutes) || 0);
     const deadline = new Date(eventStart - prepLead * MINUTE_MS).toISOString();
     const { data: created, error } = await createTask({ userId: user.id, workspaceId: target, title, status: 'todo', priority: 3, estimatedMinutes: minutes, deadline });
@@ -568,13 +584,13 @@ export default function SmartPlanner({
     return { data: created };
   };
   const linkTask = async (taskId) => {
-    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     const res = await data.linkPrep(selectedEvent.id, taskId);
     if (res.error) toast({ title: t('schedule.prep.linkError'), description: res.error.message, type: 'error' });
     return res;
   };
   const unlinkTask = async (taskId) => {
-    if (readOnly) return { error: new Error('This Space schedule is read-only.') };
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     const res = await data.unlinkPrep(taskId);
     if (res.error) toast({ title: t('schedule.prep.unlinkError'), description: res.error.message, type: 'error' });
     return res;
@@ -730,6 +746,7 @@ export default function SmartPlanner({
           sessionLabel={sessionLabel}
           tasksById={tasksById}
           assigneeNames={assigneeNames}
+          assigneeAvatars={assigneeAvatars}
           currentUserId={user?.id}
           currentUserLabel={t('invites.you')}
           teamTasks={scoped ? teammateTasks : []}

@@ -69,14 +69,14 @@ export default function AppShell() {
 
       {/* Mobile drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t('ui.navigation')}>
           <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
           <aside className="absolute inset-y-0 start-0 w-72 max-w-[85vw] animate-slide-in bg-white shadow-lift dark:bg-ink-900">
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
               className="absolute end-3 top-5 z-10 rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-800"
-              aria-label="Close navigation"
+              aria-label={t('ui.close_navigation')}
             >
               <X className="size-5" />
             </button>

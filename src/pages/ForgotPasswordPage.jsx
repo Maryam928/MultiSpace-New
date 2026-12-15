@@ -8,8 +8,10 @@ import { Field, Input } from '../components/ui/FormControls';
 import { useAuth } from '../contexts/AuthContext';
 import { friendlyAuthError } from '../lib/authErrors';
 import { validateEmail } from '../lib/validation';
+import { useT } from '../contexts/LanguageContext';
 
 export default function ForgotPasswordPage() {
+  const { t } = useT();
   const { requestPasswordReset } = useAuth();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
@@ -51,12 +53,12 @@ export default function ForgotPasswordPage() {
     return (
       <AuthLayout
         icon={MailCheck}
-        title="Check your email"
+        title={t('ui.check_your_email')}
         subtitle={`If an account exists for ${sentTo}, we’ve sent a link to reset the password.`}
         footer={backToLogin}
       >
         <Alert tone="info">
-          The link works for a limited time and must be opened in this same browser. Nothing arrived after a few minutes? Check your
+          {t('ui.the_link_works_for_a_limited_time_and_must_be_op')}
           spam folder, or{' '}
           <button type="button" onClick={() => setSentTo('')} className="font-semibold underline">
             try again
@@ -70,13 +72,13 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       icon={KeyRound}
-      title="Forgot your password?"
-      subtitle="Enter your email and we’ll send you a link to choose a new one."
+      title={t('ui.forgot_your_password')}
+      subtitle={t('ui.enter_your_email_and_well_send_you_a_link_to_cho')}
       footer={backToLogin}
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError && <Alert tone="error">{formError}</Alert>}
-        <Field label="Email" htmlFor="forgot-email" error={error}>
+        <Field label={t('ui.email')} htmlFor="forgot-email" error={error}>
           <Input
             id="forgot-email"
             type="email"

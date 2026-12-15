@@ -811,7 +811,8 @@ export default function ChatPage() {
                             <p className="font-semibold">{t('chat.share.eventTitle')}</p>
                             <p className="break-words">{share.workspace_name}</p>
                             <p className="text-xs text-ink-600 dark:text-ink-300">{t('chat.share.participants', { sender, recipient })}</p>
-                            <p className="text-xs text-ink-600 dark:text-ink-300">{t('chat.share.eventPermission', { permission: t(share.role === 'editor' ? 'chat.share.editor' : 'chat.share.viewer') })}</p>
+                            <p className="text-xs text-ink-600 dark:text-ink-300">{t('chat.share.eventPermission', { permission: t(share.role === 'share_only' ? 'chat.share.shareOnly' : share.role === 'editor' ? 'chat.share.editor' : 'chat.share.viewer') })}</p>
+                            {share.role === 'share_only' && <p className="text-xs text-ink-600 dark:text-ink-300">{t('chat.share.eventShareOnly')}</p>}
                             <p className="text-xs font-medium">{t(`chat.share.status.${share.invite_status}`)}</p>
                           </div>
                         </div>

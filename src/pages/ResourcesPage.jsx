@@ -36,15 +36,19 @@ import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useT } from '../contexts/LanguageContext';
+import { workspaceChoiceLabel } from '../lib/workspaceLabels';
 import { calculateRealResourceMetrics } from '../services/resources.service';
 import { STORAGE_QUOTA_BYTES } from '../lib/constants';
 import { formatBytes, formatMinutes } from '../utils/format';
 
 const DATE_RANGE_OPTIONS = [
-  { value: '7', label: 'Last 7 days' },
-  { value: '14', label: 'Last 14 days' },
-  { value: '30', label: 'Last 30 days' },
+  { value: '7', key: 'resources.range.7' },
+  { value: '14', key: 'resources.range.14' },
+  { value: '30', key: 'resources.range.30' },
 ];
+
+const SPACE_KINDS = ['study', 'coding', 'work', 'personal', 'custom'];
+const spaceKindLabel = (type, t) => (SPACE_KINDS.includes(type) ? t(`spaces.kind.${type}`) : type);
 
 /**
  * Resource Dashboard: Real-time overview of application resource usage across workspaces.
@@ -102,7 +106,7 @@ export default function ResourcesPage() {
     return (
       <div className="flex min-h-64 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
         <Spinner className="size-8 text-brand-500" />
-        <span className="ms-3 text-sm text-ink-500">Loading resources data…</span>
+        <span className="ms-3 text-sm text-ink-500">{t('resources.loading')}</span>
       </div>
     );
   }
@@ -111,8 +115,8 @@ export default function ResourcesPage() {
     return (
       <EmptyState
         icon={Layers}
-        title="No workspaces found"
-        description="Create your first space to begin monitoring real storage, tasks, and file usage."
+        title={t('resources.noSpaces')}
+        description={t('resources.noSpacesHint')}
       />
     );
   }
@@ -132,14 +136,14 @@ export default function ResourcesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-ink-900 dark:text-white">
-              {workspace?.name} Resources
+              {t('resources.scopedTitle', { space: workspace?.name || '' })}
             </h2>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              Live storage, task completion, and file analytics for this space
+              {t('resources.scopedHint')}
             </p>
           </div>
           <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadMetrics}>
-            Refresh
+            {t('common.refresh')}
           </Button>
         </div>
       ) : (
@@ -159,17 +163,17 @@ export default function ResourcesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink-200/80 bg-white p-3.5 shadow-2xs dark:border-ink-800 dark:bg-ink-900">
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-400">
-            <Filter className="size-3.5" /> Workspace:
+            <Filter className="size-3.5" /> {t('resources.filterSpace')}
           </span>
           <select
             value={selectedSpaceId}
             onChange={(e) => setSelectedSpaceId(e.target.value)}
             className="h-8 rounded-xl border border-ink-200 bg-ink-50 px-3 text-xs font-semibold text-ink-800 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-800 dark:text-ink-100"
           >
-            <option value="all">All Spaces ({workspaces.length})</option>
+            <option value="all">{t('resources.allSpaces', { n: workspaces.length })}</option>
             {workspaces.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.name} ({w.type})
+                {workspaceChoiceLabel(w, t('invites.shared'))} ({spaceKindLabel(w.type, t)})
               </option>
             ))}
           </select>
@@ -177,7 +181,7 @@ export default function ResourcesPage() {
 
         <div className="flex items-center gap-2">
           <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-400">
-            <Calendar className="size-3.5" /> Activity Period:
+            <Calendar className="size-3.5" /> {t('resources.period')}
           </span>
           <select
             value={dateRange}
@@ -186,7 +190,7 @@ export default function ResourcesPage() {
           >
             {DATE_RANGE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.key)}
               </option>
             ))}
           </select>
@@ -198,36 +202,36 @@ export default function ResourcesPage() {
         {/* Metric 1 & 7: Storage Used */}
         <StatCard
           icon={HardDrive}
-          label="Storage Used"
+          label={t('resources.storageUsed')}
           value={formatBytes(storageUsed)}
-          hint={`${formatBytes(STORAGE_QUOTA_BYTES - storageUsed)} remaining (${storageQuotaPct.toFixed(1)}% of quota)`}
+          hint={t('resources.storageHint', { left: formatBytes(STORAGE_QUOTA_BYTES - storageUsed), pct: storageQuotaPct.toFixed(1) })}
           tone="brand"
         />
 
         {/* Metric 2 & 4: Total & Pending Tasks */}
         <StatCard
           icon={Clock}
-          label="Pending Tasks"
+          label={t('resources.pending')}
           value={metrics?.tasksPending ?? 0}
-          hint={`out of ${metrics?.tasksTotal ?? 0} total tasks`}
+          hint={t('resources.pendingHint', { n: metrics?.tasksTotal ?? 0 })}
           tone="sky"
         />
 
         {/* Metric 3: Completed Tasks */}
         <StatCard
           icon={CheckCircle2}
-          label="Tasks Completed"
+          label={t('resources.completed')}
           value={metrics?.tasksCompleted ?? 0}
-          hint={`${completionPct}% overall completion`}
+          hint={t('resources.completedHint', { pct: completionPct })}
           tone="mint"
         />
 
         {/* Metric 5 & 6: Files & Archives */}
         <StatCard
           icon={FolderOpen}
-          label="Uploaded Files"
+          label={t('resources.files')}
           value={metrics?.filesCount ?? 0}
-          hint={`${formatBytes(metrics?.filesBytes ?? 0)} in storage`}
+          hint={t('resources.filesHint', { size: formatBytes(metrics?.filesBytes ?? 0) })}
           tone="peach"
         />
       </div>
@@ -275,8 +279,8 @@ export default function ResourcesPage() {
       {/* Per-Space Detailed Breakdown List */}
       <Card>
         <CardHeader
-          title={selectedSpaceId === 'all' ? 'Storage & Task Usage by Space' : `${activeSpace?.name} Detailed Breakdown`}
-          subtitle="Real measurements calculated from Supabase files, code versions, and tasks"
+          title={selectedSpaceId === 'all' ? t('resources.usageAll') : t('resources.usageOne', { space: activeSpace?.name || '' })}
+          subtitle={t('resources.usageHint')}
           icon={Layers}
         />
         <div className="space-y-5">
@@ -296,18 +300,18 @@ export default function ResourcesPage() {
                     <span className="font-semibold text-sm text-ink-900 dark:text-white">
                       {s.name}
                     </span>
-                    <p className="text-xs text-ink-400 capitalize">{s.type} space</p>
+                    <p className="text-xs text-ink-400">{t('resources.spaceType', { type: spaceKindLabel(s.type, t) })}</p>
                   </div>
                 </div>
 
                 {/* Storage Bar */}
                 <div>
                   <div className="mb-1 flex justify-between text-xs text-ink-600 dark:text-ink-300">
-                    <span className="font-medium">Total Storage</span>
+                    <span className="font-medium">{t('resources.totalStorage')}</span>
                     <span>
                       {formatBytes(spaceBytes)}{' '}
                       <span className="text-ink-400 text-[11px]">
-                        ({s.filesCount} files{s.vaultBytes > 0 ? ` + ${formatBytes(s.vaultBytes)} code` : ''})
+                        ({t('resources.filesCount', { n: s.filesCount })}{s.vaultBytes > 0 ? ` + ${t('resources.codeSize', { size: formatBytes(s.vaultBytes) })}` : ''})
                       </span>
                     </span>
                   </div>
@@ -315,23 +319,23 @@ export default function ResourcesPage() {
                     value={Math.max(2, spaceQuotaPct * 5)}
                     color="brand"
                     size="sm"
-                    label={`${s.name} storage`}
+                    label={t('resources.storageOf', { space: s.name })}
                   />
                 </div>
 
                 {/* Task Progress Bar */}
                 <div>
                   <div className="mb-1 flex justify-between text-xs text-ink-600 dark:text-ink-300">
-                    <span className="font-medium">Task Progress</span>
+                    <span className="font-medium">{t('resources.taskProgress')}</span>
                     <span>
-                      {s.tasksCompleted} / {s.tasksTotal} done ({Math.round(taskPct)}%)
+                      {t('resources.doneOf', { done: s.tasksCompleted, total: s.tasksTotal, pct: Math.round(taskPct) })}
                     </span>
                   </div>
                   <ProgressBar
                     value={taskPct}
                     color="mint"
                     size="sm"
-                    label={`${s.name} tasks completed`}
+                    label={t('resources.tasksOf', { space: s.name })}
                   />
                 </div>
               </div>
@@ -345,10 +349,10 @@ export default function ResourcesPage() {
             <ShieldCheck className="size-5 shrink-0 text-sky-600 dark:text-sky-400 mt-0.5" />
             <div className="space-y-1">
               <p className="text-xs font-semibold text-sky-950 dark:text-sky-200">
-                Application-Level Resource Analytics
+                {t('resources.noticeTitle')}
               </p>
               <p className="text-xs leading-relaxed text-sky-800 dark:text-sky-300">
-                All numbers shown in this dashboard reflect <strong>real database records</strong> (tasks, files, and Code Vault archives) stored in your Supabase project. MultiSpace runs inside your web browser and does not claim to measure or monitor your computer’s physical CPU or RAM hardware.
+                {t('resources.noticeBody')}
               </p>
             </div>
           </div>

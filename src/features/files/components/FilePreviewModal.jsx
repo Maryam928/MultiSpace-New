@@ -6,8 +6,10 @@ import Spinner from '../../../components/ui/Spinner';
 import FileTypeIcon, { fileKind } from './FileTypeIcon';
 import { getSignedFileUrl } from '../../../services/files.service';
 import { formatBytes } from '../../../utils/format';
+import { useT } from '../../../contexts/LanguageContext';
 
 export default function FilePreviewModal({ file, open, onClose, onDownload }) {
+  const { t } = useT();
   const [signedUrl, setSignedUrl] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -16,7 +18,7 @@ export default function FilePreviewModal({ file, open, onClose, onDownload }) {
   useEffect(() => {
     if (open && file) {
       if (!file.storage_path) {
-        setError('No storage path found for this file.');
+        setError(t('ui.no_storage_path_found_for_this_file'));
         setLoading(false);
         return;
       }
@@ -82,18 +84,18 @@ export default function FilePreviewModal({ file, open, onClose, onDownload }) {
               className="inline-flex items-center gap-1.5 text-xs text-brand-600 hover:underline dark:text-brand-300"
             >
               <ExternalLink className="size-3.5" />
-              <span>Open in new tab</span>
+              <span>{t('ui.open_in_new_tab')}</span>
             </a>
           )}
           <div className="flex items-center gap-2 ms-auto">
             <Button variant="ghost" onClick={onClose}>
-              Close
+              {t('ui.close')}
             </Button>
             <Button
               icon={Download}
               onClick={() => onDownload?.(file)}
             >
-              Download
+              {t('ui.download')}
             </Button>
           </div>
         </div>
@@ -103,13 +105,13 @@ export default function FilePreviewModal({ file, open, onClose, onDownload }) {
         {loading ? (
           <div className="flex flex-col items-center justify-center p-8 text-center">
             <Spinner className="size-8 text-brand-500 mb-2" />
-            <p className="text-xs text-ink-500">Generating secure preview…</p>
+            <p className="text-xs text-ink-500">{t('ui.generating_secure_preview')}</p>
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-rose-600 dark:text-rose-400">
             <AlertCircle className="size-8 mb-2 opacity-80" />
             <p className="font-semibold">{error}</p>
-            <p className="text-ink-400 mt-1">You can still attempt to download the file directly.</p>
+            <p className="text-ink-400 mt-1">{t('ui.you_can_still_attempt_to_download_the_file_direc')}</p>
           </div>
         ) : isImage && signedUrl ? (
           <div className="max-h-[60vh] overflow-hidden rounded-2xl flex items-center justify-center bg-ink-950/5 p-2 dark:bg-ink-950/40">
@@ -147,7 +149,7 @@ export default function FilePreviewModal({ file, open, onClose, onDownload }) {
               variant="secondary"
               onClick={() => onDownload?.(file)}
             >
-              Download to View
+              {t('ui.download_to_view')}
             </Button>
           </div>
         )}

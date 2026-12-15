@@ -3,9 +3,11 @@ import { ArrowLeftRight, GitCompare, Calendar } from 'lucide-react';
 import Card, { CardHeader } from '../../../components/ui/Card';
 import { Select } from '../../../components/ui/FormControls';
 import { formatShortDate, formatRelative } from '../../../utils/format';
+import { useT } from '../../../contexts/LanguageContext';
 
 /** Pick two versions and read their changelogs side by side. */
 export default function ChangelogCompare({ versions = [] }) {
+  const { t } = useT();
   const [a, setA] = useState('');
   const [b, setB] = useState('');
 
@@ -32,8 +34,8 @@ export default function ChangelogCompare({ versions = [] }) {
   return (
     <Card>
       <CardHeader
-        title="Compare Changelogs"
-        subtitle="Side-by-side release notes comparison across project versions"
+        title={t('ui.compare_changelogs')}
+        subtitle={t('ui.sidebyside_release_notes_comparison_across_proje')}
         icon={ArrowLeftRight}
       />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -70,7 +72,7 @@ export default function ChangelogCompare({ versions = [] }) {
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-ink-400">Select a version above to view notes.</p>
+              <p className="text-xs text-ink-400">{t('ui.select_a_version_above_to_view_notes')}</p>
             )}
           </div>
         ))}

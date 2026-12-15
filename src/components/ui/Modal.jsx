@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { useT } from '../../contexts/LanguageContext';
 
 /**
  * Centered dialog with a blurred backdrop. Closes on Escape or backdrop click.
@@ -11,6 +12,7 @@ import { cn } from '../../utils/cn';
 const EXIT_MS = 160;
 
 export default function Modal({ open, onClose, title, description, children, footer, size = 'md' }) {
+  const { t } = useT();
   // Keep the dialog mounted briefly after `open` turns false so it can animate out.
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
@@ -63,7 +65,7 @@ export default function Modal({ open, onClose, title, description, children, foo
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-ink-400 transition hover:bg-ink-100 hover:text-ink-800 dark:hover:bg-ink-800 dark:hover:text-white"
-            aria-label="Close dialog"
+            aria-label={t('ui.close_dialog')}
           >
             <X className="size-5" />
           </button>

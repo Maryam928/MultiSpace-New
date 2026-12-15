@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Logo } from './Logo';
 import useActiveSpaceMark from './useActiveSpaceMark';
-import { ChevronDown, ChevronsLeft, Plus, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, EyeOff, Plus, Sparkles } from 'lucide-react';
 import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { useChatNotifications } from '../../contexts/ChatNotificationsContext';
@@ -112,15 +112,17 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
         >
           <span className={cn('size-2 shrink-0 rounded-full', w.is_suspended ? 'bg-amber-400' : accent.solid)} />
           <span className="min-w-0 flex-1 truncate">{w.name}</span>
+          {w.is_isolated && <EyeOff className="size-3 shrink-0 text-ink-400" aria-label={t('spacePrefs.isolatedBadge')} />}
           <span className="text-[11px] text-ink-400">{assignedOpenCount}</span>
         </NavLink>
       </li>
     );
   };
 
-  const ownedSpaces = workspaces.filter((w) => w.my_role !== 'editor' && w.my_role !== 'viewer' && !w.is_readonly);
-  const editorSpaces = workspaces.filter((w) => w.my_role === 'editor' && !w.is_readonly);
-  const viewerSpaces = workspaces.filter((w) => w.my_role === 'viewer' || w.is_readonly);
+  // Grouped by role (a suspended Space is read-only for a while but keeps its group).
+  const ownedSpaces = workspaces.filter((w) => w.my_role !== 'editor' && w.my_role !== 'viewer');
+  const editorSpaces = workspaces.filter((w) => w.my_role === 'editor');
+  const viewerSpaces = workspaces.filter((w) => w.my_role === 'viewer');
 
   const renderSpacesItem = (item) => (
     <div key={item.to}>

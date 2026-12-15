@@ -32,8 +32,8 @@ const star = (cx, cy, r, inner = 0.45) => {
 const sparkle = (cx, cy, r) => `M${cx} ${cy - r}Q${cx} ${cy} ${cx + r} ${cy}Q${cx} ${cy} ${cx} ${cy + r}Q${cx} ${cy} ${cx - r} ${cy}Q${cx} ${cy} ${cx} ${cy - r}Z`;
 
 /*
- * Moving parts. `A('lid')` marks a shape (or group) that moves when the picture is animated:
- * it adds the class sc-a-lid, whose keyframes live in index.css. An optional delay (seconds)
+ * Moving parts. `A(name)` marks a shape (or group) that moves when the picture is animated:
+ * it adds the matching sc-a-* class, whose keyframes live in index.css. An optional delay (seconds)
  * staggers repeated parts. The classes do nothing unless the <svg> has `is-animated`.
  * A shape that already has a transform attribute is wrapped in a <g> instead, since a CSS
  * transform would replace it.
@@ -59,14 +59,16 @@ const SCENES = {
   ),
   laptop: (p) => (
     <>
-      {/* The lid closes onto the base and opens again. */}
-      <g {...A('lid')}>
-        <rect x="92" y="34" width="116" height="64" rx="6" fill={p.deep} />
-        <rect x="99" y="41" width="102" height="50" rx="3" fill={p.light} />
-        <rect x="105" y="47" width="40" height="38" rx="3" fill={p.main} />
-        <rect x="150" y="47" width="45" height="16" rx="3" fill={p.mid} />
-        <rect x="150" y="68" width="45" height="17" rx="3" fill={GOLD} />
-      </g>
+      {/* Keep the laptop open; animate only the code lines on its screen. */}
+      <rect x="92" y="34" width="116" height="64" rx="6" fill={p.deep} />
+      <rect x="99" y="41" width="102" height="50" rx="3" fill={p.ink} />
+      <rect x="107" y="49" width="35" height="5" rx="2" fill={p.main} {...A('type', 0)} />
+      <rect x="147" y="49" width="24" height="5" rx="2" fill={p.mid} {...A('type', 0.25)} />
+      <rect x="114" y="60" width="49" height="5" rx="2" fill={GOLD} {...A('type', 0.5)} />
+      <rect x="114" y="71" width="31" height="5" rx="2" fill={p.light} {...A('type', 0.75)} />
+      <rect x="150" y="71" width="23" height="5" rx="2" fill={p.mid} {...A('type', 1)} />
+      <rect x="114" y="82" width="20" height="4" rx="2" fill={p.main} {...A('type', 1.25)} />
+      <rect x="136" y="81" width="2" height="6" rx="1" fill={p.white} {...A('cursor')} />
       <path d="M80 98h140l10 8H70z" fill={p.main} />
     </>
   ),
@@ -550,17 +552,16 @@ const EXACT = {
     <>
       <text x="64" y="42" fill={c.main} opacity="0.22" fontFamily="monospace" fontSize="13" fontWeight="700">{'{ }'}</text>
       <text x="252" y="72" fill="#f59e0b" opacity="0.18" fontFamily="monospace" fontSize="12" fontWeight="700">{'</>'}</text>
-      {/* The lid closes onto the base and opens again. */}
-      <g {...A('lid')}>
-        <rect x="122" y="32" width="96" height="54" rx="6" fill={c.body} stroke={c.edge} strokeOpacity="0.45" strokeWidth="1.5" />
-        <rect x="128" y="38" width="84" height="42" rx="3" fill={c.screen} />
-        <rect x="136" y="46" width="28" height="3.5" rx="1.75" fill="#f59e0b" opacity="0.85" />
-        <rect x="168" y="46" width="18" height="3.5" rx="1.75" fill={c.main} opacity="0.6" />
-        <rect x="142" y="54" width="38" height="3.5" rx="1.75" fill="#fbd38d" opacity="0.7" />
-        <rect x="142" y="62" width="22" height="3.5" rx="1.75" fill={c.main} opacity="0.75" />
-        <rect x="168" y="62" width="24" height="3.5" rx="1.75" fill="#9ca3af" opacity="0.4" />
-        <rect x="136" y="70" width="16" height="3.5" rx="1.75" fill="#f59e0b" opacity="0.65" />
-      </g>
+      {/* The laptop stays open; code lines animate as if someone is typing. */}
+      <rect x="122" y="32" width="96" height="54" rx="6" fill={c.body} stroke={c.edge} strokeOpacity="0.45" strokeWidth="1.5" />
+      <rect x="128" y="38" width="84" height="42" rx="3" fill={c.screen} />
+      <rect x="136" y="46" width="28" height="3.5" rx="1.75" fill="#f59e0b" opacity="0.85" {...A('type', 0)} />
+      <rect x="168" y="46" width="18" height="3.5" rx="1.75" fill={c.main} opacity="0.6" {...A('type', 0.25)} />
+      <rect x="142" y="54" width="38" height="3.5" rx="1.75" fill="#fbd38d" opacity="0.7" {...A('type', 0.5)} />
+      <rect x="142" y="62" width="22" height="3.5" rx="1.75" fill={c.main} opacity="0.75" {...A('type', 0.75)} />
+      <rect x="168" y="62" width="24" height="3.5" rx="1.75" fill="#9ca3af" opacity="0.4" {...A('type', 1)} />
+      <rect x="136" y="70" width="16" height="3.5" rx="1.75" fill="#f59e0b" opacity="0.65" {...A('type', 1.25)} />
+      <rect x="154" y="69" width="2" height="5" rx="1" fill="#fbd38d" {...A('cursor')} />
       <path d="M110 86 L230 86 L224 91 L116 91 Z" fill={c.edge} opacity="0.85" />
       <rect x="158" y="86" width="24" height="2" rx="1" fill={c.screen} opacity="0.5" />
     </>
