@@ -1,17 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import {
-  GitBranch,
-  Star,
-  GitFork,
-  ExternalLink,
-  GitCommit,
-  Clock,
-  AlertCircle,
-  RefreshCw,
-  Code2,
-  Lock,
-  Globe,
-} from 'lucide-react';
+import { GitBranch, Star, GitFork, ExternalLink, GitCommit, Clock, AlertCircle, RefreshCw, Code2, Lock, Globe } from 'lucide-react';
 import Badge from '../../../components/ui/Badge';
 import Button from '../../../components/ui/Button';
 import Spinner from '../../../components/ui/Spinner';

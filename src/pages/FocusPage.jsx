@@ -1,18 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Play,
-  Pause,
-  Square,
-  RotateCcw,
-  SkipForward,
-  Target,
-  Flame,
-  Coffee,
-  Sparkles,
-  CheckCircle2,
-  Clock,
-  CalendarDays,
-} from 'lucide-react';
+import { Play, Pause, Square, RotateCcw, SkipForward, Target, Flame, Coffee, Sparkles, CheckCircle2, Clock, CalendarDays } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Badge, { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import ProgressBar from '../components/ui/ProgressBar';

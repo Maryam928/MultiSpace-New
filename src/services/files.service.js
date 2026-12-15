@@ -229,8 +229,19 @@ export async function uploadFile({
     .select(FILE_COLUMNS)
     .single();
 
+  // Older databases still have files.priority as NOT NULL (it came from the original
+  // table, where every file carried a task-style priority). Files no longer use it, so
+  // retry once with the old default (3) until the 20261231170000 migration is applied.
+  if (dbResult.error?.code === '23502' && /"priority"/.test(dbResult.error.message || '')) {
+    dbResult = await supabase
+      .from('files')
+      .insert({ ...row, priority: 3 })
+      .select(FILE_COLUMNS)
+      .single();
+  }
+
   // If new columns not yet migrated in DB, retry with standard columns
-  if (dbResult.error && dbResult.error.message?.includes('column')) {
+  if (dbResult.error && dbResult.error.message?.includes('null value') === false && dbResult.error.message?.includes('column')) {
     const fallbackRow = {
       user_id: userId,
       workspace_id: workspaceId,

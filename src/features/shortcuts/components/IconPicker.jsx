@@ -1,25 +1,5 @@
 import { useState } from 'react';
-import {
-  Globe,
-  GitBranch,
-  Terminal,
-  Database,
-  BookOpen,
-  Mail,
-  Calendar,
-  MessageSquare,
-  Music,
-  Palette,
-  FileText,
-  Code,
-  CheckCircle,
-  Video,
-  Briefcase,
-  Sparkles,
-  Layers,
-  Link as LinkIcon,
-  Upload,
-} from 'lucide-react';
+import { Globe, GitBranch, Terminal, Database, BookOpen, Mail, Calendar, MessageSquare, Music, Palette, FileText, Code, CheckCircle, Video, Briefcase, Sparkles, Layers, Link as LinkIcon, Upload } from 'lucide-react';
 import {
   GithubIcon,
   GitlabIcon,

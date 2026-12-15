@@ -359,8 +359,9 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
                   >
                     <span
                       className={cn(
-                        'grid size-5 shrink-0 place-items-center rounded-full text-white',
+                        'grid size-5 shrink-0 place-items-center rounded-full',
                         item.solid,
+                        item.light ? 'text-ink-900' : 'text-white',
                       )}
                     >
                       {active && <Check className="size-3 stroke-[3]" />}

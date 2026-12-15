@@ -320,7 +320,7 @@ export default function MySpacesPage() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/5"
+            className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:text-ink-400 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
           >
             <span className="grid size-11 place-items-center rounded-xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
               <Plus className="size-6" />

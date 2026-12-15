@@ -1,14 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  X,
-  Maximize2,
-  Minimize2,
-  ExternalLink,
-  RotateCcw,
-  Lock,
-  Bell,
-  PanelRightClose,
-} from 'lucide-react';
+import { X, Maximize2, Minimize2, ExternalLink, RotateCcw, Lock, Bell, PanelRightClose } from 'lucide-react';
 import BrandAppIcon from './BrandAppIcon';
 import AppIframeView from './AppIframeView';
 import AppNotificationsPanel from './AppNotificationsPanel';

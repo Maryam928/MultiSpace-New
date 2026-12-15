@@ -1,16 +1,5 @@
 import { useState } from 'react';
-import {
-  Archive,
-  Check,
-  Code,
-  Copy,
-  Download,
-  RotateCcw,
-  CheckCircle2,
-  Calendar,
-  Sparkles,
-  Tag,
-} from 'lucide-react';
+import { Archive, Check, Code, Copy, Download, RotateCcw, CheckCircle2, Calendar, Sparkles, Tag, Trash2 } from 'lucide-react';
 import Badge from '../../../components/ui/Badge';
 import Button from '../../../components/ui/Button';
 import { formatBytes, formatRelative, formatShortDate } from '../../../utils/format';
@@ -58,11 +47,25 @@ export default function VersionTimeline({
   projectName = '',
   currentVersionId = null,
   onMarkCurrent,
+  onDelete,
 }) {
   const { t } = useT();
   const { toast } = useToast();
   const [downloadingId, setDownloadingId] = useState(null);
   const [restoringId, setRestoringId] = useState(null);
+  const [confirmId, setConfirmId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const handleDelete = async (v) => {
+    if (!onDelete) return;
+    setDeletingId(v.id);
+    try {
+      await onDelete(v);
+    } finally {
+      setDeletingId(null);
+      setConfirmId(null);
+    }
+  };
 
   const handleDownload = async (v) => {
     if (!v.storage_path) {
@@ -238,6 +241,33 @@ export default function VersionTimeline({
                       {t('ui.download')}
                     </Button>
                   )}
+
+                  {onDelete && (confirmId === v.id ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        loading={deletingId === v.id}
+                        onClick={() => handleDelete(v)}
+                        className="text-xs"
+                      >
+                        {t('vault.deleteVersion.confirm')}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmId(null)} className="text-xs">
+                        {t('ui.cancel')}
+                      </Button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmId(v.id)}
+                      className="grid size-8 place-items-center rounded-lg text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                      aria-label={t('vault.deleteVersion', { name: v.version_label || v.version_name || '' })}
+                      title={t('vault.deleteVersion', { name: v.version_label || v.version_name || '' })}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  ))}
                 </div>
               </div>
 

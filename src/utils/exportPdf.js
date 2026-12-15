@@ -4,7 +4,7 @@
  * Generates a clean, printable A4 report (via a hidden iframe + browser Save as PDF)
  * containing the user's profile, workspace summary, and organized tasks table.
  *
- * Uses native browser PDF rendering so both Arabic (Cairo, RTL) and English (Inter, LTR)
+ * Uses native browser PDF rendering so both Arabic (RTL) and English (LTR), in Readex Pro,
  * render with crisp vector text, exact colors, and proper ligatures.
  */
 
@@ -172,13 +172,13 @@ export function exportUserReportPdf({
 <head>
   <meta charset="UTF-8" />
   <title>${esc(labels.reportTitle)} - ${esc(account.displayName || '')}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body {
       margin: 0;
-      font-family: ${isAr ? '"Cairo", sans-serif' : '"Inter", sans-serif'};
+      font-family: "Readex Pro", sans-serif;
       color: #161625;
       background: #ffffff;
       font-size: 12px;

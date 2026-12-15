@@ -1,18 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BarChart3,
-  CalendarClock,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Gauge,
-  Layers,
-  ListChecks,
-  Play,
-  SlidersHorizontal,
-  Sparkles,
-  Timer,
-} from 'lucide-react';
+import { BarChart3, CalendarClock, ChevronDown, ChevronUp, Clock, Gauge, Layers, ListChecks, Play, SlidersHorizontal, Sparkles, Timer } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import Badge, { PriorityBadge } from '../../../components/ui/Badge';
 import EmptyState from '../../../components/ui/EmptyState';

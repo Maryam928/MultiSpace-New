@@ -1,18 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  AlertTriangle,
-  CalendarClock,
-  CircleHelp,
-  CalendarPlus,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  ListPlus,
-  RefreshCw,
-  Settings2,
-  Target,
-} from 'lucide-react';
+import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, ListPlus, RefreshCw, Settings2, Target } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
 import SegmentedControl from '../../../components/ui/SegmentedControl';

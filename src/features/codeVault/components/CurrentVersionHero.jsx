@@ -1,17 +1,5 @@
 import { useState } from 'react';
-import {
-  Archive,
-  Download,
-  Upload,
-  Calendar,
-  CheckCircle2,
-  RotateCcw,
-  Sparkles,
-  FileCode,
-  Tag,
-  Copy,
-  Check,
-} from 'lucide-react';
+import { Archive, Download, Upload, Calendar, CheckCircle2, RotateCcw, Sparkles, FileCode, Tag, Copy, Check } from 'lucide-react';
 import Badge from '../../../components/ui/Badge';
 import Button from '../../../components/ui/Button';
 import { formatBytes, formatRelative, formatShortDate } from '../../../utils/format';

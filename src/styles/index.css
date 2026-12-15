@@ -13,7 +13,7 @@
   - ink:      neutral scale for text, borders and backgrounds
 */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Readex Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --radius-xl: 0.75rem;
   --radius-2xl: 0.75rem;
   --radius-3xl: 0.875rem;
@@ -763,6 +763,13 @@ html[data-theme-preset="peach-glow"] { --ms-hero-start: #462820; --ms-hero-mid: 
 html[data-theme-preset="cyber-midnight"] { --ms-hero-start: #211d2b; --ms-hero-mid: #39265f; --ms-hero-end: #6246cf; }
 html[data-theme-preset="monochrome-luxury"] { --ms-hero-start: #252525; --ms-hero-mid: #4a4a4a; --ms-hero-end: #656565; }
 html[data-theme-preset="sakura-bloom"] { --ms-hero-start: #52243d; --ms-hero-mid: #87375c; --ms-hero-end: #b94c80; }
+html[data-theme-preset="burgundy"] { --ms-hero-start: #1f0710; --ms-hero-mid: #4a0d22; --ms-hero-end: #7d1638; }
+html[data-theme-preset="plum"] { --ms-hero-start: #200a29; --ms-hero-mid: #45195a; --ms-hero-end: #6e2a8a; }
+html[data-theme-preset="petrol"] { --ms-hero-start: #06222a; --ms-hero-mid: #0b4553; --ms-hero-end: #0f6e80; }
+html[data-theme-preset="navy"] { --ms-hero-start: #0b1430; --ms-hero-mid: #18295e; --ms-hero-end: #2a4494; }
+html[data-theme-preset="mauve"] { --ms-hero-start: #2a1424; --ms-hero-mid: #5a3050; --ms-hero-end: #8a5a7a; }
+html[data-theme-preset="dusty-blue"] { --ms-hero-start: #121e2a; --ms-hero-mid: #2c4560; --ms-hero-end: #4f7193; }
+html[data-theme-preset="graphite-mint"] { --ms-hero-start: #0f1112; --ms-hero-mid: #1e2a27; --ms-hero-end: #2f8f74; }
 html[data-theme-preset="aurora"] { --ms-hero-start: #15383a; --ms-hero-mid: #254c73; --ms-hero-end: #147c78; }
 html[data-theme-preset="lavender-haze"] { --color-brand-500: #6246cf; --color-brand-600: #563abd; --color-brand-700: #4b32a6; }
 html[data-theme-preset="ocean-breeze"] { --color-brand-500: #1676a8; --color-brand-600: #10658f; --color-brand-700: #105376; }
@@ -771,11 +778,33 @@ html[data-theme-preset="peach-glow"] { --color-brand-500: #a84e33; --color-brand
 html[data-theme-preset="cyber-midnight"] { --color-brand-500: #4158b7; --color-brand-600: #34499e; --color-brand-700: #2c3d85; }
 html[data-theme-preset="monochrome-luxury"] { --color-brand-500: #55545a; --color-brand-600: #444349; --color-brand-700: #343338; }
 html[data-theme-preset="sakura-bloom"] { --color-brand-500: #b74376; --color-brand-600: #9b3563; --color-brand-700: #802c53; }
+html[data-theme-preset="burgundy"] { --color-brand-500: #7d1638; --color-brand-600: #68112e; --color-brand-700: #540c24; }
+/* Burgundy borrows the coral accent slot, so it sets the whole ramp: no orange in the lightest and darkest shades (focus card, badges). */
+html[data-theme-preset="burgundy"] { --color-brand-50: #fbf1f4; --color-brand-100: #f6e0e7; --color-brand-800: #450a1e; --color-brand-900: #360818; --color-brand-950: #22040f; --shadow-glow: 0 8px 24px -6px rgb(125 22 56 / 0.45); }
+/* Plum, Petrol and Navy set their whole ramp too (200-400 come from the shared rule). */
+html[data-theme-preset="plum"] { --color-brand-50: #f8f1fb; --color-brand-100: #efe0f5; --color-brand-500: #6e2a8a; --color-brand-600: #5c2274; --color-brand-700: #4a1b5e; --color-brand-800: #3a1549; --color-brand-900: #2b0f37; --color-brand-950: #1a0822; --shadow-glow: 0 8px 24px -6px rgb(110 42 138 / 0.45); }
+html[data-theme-preset="petrol"] { --color-brand-50: #eef8fa; --color-brand-100: #d7eef2; --color-brand-500: #0f6e80; --color-brand-600: #0c5d6c; --color-brand-700: #0a4c59; --color-brand-800: #083c46; --color-brand-900: #062d35; --color-brand-950: #031a1f; --shadow-glow: 0 8px 24px -6px rgb(15 110 128 / 0.45); }
+html[data-theme-preset="navy"] { --color-brand-50: #f0f3fb; --color-brand-100: #dde4f5; --color-brand-500: #1e3470; --color-brand-600: #19295c; --color-brand-700: #14214b; --color-brand-800: #101a3b; --color-brand-900: #0c142e; --color-brand-950: #070b1c; --shadow-glow: 0 8px 24px -6px rgb(30 52 112 / 0.45); }
+/* Mauve, Dusty Blue and Graphite Mint: full ramps as well. */
+html[data-theme-preset="mauve"] { --color-brand-50: #faf3f7; --color-brand-100: #f2e2ec; --color-brand-500: #7d4f6e; --color-brand-600: #6a425d; --color-brand-700: #57364c; --color-brand-800: #442a3b; --color-brand-900: #331f2c; --color-brand-950: #1f121a; --shadow-glow: 0 8px 24px -6px rgb(125 79 110 / 0.45); }
+html[data-theme-preset="dusty-blue"] { --color-brand-50: #f1f5f9; --color-brand-100: #dfe8f1; --color-brand-500: #3f6185; --color-brand-600: #355270; --color-brand-700: #2c445c; --color-brand-800: #23364a; --color-brand-900: #1a2837; --color-brand-950: #0f1822; --shadow-glow: 0 8px 24px -6px rgb(63 97 133 / 0.45); }
+html[data-theme-preset="graphite-mint"] { --color-brand-50: #eefaf6; --color-brand-100: #d6f2e8; --color-brand-500: #2f8f74; --color-brand-600: #267860; --color-brand-700: #1f624f; --color-brand-800: #194e3f; --color-brand-900: #133b30; --color-brand-950: #0a221b; --shadow-glow: 0 8px 24px -6px rgb(47 143 116 / 0.45); }
 html[data-theme-preset="aurora"] { --color-brand-500: #147c78; --color-brand-600: #116964; --color-brand-700: #0e5753; }
+/* Light brand shades (dark-mode text and icons) follow each theme too, not only lavender. */
+html[data-theme-preset]:not([data-theme-preset="lavender-haze"]) { --color-brand-200: color-mix(in srgb, var(--color-brand-500) 30%, #ffffff); --color-brand-300: color-mix(in srgb, var(--color-brand-500) 50%, #ffffff); --color-brand-400: color-mix(in srgb, var(--color-brand-500) 75%, #ffffff); }
 html[data-theme-preset="cyber-midnight"]:not(.dark) { --color-ink-50: #f4f6fc; --color-ink-100: #e9eef9; --color-ink-200: #d8e0f1; }
 html[data-theme-preset="monochrome-luxury"]:not(.dark) { --color-ink-50: #f7f7f7; --color-ink-100: #eeeeef; --color-ink-200: #dedee0; }
 html[data-theme-preset="aurora"]:not(.dark) { --color-ink-50: #f0f9f7; --color-ink-100: #e1f0ed; --color-ink-200: #cce5df; }
 html[data-theme-preset="sakura-bloom"]:not(.dark) { --color-ink-50: #fff7fa; --color-ink-100: #fbedf2; --color-ink-200: #f3dce6; }
+html[data-theme-preset="burgundy"]:not(.dark) { --color-ink-50: #fbf4f7; --color-ink-100: #f4e4eb; --color-ink-200: #e8cbd7; }
+html[data-theme-preset="plum"]:not(.dark) { --color-ink-50: #f8f4fa; --color-ink-100: #f0e7f4; --color-ink-200: #e2d2ea; }
+html[data-theme-preset="petrol"]:not(.dark) { --color-ink-50: #f1f7f8; --color-ink-100: #e2eff1; --color-ink-200: #cce2e6; }
+html[data-theme-preset="navy"]:not(.dark) { --color-ink-50: #f4f6fb; --color-ink-100: #e7ecf6; --color-ink-200: #d3dcee; }
+html[data-theme-preset="mauve"]:not(.dark) { --color-ink-50: #faf5f8; --color-ink-100: #f3e9ef; --color-ink-200: #e6d5df; }
+html[data-theme-preset="dusty-blue"]:not(.dark) { --color-ink-50: #f3f6f9; --color-ink-100: #e6edf3; --color-ink-200: #d3dee8; }
+html[data-theme-preset="graphite-mint"]:not(.dark) { --color-ink-50: #f3f6f5; --color-ink-100: #e7edeb; --color-ink-200: #d5dfdc; }
+/* Graphite Mint is a night theme: neutral graphite surfaces in dark mode. */
+html.dark[data-theme-preset="graphite-mint"] { --color-ink-950: #0d0f10; --color-ink-900: #15181a; --color-ink-850: #1d2123; --color-ink-800: #2a2f32; }
 html[data-theme-preset="mint-breeze"]:not(.dark) { --color-ink-50: #f5f8f3; --color-ink-100: #eaf1e6; --color-ink-200: #d8e5d4; }
 .dashboard-orbit { filter: saturate(0.92); }
 html[data-theme-preset="ocean-breeze"] .dashboard-orbit { filter: hue-rotate(62deg) saturate(0.85); }
@@ -784,6 +813,13 @@ html[data-theme-preset="peach-glow"] .dashboard-orbit { filter: hue-rotate(155de
 html[data-theme-preset="cyber-midnight"] .dashboard-orbit { filter: hue-rotate(35deg) saturate(0.78); }
 html[data-theme-preset="monochrome-luxury"] .dashboard-orbit { filter: grayscale(1); }
 html[data-theme-preset="sakura-bloom"] .dashboard-orbit { filter: hue-rotate(-42deg) saturate(0.8); }
+html[data-theme-preset="burgundy"] .dashboard-orbit { filter: hue-rotate(-35deg) saturate(1.1) brightness(0.7); }
+html[data-theme-preset="plum"] .dashboard-orbit { filter: hue-rotate(20deg) saturate(0.9) brightness(0.85); }
+html[data-theme-preset="petrol"] .dashboard-orbit { filter: hue-rotate(100deg) saturate(0.75); }
+html[data-theme-preset="navy"] .dashboard-orbit { filter: hue-rotate(30deg) saturate(0.8) brightness(0.75); }
+html[data-theme-preset="mauve"] .dashboard-orbit { filter: hue-rotate(-20deg) saturate(0.6) brightness(0.9); }
+html[data-theme-preset="dusty-blue"] .dashboard-orbit { filter: hue-rotate(40deg) saturate(0.5) brightness(0.85); }
+html[data-theme-preset="graphite-mint"] .dashboard-orbit { filter: hue-rotate(130deg) saturate(0.7); }
 html[data-theme-preset="aurora"] .dashboard-orbit { filter: hue-rotate(120deg) saturate(0.8); }
 
 @layer base {
@@ -792,9 +828,9 @@ html[data-theme-preset="aurora"] .dashboard-orbit { filter: hue-rotate(120deg) s
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Arabic typography: Cairo font replaces Inter when lang=ar */
+  /* Arabic typography: same Readex Pro family; no Latin letter-spacing tweaks */
   html[lang="ar"] {
-    --font-sans: "Cairo", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "Readex Pro", ui-sans-serif, system-ui, sans-serif;
     font-feature-settings: normal;
     letter-spacing: 0;
   }
@@ -1139,3 +1175,20 @@ html[data-theme-preset="aurora"] .dashboard-orbit { filter: hue-rotate(120deg) s
 @keyframes sc-snap { 0%, 12%, 100% { transform: translate(10px, -4px) rotate(4deg); } 40%, 78% { transform: translate(-6px, 4px) rotate(-10deg); } }
 @keyframes sc-grow { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
 @media (prefers-reduced-motion: reduce) { .space-scene.is-animated .sc-a { animation: none; } }
+
+/* Page icons (Phosphor duotone) follow the theme's brand color, a lighter tint in dark mode. */
+.ms-nav-icon { color: var(--color-brand-600); }
+.dark .ms-nav-icon { color: color-mix(in srgb, var(--color-brand-500) 50%, #ffffff); }
+
+/* Dark-mode safety net: hover colours written only for light mode
+   (dark text, or a white/pale background under light text) would hide the content.
+   Elements that set their own dark:hover colour are left alone. */
+.dark :is(.hover\:text-brand-600, .hover\:text-brand-700, .hover\:text-brand-800):hover:not([class*="dark:hover:text-"]) {
+  color: color-mix(in srgb, var(--color-brand-500) 45%, #fff);
+}
+.dark :is(.hover\:text-ink-700, .hover\:text-ink-800, .hover\:text-ink-900, .hover\:text-black):hover:not([class*="dark:hover:text-"]) {
+  color: #fff;
+}
+.dark :is(.hover\:bg-white, .hover\:bg-brand-50, .hover\:bg-ink-50, .hover\:bg-ink-100):hover:not([class*="dark:hover:bg-"]):not(.focus-timer-card *) {
+  background-color: color-mix(in srgb, var(--color-brand-500) 14%, transparent);
+}

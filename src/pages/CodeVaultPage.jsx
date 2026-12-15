@@ -1,17 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import {
-  Plus,
-  Braces,
-  GitBranch,
-  ExternalLink,
-  Upload,
-  Lock,
-  Pencil,
-  Sparkles,
-  Layers,
-  FolderGit2,
-} from 'lucide-react';
+import { Plus, Braces, GitBranch, ExternalLink, Upload, Lock, Pencil, Sparkles, Layers, FolderGit2, Trash2 } from 'lucide-react';
+import Modal from '../components/ui/Modal';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import Card, { CardHeader } from '../components/ui/Card';
@@ -39,6 +29,7 @@ import {
   createProject,
   updateProject,
   deleteProject,
+  deleteVersion,
   uploadProjectVersion,
   markVersionAsCurrent,
 } from '../services/codeVault.service';
@@ -260,6 +251,33 @@ export default function CodeVaultPage() {
     return { error: null };
   };
 
+  const handleDeleteVersion = async (v) => {
+    if (selectedReadOnly || !project?.id || !user?.id) return;
+    const name = v.version_label || v.version_name || t('vault.selectedVersion');
+    const res = await deleteVersion({ projectId: project.id, version: v, userId: user.id });
+    if (res?.error) {
+      toast({ title: t('vault.toast.versionDeleteFailed'), description: res.error.message, type: 'error' });
+      return;
+    }
+    toast({ title: t('vault.toast.versionDeleted', { name }), type: 'success' });
+    await loadVersions();
+    await loadProjects();
+  };
+
+  const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
+  const confirmDeleteProject = async () => {
+    if (!project?.id) return;
+    setDeletingProject(true);
+    const res = await handleDeleteProject(project.id);
+    setDeletingProject(false);
+    if (res?.error) {
+      toast({ title: t('vault.form.deleteFailed'), description: res.error.message, type: 'error' });
+      return;
+    }
+    setDeleteProjectOpen(false);
+  };
+
   const handleUploadVersion = async ({
     file,
     projectId,
@@ -460,6 +478,17 @@ export default function CodeVaultPage() {
                         {t('vault.editProject')}
                       </Button>
                     )}
+                    {!selectedReadOnly && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={Trash2}
+                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                        onClick={() => setDeleteProjectOpen(true)}
+                      >
+                        {t('ui.delete_project')}
+                      </Button>
+                    )}
                     {project.repo_url && (
                       <Button
                         size="sm"
@@ -533,6 +562,7 @@ export default function CodeVaultPage() {
                     projectName={project.name}
                     currentVersionId={currentVersion?.id}
                     onMarkCurrent={selectedReadOnly ? undefined : handleMarkCurrent}
+                    onDelete={selectedReadOnly ? undefined : handleDeleteVersion}
                   />
                 )}
               </div>
@@ -570,6 +600,24 @@ export default function CodeVaultPage() {
             project={project}
             onUpdate={handleUpdateProject}
             onDelete={handleDeleteProject}
+          />
+
+          <Modal
+            open={deleteProjectOpen}
+            onClose={() => !deletingProject && setDeleteProjectOpen(false)}
+            title={t('vault.deleteProject.title', { name: project.name })}
+            description={t('vault.deleteProject.body', { n: versions.length })}
+            size="sm"
+            footer={
+              <div className="flex w-full justify-end gap-2">
+                <Button variant="ghost" onClick={() => setDeleteProjectOpen(false)} disabled={deletingProject}>
+                  {t('ui.cancel')}
+                </Button>
+                <Button variant="danger" icon={Trash2} loading={deletingProject} onClick={confirmDeleteProject}>
+                  {t('vault.deleteProject.confirm')}
+                </Button>
+              </div>
+            }
           />
         </>
       )}

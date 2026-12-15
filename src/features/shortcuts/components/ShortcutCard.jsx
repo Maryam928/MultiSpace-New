@@ -1,12 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import {
-  ExternalLink,
-  Pencil,
-  Trash2,
-  Globe,
-  AppWindow,
-  Bell,
-} from 'lucide-react';
+import { ExternalLink, Pencil, Trash2, Globe, AppWindow, Bell } from 'lucide-react';
 import { getAccent } from '../../../lib/constants';
 import { getWorkspace } from '../../../data/sampleData';
 import { APP_ICONS_MAP } from './IconPicker';

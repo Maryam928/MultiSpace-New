@@ -1,19 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  CalendarClock,
-  FileText,
-  Save,
-  Trash2,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Plus,
-  Pin,
-  PinOff,
-  Pencil,
-  StickyNote,
-  Smile,
-} from 'lucide-react';
+import { CalendarClock, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Clock, Plus, Pin, PinOff, Pencil, StickyNote, Smile } from 'lucide-react';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';

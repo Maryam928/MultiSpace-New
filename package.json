@@ -16,6 +16,7 @@
     "verify:i18n": "node scripts/verify-i18n.mjs"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.119.2",
     "lucide-react": "^0.525.0",
     "react": "^19.1.0",

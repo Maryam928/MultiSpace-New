@@ -244,19 +244,80 @@ export async function updateProject(projectId, userId, patch) {
   return res;
 }
 
+/** Removes ZIP archives from storage. Best effort: the database row is the source of truth. */
+async function removeVersionFiles(paths) {
+  const list = (paths || []).filter(Boolean);
+  if (!supabase || !list.length) return;
+  try {
+    await supabase.storage.from(VAULT_STORAGE_BUCKET).remove(list);
+  } catch {
+    /* an orphaned file is harmless; it is private to the owner */
+  }
+}
+
 /**
- * Deletes a project and its database references (cascades).
+ * Deletes a project, its versions (database cascade) and their ZIP files.
  */
 export async function deleteProject(projectId, userId) {
   if (!supabase) return { error: new Error('Supabase client is not configured') };
+
+  // Collect the archive paths first: once the rows cascade away they cannot be found.
+  const { data: files } = await supabase
+    .from('code_versions')
+    .select('storage_path')
+    .eq('project_id', projectId)
+    .eq('user_id', userId);
 
   const res = await supabase
     .from('code_projects')
     .delete()
     .eq('id', projectId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('id');
 
-  return res;
+  if (res.error) return { error: res.error };
+  if (!res.data?.length) return { error: new Error('This project could not be deleted.') };
+
+  await removeVersionFiles((files || []).map((f) => f.storage_path));
+  return { error: null };
+}
+
+/**
+ * Deletes one version and its ZIP file. If it was the current version,
+ * the newest remaining version becomes current (or none, if it was the last one).
+ */
+export async function deleteVersion({ projectId, version, userId }) {
+  if (!supabase) return { error: new Error('Supabase client is not configured') };
+  if (!projectId || !version?.id || !userId) return { error: new Error('Missing project or version ID.') };
+
+  const res = await supabase
+    .from('code_versions')
+    .delete()
+    .eq('id', version.id)
+    .eq('project_id', projectId)
+    .eq('user_id', userId)
+    .select('id');
+
+  if (res.error) return { error: res.error };
+  if (!res.data?.length) return { error: new Error('This version could not be deleted.') };
+
+  await removeVersionFiles([version.storage_path]);
+
+  if (version.is_current) {
+    const { data: next } = await supabase
+      .from('code_versions')
+      .select('id')
+      .eq('project_id', projectId)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (next?.[0]?.id) {
+      await markVersionAsCurrent({ projectId, versionId: next[0].id, userId });
+    }
+    // With no versions left, current_version_id is cleared by the "on delete set null" foreign key.
+  }
+
+  return { error: null };
 }
 
 /**

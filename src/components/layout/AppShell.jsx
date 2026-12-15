@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { X, House, Layers, ListTodo, Timer, Ellipsis } from 'lucide-react';
+import { X, Ellipsis } from 'lucide-react';
+import { HouseLine, Planet, CheckSquareOffset, HourglassMedium } from '@phosphor-icons/react';
 import { NavLink } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
@@ -36,10 +37,10 @@ export default function AppShell() {
   };
   const location = useLocation();
   const mobileItems = [
-    { to: '/app', key: 'nav.home', icon: House, end: true },
-    { to: '/app/spaces', key: 'nav.spaces', icon: Layers },
-    { to: '/app/tasks', key: 'nav.tasks', icon: ListTodo },
-    { to: '/app/focus', key: 'nav.focusShort', icon: Timer },
+    { to: '/app', key: 'nav.home', icon: HouseLine, end: true },
+    { to: '/app/spaces', key: 'nav.spaces', icon: Planet },
+    { to: '/app/tasks', key: 'nav.tasks', icon: CheckSquareOffset },
+    { to: '/app/focus', key: 'nav.focusShort', icon: HourglassMedium },
   ];
   const isWorkspaceRoute = location.pathname.startsWith('/app/w/');
   const segments = location.pathname.split('/').filter(Boolean);
@@ -99,7 +100,7 @@ export default function AppShell() {
       <nav className="app-shell__mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-ink-200/80 bg-white/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-1.5 backdrop-blur-lg dark:border-ink-800 dark:bg-ink-900/95 lg:hidden" aria-label={t('nav.dashboard')}>
         {mobileItems.map(({ to, key, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('mx-auto flex min-w-[56px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors', isActive || (to === '/app/spaces' && isWorkspaceRoute) ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-ink-500 hover:text-ink-900 dark:text-ink-400')}>
-            <Icon className="size-[18px]" />
+            <Icon className="ms-nav-icon size-5" weight="duotone" aria-hidden="true" />
             <span>{t(key)}</span>
           </NavLink>
         ))}

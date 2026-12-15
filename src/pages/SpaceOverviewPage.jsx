@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  Check,
-  ArrowRight,
-  Braces,
-  Plus,
-  Plug,
-  CalendarDays,
-} from 'lucide-react';
+import { Check, ArrowRight, Braces, Plus, Plug, CalendarDays } from 'lucide-react';
 import { getAccent } from '../lib/constants';
 import { cn } from '../utils/cn';
 import CountUp from '../components/ui/CountUp';

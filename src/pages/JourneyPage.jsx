@@ -232,7 +232,7 @@ export default function JourneyPage(){
 
    {/* Journey switcher + actions */}
    <div className="relative mt-6 flex flex-wrap items-center gap-2 border-t border-ink-200/70 pt-4 dark:border-ink-800">
-    {journeys.map(j=><button key={j.id} type="button" onClick={()=>setSelected(j.id)} aria-pressed={selected===j.id} className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${selected===j.id?'bg-ink-900 text-white dark:bg-white dark:text-ink-900':'bg-white/70 text-ink-700 ring-1 ring-ink-200 hover:bg-white dark:bg-ink-900/60 dark:text-ink-200 dark:ring-ink-700'}`}>{j.title}</button>)}
+    {journeys.map(j=><button key={j.id} type="button" onClick={()=>setSelected(j.id)} aria-pressed={selected===j.id} className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${selected===j.id?'bg-ink-900 text-white dark:bg-white dark:text-ink-900':'bg-white/70 text-ink-700 ring-1 ring-ink-200 hover:bg-white dark:bg-ink-900/60 dark:text-ink-200 dark:ring-ink-700 dark:hover:bg-ink-800 dark:hover:text-white'}`}>{j.title}</button>)}
     <span className="ms-auto flex items-center gap-2">
      <Button size="sm" variant={showCreate||journeys.length===0?'soft':'secondary'} icon={Plus} onClick={()=>setShowCreate(v=>!v)} aria-expanded={showCreate||journeys.length===0}>{tr('New journey','رحلة جديدة')}</Button>
      {journey&&<Button size="sm" variant="secondary" icon={Settings2} onClick={()=>{setProgressModeDraft(journey.progress_mode||'equal');setSettingsOpen(true);}}>{tr('Settings','الإعدادات')}</Button>}

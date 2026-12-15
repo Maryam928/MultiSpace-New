@@ -1,24 +1,5 @@
 import { useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CalendarDays,
-  MapPin,
-  Video,
-  PlayCircle,
-  ExternalLink,
-  FileText,
-  GitPullRequest,
-  CircleDot,
-  Lock,
-  LogIn,
-  Mail,
-  MailOpen,
-  RefreshCw,
-  ShieldCheck,
-  Star,
-  Tag,
-} from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarDays, MapPin, Video, PlayCircle, ExternalLink, FileText, GitPullRequest, CircleDot, Lock, LogIn, Mail, MailOpen, RefreshCw, ShieldCheck, Star, Tag } from 'lucide-react';
 import Spinner from '../../../components/ui/Spinner';
 import Button from '../../../components/ui/Button';
 import BrandAppIcon from './BrandAppIcon';

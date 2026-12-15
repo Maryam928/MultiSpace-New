@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle, EyeOff, Eye } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
-import { SoonPill } from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import Spinner from '../components/ui/Spinner';
 import WorkspaceIcon from '../features/workspaces/components/WorkspaceIcon';
@@ -12,6 +11,7 @@ import SpaceModal from '../features/workspaces/components/SpaceModal';
 import DeleteSpaceModal from '../features/workspaces/components/DeleteSpaceModal';
 import SpacePeopleModal from '../features/workspaces/components/SpacePeopleModal';
 import ShareInstanceBanner from '../features/workspaces/components/ShareInstanceBanner';
+import SpaceTabs from '../features/workspaces/components/SpaceTabs';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { SPACE_TABS } from '../lib/navigation';
@@ -276,40 +276,13 @@ export default function SpaceLayout() {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav
-          aria-label={`${workspace.name} sections`}
-          className="relative mt-5 flex gap-6 overflow-x-auto border-b border-ink-200 [scrollbar-width:none] dark:border-ink-800"
-        >
-          {tabs.map((tab) =>
-            tab.soon ? (
-              <button
-                key={tab.path}
-                type="button"
-                onClick={() => comingSoon(t(tab.key) || tab.label, PHASES[tab.soon])}
-                className="ms-tab inline-flex items-center gap-1.5 pb-3 text-[13px] font-medium whitespace-nowrap text-ink-400 transition-colors"
-              >
-                {t(tab.key) || tab.label} <SoonPill />
-              </button>
-            ) : (
-              <NavLink
-                key={tab.path}
-                to={tab.path ? `/app/w/${workspace.id}/${tab.path}` : `/app/w/${workspace.id}`}
-                end={!tab.path}
-                className={({ isActive }) =>
-                  cn(
-                    'ms-tab pb-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-200',
-                    isActive
-                      ? 'is-active text-brand-700 dark:text-brand-200'
-                      : 'text-ink-700 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white',
-                  )
-                }
-              >
-                {t(tab.key) || tab.label}
-              </NavLink>
-            ),
-          )}
-        </nav>
+        {/* Navigation: pills with a duotone icon; secondary sections under "More". */}
+        <SpaceTabs
+          tabs={tabs}
+          workspaceId={workspace.id}
+          label={`${workspace.name} sections`}
+          onSoon={(tab) => comingSoon(t(tab.key) || tab.label, PHASES[tab.soon])}
+        />
       </header>
 
       {/* Share Only copy: source name + optional published updates (owner of the copy only) */}

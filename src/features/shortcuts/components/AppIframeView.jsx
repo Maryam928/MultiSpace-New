@@ -1,11 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ExternalLink,
-  AlertTriangle,
-  RefreshCw,
-  Globe,
-  ShieldAlert,
-} from 'lucide-react';
+import { ExternalLink, AlertTriangle, RefreshCw, Globe, ShieldAlert } from 'lucide-react';
 import Spinner from '../../../components/ui/Spinner';
 import { checkEmbedCompatibility } from '../../../services/appCompatibility.service';
 import BrandAppIcon from './BrandAppIcon';

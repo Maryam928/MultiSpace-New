@@ -1,26 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowUp,
-  Check,
-  Copy,
-  Eye,
-  History,
-  Lock,
-  MessageSquarePlus,
-  RefreshCw,
-  Sparkles,
-  Trash2,
-  Paperclip,
-  FileText,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, ArrowUp, Check, Copy, Eye, History, Lock, MessageSquarePlus, RefreshCw, Trash2, Paperclip, FileText, X } from 'lucide-react';
 import WorkspaceIcon from '../workspaces/components/WorkspaceIcon';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import Spinner from '../../components/ui/Spinner';
 import MiaMarkdown from './MiaMarkdown';
 import MiaForYou from './MiaForYou';
+import MiaWelcome from './MiaWelcome';
+import { Brain } from '@phosphor-icons/react';
 import { suggestedPrompts } from './prompts';
 import { useT } from '../../contexts/LanguageContext';
 import {
@@ -42,12 +29,12 @@ export function MiaAvatar({ size = 'md' }) {
   return (
     <span
       className={cn(
-        'grid shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-700 text-white shadow-soft',
-        size === 'sm' ? 'size-7 rounded-xl' : 'size-10',
+        'grid shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-soft ring-4 ring-brand-500/15 dark:bg-brand-500',
+        size === 'sm' ? 'size-7' : 'size-10',
       )}
       aria-hidden="true"
     >
-      <Sparkles className={size === 'sm' ? 'size-3.5' : 'size-5'} />
+      <Brain weight="duotone" className={size === 'sm' ? 'size-4' : 'size-5'} />
     </span>
   );
 }
@@ -344,6 +331,146 @@ export default function MiaChat({ workspace, belowHeader = false }) {
   const tooLong = input.length > MIA_MAX_MESSAGE;
   const unavailable = status === 'setup';
 
+  const renderComposer = (hero) => (
+    <form
+      className={hero ? 'w-full' : 'mx-auto w-full max-w-3xl shrink-0 px-4 pt-2 pb-3'}
+      onSubmit={(e) => {
+        e.preventDefault();
+        send(input);
+      }}
+    >
+      {unavailable && (
+        <p className="mb-2 flex items-center gap-1.5 text-xs text-ink-500">
+          <AlertTriangle className="size-3.5 text-amber-500" /> {t('mia.err.not_configured')}
+        </p>
+      )}
+      {pickerOpen && (
+        <div className="mb-2 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
+          <div className="flex items-center justify-between gap-2 border-b border-ink-100 px-3 py-2 dark:border-ink-800">
+            <p className="text-xs font-bold text-ink-800 dark:text-ink-100">{ts('mia.attach.title')}</p>
+            <span className="text-[11px] text-ink-400">{t('mia.attach.max', { n: MIA_MAX_FILES })}</span>
+          </div>
+          <div className="max-h-52 overflow-y-auto p-1">
+            {spaceFiles === null ? (
+              <div className="flex justify-center py-4"><Spinner className="size-5 text-brand-500" /></div>
+            ) : spaceFiles.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-ink-400">{ts('mia.attach.empty')}</p>
+            ) : (
+              spaceFiles.map((f) => {
+                const ok = miaCanReadFile(f);
+                const on = attached.some((a) => a.id === f.id);
+                const full = !on && attached.length >= MIA_MAX_FILES;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    disabled={!ok || full}
+                    onClick={() => toggleFile(f)}
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start transition disabled:cursor-not-allowed disabled:opacity-50',
+                      on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-ink-50 dark:hover:bg-ink-800',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'grid size-4 shrink-0 place-items-center rounded border',
+                        on ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-300 dark:border-ink-600',
+                      )}
+                    >
+                      {on && <Check className="size-3" />}
+                    </span>
+                    <FileText className="size-4 shrink-0 text-ink-400" />
+                    <span className="min-w-0 flex-1">
+                      <span dir="auto" className="block truncate text-sm text-ink-800 dark:text-ink-100">
+                        {f.title || f.file_name}
+                      </span>
+                      <span className="block truncate text-[11px] text-ink-400" dir="ltr">
+                        {ok
+                          ? `${f.file_name} · ${(Number(f.file_size || 0) / 1024 / 1024).toFixed(1)} MB`
+                          : t('mia.attach.unsupported')}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+          <p className="flex items-start gap-1.5 border-t border-ink-100 px-3 py-2 text-[11px] text-ink-500 dark:border-ink-800 dark:text-ink-400">
+            <Lock className="mt-0.5 size-3 shrink-0" /> {t('mia.attach.note')}
+          </p>
+        </div>
+      )}
+      {attached.length > 0 && (
+        <div className="mb-2">
+          <AttachmentChips
+            files={attached}
+            removeLabel={t('mia.attach.remove')}
+            onRemove={(id) => setAttached((list) => list.filter((a) => a.id !== id))}
+          />
+        </div>
+      )}
+      <div className={cn('flex items-end gap-2 bg-white focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-500/15 dark:bg-ink-950/60', hero ? 'rounded-2xl border-2 border-brand-500/30 px-3.5 py-3 shadow-sm dark:border-brand-400/30' : 'rounded-xl border border-ink-200 px-3 py-2 dark:border-ink-700')}>
+        <button
+          type="button"
+          onClick={openPicker}
+          disabled={unavailable}
+          aria-expanded={pickerOpen}
+          className={cn(
+            'relative grid size-9 shrink-0 place-items-center rounded-xl text-ink-500 transition hover:bg-ink-100 hover:text-ink-800 disabled:opacity-50 dark:hover:bg-ink-800 dark:hover:text-ink-100',
+            pickerOpen && 'bg-ink-100 text-ink-800 dark:bg-ink-800 dark:text-ink-100',
+          )}
+          aria-label={t('mia.attach')}
+          title={t('mia.attach')}
+        >
+          <Paperclip className="size-4" />
+          {attached.length > 0 && (
+            <span className="absolute -end-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-brand-600 text-[9px] font-bold text-white">
+              {attached.length}
+            </span>
+          )}
+        </button>
+        <textarea
+          ref={inputRef}
+          rows={1}
+          dir="auto"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send(input);
+            }
+          }}
+          placeholder={hero ? t(allMode ? 'mia.welcome.placeholder.all' : 'mia.welcome.placeholder') : t('mia.placeholder')}
+          aria-label={t('mia.placeholder')}
+          disabled={unavailable}
+          className="max-h-[200px] min-h-[1.5rem] flex-1 resize-none bg-transparent py-1 text-sm text-ink-900 outline-none placeholder:text-ink-400 disabled:opacity-60 dark:text-white"
+        />
+        <button
+          type="submit"
+          disabled={!input.trim() || sending || tooLong || unavailable}
+          className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 dark:disabled:bg-ink-800"
+          aria-label={t('mia.send')}
+          title={t('mia.send')}
+        >
+          {sending ? <Spinner className="size-4" /> : <ArrowUp className="size-4" />}
+        </button>
+      </div>
+      <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-ink-400">
+        <span className="inline-flex items-center gap-1">
+          <Lock className="size-3" /> {ts('mia.readonly')}
+        </span>
+        {input.length > MIA_MAX_MESSAGE * 0.8 ? (
+          <span className={cn(tooLong && 'font-semibold text-rose-500')}>
+            {t('mia.tooLong', { n: input.length, max: MIA_MAX_MESSAGE })}
+          </span>
+        ) : (
+          <span className="hidden sm:inline">{t('mia.hint')}</span>
+        )}
+      </div>
+    </form>
+  );
+
   const history = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2 lg:px-4">
@@ -351,7 +478,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
         <button
           type="button"
           onClick={() => setHistoryOpen(false)}
-          className="rounded-lg p-1 text-ink-400 hover:bg-ink-100 lg:hidden dark:hover:bg-ink-800"
+          className="rounded-lg p-1 text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-800"
           aria-label={t('mia.cancel')}
         >
           <X className="size-4" />
@@ -410,7 +537,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
 
   return (
     <div>
-    {/* One calm card: conversations on the side, the chat in the middle. */}
+    {/* One calm card: the chat across the whole width; conversations open in a drawer. */}
     <div
       className={cn(
         'relative flex min-h-[26rem] overflow-hidden rounded-2xl border border-ink-200 bg-white lg:min-h-[30rem] dark:border-ink-800 dark:bg-ink-900',
@@ -419,16 +546,12 @@ export default function MiaChat({ workspace, belowHeader = false }) {
       )}
     >
       {historyOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('mia.history')}>
-          <div className="absolute inset-0 bg-ink-950/50" onClick={() => setHistoryOpen(false)} />
-          <div className="absolute inset-y-0 start-0 w-72 max-w-[85vw] bg-white shadow-2xl dark:bg-ink-900">{history}</div>
+        // Opens inside MIA's own card (not over the whole site), from the clock button.
+        <div className="absolute inset-0 z-30" role="dialog" aria-modal="true" aria-label={t('mia.history')}>
+          <div className="absolute inset-0 bg-ink-950/25 dark:bg-ink-950/50" onClick={() => setHistoryOpen(false)} />
+          <div className="ms-item-in absolute inset-y-0 start-0 w-72 max-w-[85%] border-e border-ink-200 bg-white shadow-xl dark:border-ink-800 dark:bg-ink-900">{history}</div>
         </div>
       )}
-
-      {/* Conversations */}
-      <aside className="hidden w-64 shrink-0 border-e border-ink-200 bg-ink-50/60 lg:block dark:border-ink-800 dark:bg-ink-950/40">
-        {history}
-      </aside>
 
       {/* Chat */}
       <section className="flex min-w-0 flex-1 flex-col">
@@ -436,7 +559,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 lg:hidden dark:hover:bg-ink-800"
+            className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 dark:hover:bg-ink-800"
             aria-label={t('mia.history')}
             title={t('mia.history')}
           >
@@ -469,7 +592,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
           <button
             type="button"
             onClick={() => openConversation(null)}
-            className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 lg:hidden dark:hover:bg-ink-800"
+            className="rounded-xl p-2 text-ink-500 hover:bg-ink-100 dark:hover:bg-ink-800"
             aria-label={t('mia.newChat')}
             title={t('mia.newChat')}
           >
@@ -492,29 +615,19 @@ export default function MiaChat({ workspace, belowHeader = false }) {
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-6" aria-live="polite">
           <div className="mx-auto max-w-3xl space-y-4">
           {showEmpty ? (
-            <div className="mx-auto flex max-w-2xl flex-col items-center pt-4 text-center sm:pt-10">
-              <MiaAvatar />
-              <h2 className="mt-4 text-xl font-bold text-ink-900 dark:text-white">{t('mia.empty.title')}</h2>
-              <p className="mt-1.5 max-w-md text-sm text-ink-500 dark:text-ink-400">
-                {ts('mia.empty.body', { space: workspace.name })}
-              </p>
-              <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
-                {prompts.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    disabled={sending || unavailable}
-                    onClick={() => send(p)}
-                    className="rounded-2xl border border-ink-200/80 bg-white px-3.5 py-2.5 text-start text-sm text-ink-700 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-50 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200 dark:hover:border-brand-500/50 dark:hover:text-brand-200"
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-8 w-full">
-                <MiaForYou inline onAsk={(text) => send(text)} disabled={sending || unavailable} />
-              </div>
-            </div>
+            <MiaWelcome
+              workspace={workspace}
+              allMode={allMode}
+              prompts={prompts}
+              onAsk={(text) => send(text)}
+              disabled={sending || unavailable}
+              composer={renderComposer(true)}
+              forYou={<MiaForYou inline onAsk={(text) => send(text)} disabled={sending || unavailable} />}
+              conversations={conversations}
+              onOpenConversation={openConversation}
+              onShowHistory={() => setHistoryOpen(true)}
+              timeLabel={(date) => relTime(date, lang)}
+            />
           ) : msgLoading ? (
             <div className="flex justify-center py-10"><Spinner className="size-6 text-brand-500" /></div>
           ) : (
@@ -578,144 +691,8 @@ export default function MiaChat({ workspace, belowHeader = false }) {
           </div>
         </div>
 
-        {/* Composer */}
-        <form
-          className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-2 pb-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send(input);
-          }}
-        >
-          {unavailable && (
-            <p className="mb-2 flex items-center gap-1.5 text-xs text-ink-500">
-              <AlertTriangle className="size-3.5 text-amber-500" /> {t('mia.err.not_configured')}
-            </p>
-          )}
-          {pickerOpen && (
-            <div className="mb-2 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
-              <div className="flex items-center justify-between gap-2 border-b border-ink-100 px-3 py-2 dark:border-ink-800">
-                <p className="text-xs font-bold text-ink-800 dark:text-ink-100">{ts('mia.attach.title')}</p>
-                <span className="text-[11px] text-ink-400">{t('mia.attach.max', { n: MIA_MAX_FILES })}</span>
-              </div>
-              <div className="max-h-52 overflow-y-auto p-1">
-                {spaceFiles === null ? (
-                  <div className="flex justify-center py-4"><Spinner className="size-5 text-brand-500" /></div>
-                ) : spaceFiles.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-xs text-ink-400">{ts('mia.attach.empty')}</p>
-                ) : (
-                  spaceFiles.map((f) => {
-                    const ok = miaCanReadFile(f);
-                    const on = attached.some((a) => a.id === f.id);
-                    const full = !on && attached.length >= MIA_MAX_FILES;
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        disabled={!ok || full}
-                        onClick={() => toggleFile(f)}
-                        className={cn(
-                          'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start transition disabled:cursor-not-allowed disabled:opacity-50',
-                          on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-ink-50 dark:hover:bg-ink-800',
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'grid size-4 shrink-0 place-items-center rounded border',
-                            on ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-300 dark:border-ink-600',
-                          )}
-                        >
-                          {on && <Check className="size-3" />}
-                        </span>
-                        <FileText className="size-4 shrink-0 text-ink-400" />
-                        <span className="min-w-0 flex-1">
-                          <span dir="auto" className="block truncate text-sm text-ink-800 dark:text-ink-100">
-                            {f.title || f.file_name}
-                          </span>
-                          <span className="block truncate text-[11px] text-ink-400" dir="ltr">
-                            {ok
-                              ? `${f.file_name} · ${(Number(f.file_size || 0) / 1024 / 1024).toFixed(1)} MB`
-                              : t('mia.attach.unsupported')}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-              <p className="flex items-start gap-1.5 border-t border-ink-100 px-3 py-2 text-[11px] text-ink-500 dark:border-ink-800 dark:text-ink-400">
-                <Lock className="mt-0.5 size-3 shrink-0" /> {t('mia.attach.note')}
-              </p>
-            </div>
-          )}
-          {attached.length > 0 && (
-            <div className="mb-2">
-              <AttachmentChips
-                files={attached}
-                removeLabel={t('mia.attach.remove')}
-                onRemove={(id) => setAttached((list) => list.filter((a) => a.id !== id))}
-              />
-            </div>
-          )}
-          <div className="flex items-end gap-2 rounded-xl border border-ink-200 bg-white px-3 py-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-500/15 dark:border-ink-700 dark:bg-ink-950/60">
-            <button
-              type="button"
-              onClick={openPicker}
-              disabled={unavailable}
-              aria-expanded={pickerOpen}
-              className={cn(
-                'relative grid size-9 shrink-0 place-items-center rounded-xl text-ink-500 transition hover:bg-ink-100 hover:text-ink-800 disabled:opacity-50 dark:hover:bg-ink-800 dark:hover:text-ink-100',
-                pickerOpen && 'bg-ink-100 text-ink-800 dark:bg-ink-800 dark:text-ink-100',
-              )}
-              aria-label={t('mia.attach')}
-              title={t('mia.attach')}
-            >
-              <Paperclip className="size-4" />
-              {attached.length > 0 && (
-                <span className="absolute -end-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-brand-600 text-[9px] font-bold text-white">
-                  {attached.length}
-                </span>
-              )}
-            </button>
-            <textarea
-              ref={inputRef}
-              rows={1}
-              dir="auto"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send(input);
-                }
-              }}
-              placeholder={t('mia.placeholder')}
-              aria-label={t('mia.placeholder')}
-              disabled={unavailable}
-              className="max-h-[200px] min-h-[1.5rem] flex-1 resize-none bg-transparent py-1 text-sm text-ink-900 outline-none placeholder:text-ink-400 disabled:opacity-60 dark:text-white"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || sending || tooLong || unavailable}
-              className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 dark:disabled:bg-ink-800"
-              aria-label={t('mia.send')}
-              title={t('mia.send')}
-            >
-              {sending ? <Spinner className="size-4" /> : <ArrowUp className="size-4" />}
-            </button>
-          </div>
-          <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-ink-400">
-            <span className="inline-flex items-center gap-1">
-              <Lock className="size-3" /> {ts('mia.readonly')}
-            </span>
-            {input.length > MIA_MAX_MESSAGE * 0.8 ? (
-              <span className={cn(tooLong && 'font-semibold text-rose-500')}>
-                {t('mia.tooLong', { n: input.length, max: MIA_MAX_MESSAGE })}
-              </span>
-            ) : (
-              <span className="hidden sm:inline">{t('mia.hint')}</span>
-            )}
-          </div>
-        </form>
+        {/* Composer (sits inside the welcome screen until a conversation starts) */}
+        {!showEmpty && renderComposer(false)}
       </section>
     </div>
 

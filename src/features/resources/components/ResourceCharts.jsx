@@ -12,17 +12,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
-import {
-  Activity,
-  ChartPie as PieIcon,
-  HardDrive,
-  Timer,
-  CheckCircle2,
-  FolderOpen,
-  AlertCircle,
-  Clock,
-  Sparkles,
-} from 'lucide-react';
+import { Activity, ChartPie as PieIcon, HardDrive, Timer, CheckCircle2, FolderOpen, AlertCircle, Clock, Sparkles } from 'lucide-react';
 import ChartCard, { ChartLegend } from '../../../components/charts/ChartCard';
 import { useChartTheme } from '../../../components/charts/chartTheme';
 import { formatBytes, formatMinutes, formatShortDate } from '../../../utils/format';

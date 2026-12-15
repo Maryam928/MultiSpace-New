@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Logo } from './Logo';
 import useActiveSpaceMark from './useActiveSpaceMark';
-import { ChevronDown, ChevronsLeft, EyeOff, Plus, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, EyeOff, Plus } from 'lucide-react';
+import { Brain } from '@phosphor-icons/react';
 import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { useChatNotifications } from '../../contexts/ChatNotificationsContext';
@@ -75,8 +76,8 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           ? t(isChat ? 'nav.chat.notificationCount' : 'nav.contacts.unreadCount', { count: notificationCount })
           : undefined}
       >
-        <span className="relative grid size-[18px] shrink-0 place-items-center">
-          <Icon className="size-[18px]" strokeWidth={1.75} />
+        <span className="relative grid size-5 shrink-0 place-items-center">
+          <Icon className="ms-nav-icon size-5" weight="duotone" aria-hidden="true" />
           {notificationCount > 0 && collapsed && (
             <span className="ms-badge absolute -end-2 -top-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] leading-none font-bold text-white" aria-hidden="true">
               {countLabel}
@@ -199,7 +200,7 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           aria-current={miaActive ? 'page' : undefined}
           {...tip(t('nav.mia'))}
         >
-          <Sparkles className="size-[18px] shrink-0" strokeWidth={1.75} />
+          <Brain className="ms-nav-icon size-5 shrink-0" weight="duotone" aria-hidden="true" />
           <span className={cn('min-w-0 flex-1 truncate', fade)}>{t('nav.mia')}</span>
         </NavLink>
         {toolsNav.map(renderNavItem)}
