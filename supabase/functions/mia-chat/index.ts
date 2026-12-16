@@ -76,17 +76,30 @@ async function loadSpace(db: ReturnType<typeof getUserClient>, workspaceId: stri
   return data;
 }
 
-/** "All spaces" mode: the user's spaces, read AS THE USER (RLS returns member spaces only). */
+/**
+ * "All spaces" mode: the user's spaces, read AS THE USER (RLS returns member spaces only).
+ * Like the other global views, it leaves out Spaces the person isolated (personal setting)
+ * and Spaces that are suspended (frozen for everyone).
+ */
 const ALL = 'all';
 const ALL_SPACE = { id: ALL, name: 'All spaces', description: null, type: 'all' };
-async function loadAllSpaces(db: ReturnType<typeof getUserClient>) {
+async function loadAllSpaces(db: ReturnType<typeof getUserClient>, userId: string) {
   const { data, error } = await db
     .from('workspaces')
-    .select('id, name, description, type')
+    .select('id, name, description, type, is_suspended')
     .order('created_at', { ascending: true })
     .limit(50);
   if (error) throw new Error(error.message);
-  return data || [];
+  const prefs = await db
+    .from('space_user_preferences')
+    .select('workspace_id')
+    .eq('user_id', userId)
+    .eq('is_isolated', true);
+  if (prefs.error) throw new Error(prefs.error.message);
+  const isolated = new Set((prefs.data || []).map((row) => row.workspace_id));
+  return (data || [])
+    .filter((space) => !space.is_suspended && !isolated.has(space.id))
+    .map((space) => ({ id: space.id, name: space.name, description: space.description, type: space.type }));
 }
 
 function titleFrom(message: string) {
@@ -133,7 +146,7 @@ Deno.serve(async (req) => {
       const workspaceId = String(body.workspaceId || '');
       const db = getUserClient(req);
       if (workspaceId === ALL) {
-        return jsonResponse(await buildAllSpacesContext(db, await loadAllSpaces(db), { timeZone: body.timeZone as string }));
+        return jsonResponse(await buildAllSpacesContext(db, await loadAllSpaces(db, user.id), { timeZone: body.timeZone as string }));
       }
       if (!UUID.test(workspaceId)) return errorResponse('Invalid space', 400, 'invalid_input');
       const ws = await loadSpace(db, workspaceId);
@@ -198,7 +211,7 @@ Reply with JSON only: {"ideas":[{"title":"","why":"","first_step":""}]}`;
     const admin = getAdminClient();
 
     // ── access: the user's own RLS decides whether they can open this space ──
-    const allSpaces = allMode ? await loadAllSpaces(db) : [];
+    const allSpaces = allMode ? await loadAllSpaces(db, user.id) : [];
     const ws = allMode ? ALL_SPACE : await loadSpace(db, workspaceId);
     if (!ws) return errorResponse('Space not found', 404, 'space_not_found');
     const spaceIdOrNull = allMode ? null : ws.id;

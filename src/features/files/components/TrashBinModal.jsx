@@ -241,7 +241,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
                 className="mt-0.5 size-4 accent-brand-600"
               />
               <span>
-                {tr('Also delete from MIA memory', 'احذف من ذاكرة MIA أيضًا')}
+                {tr('Also delete from MIA memory', 'الحذف من ذاكرة MIA أيضًا')}
                 <span className="block text-ink-400">{tr(
                   'Only your own memory. If unchecked, your history of these items is kept.',
                   'ذاكرتك بس. لو مش متعلّم، تاريخك مع العناصر دي بيفضل محفوظ.',

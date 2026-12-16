@@ -43,6 +43,7 @@ import {
   withoutSpaces,
 } from '../lib/spacePreferences';
 import { hasAssignees, personalTaskView, withAssignment } from '../lib/taskAssignees';
+import { createLoadGuard } from '../lib/loadGuard';
 import {
   ensureHiddenLoaded,
   getHiddenIds,
@@ -68,20 +69,46 @@ export function WorkspaceProvider({ children }) {
   const [incomingInvites, setIncomingInvites] = useState([]);
   const [invitesError, setInvitesError] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Whose data `tasks` currently holds (the focus timer waits for its owner's tasks).
+  const [dataUserId, setDataUserId] = useState(null);
   const [error, setError] = useState(null);
+  // SEC-03: a load that finishes after a sign-out, an account switch or a newer
+  // load must not write its (other account's / older) rows into state.
+  const loadGuardRef = useRef(null);
+  if (!loadGuardRef.current) loadGuardRef.current = createLoadGuard();
+  const liveUserIdRef = useRef(user?.id ?? null);
+  liveUserIdRef.current = user?.id ?? null;
+  // Whose rows the lists hold right now (cleared before another account's load).
+  const shownUserIdRef = useRef(null);
 
   // Load workspaces, tasks, and files for the signed-in user
   const loadData = useCallback(async (isSilent = false) => {
+    const guard = loadGuardRef.current;
+    const token = guard.begin(user?.id);
+    const isCurrent = () => guard.isCurrent(token, liveUserIdRef.current);
     if (!user?.id) {
+      shownUserIdRef.current = null;
       setWorkspaces([]);
       setTasks([]);
       setFiles([]);
       setIncomingInvites([]);
       setInvitesError(false);
+      setDataUserId(null);
       setLoading(false);
       return;
     }
 
+    if (shownUserIdRef.current !== user.id) {
+      // Never show the previous account's lists while this account loads.
+      shownUserIdRef.current = user.id;
+      setWorkspaces([]);
+      setTasks([]);
+      setFiles([]);
+      setIncomingInvites([]);
+      setInvitesError(false);
+      setDataUserId(null);
+      isSilent = false;
+    }
     if (!isSilent) setLoading(true);
     setError(null);
 
@@ -98,6 +125,7 @@ export function WorkspaceProvider({ children }) {
         listMyInvites(),
         listMySpacePreferences(),
       ]);
+      if (!isCurrent()) return;
       const prefRows = prefsRes?.data || null;
 
       if (wsRes.error) {
@@ -134,6 +162,7 @@ export function WorkspaceProvider({ children }) {
           setSpaceSuspendedShared(id, true).then(({ data: moved, error: moveErr }) => {
             if (moveErr) return; // keep the local copy and try again next time
             setSpaceSuspendedLocally(id, false);
+            if (liveUserIdRef.current !== token.userId) return;
             setWorkspaces((prev) => withFreeze(prev.map((w) => (String(w.id) === id
               ? { ...w, is_suspended: true, suspended_at: moved?.suspended_at || w.suspended_at || null }
               : w))));
@@ -163,10 +192,15 @@ export function WorkspaceProvider({ children }) {
       // Retry any pending Storage removals in the background (durable outbox).
       processStorageCleanupJobs().catch(() => {});
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('Unexpected error loading space data:', err);
       setError(err.message || 'Failed to load workspaces');
     } finally {
-      setLoading(false);
+      // A stale load leaves loading/dataUserId to the load that replaced it.
+      if (isCurrent()) {
+        setDataUserId(user.id);
+        setLoading(false);
+      }
     }
   }, [user?.id]);
 
@@ -558,7 +592,7 @@ export function WorkspaceProvider({ children }) {
 
   // Transition a linked To Do task to 'in_progress' when starting/resuming focus.
   const startTaskFocusSession = useCallback(
-    async (taskId) => {
+    async (taskId, focusMeta = {}) => {
       if (!taskId) return { data: null, error: null };
       const currentTask = tasksRef.current.find((t) => String(t.id) === String(taskId));
       // On a shared task only MY part counts; a task I'm not assigned to never changes.
@@ -576,8 +610,8 @@ export function WorkspaceProvider({ children }) {
       setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimistic : t)));
       broadcastTaskFocusUpdate(optimistic);
 
-      const res = await setTaskStatusForFocus(currentTask.id, user?.id, 'in_progress', currentTask);
-      if (res.error) {
+      const res = await setTaskStatusForFocus(currentTask.id, user?.id, 'in_progress', currentTask, focusMeta);
+      if (res.error || res.skipped) {
         setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? currentTask : t)));
         broadcastTaskFocusUpdate(currentTask);
         return res;
@@ -593,7 +627,7 @@ export function WorkspaceProvider({ children }) {
 
   // Save Pause checkpoint to focus_seconds WITHOUT deducting estimated_minutes or leaving in_progress.
   const saveFocusCheckpoint = useCallback(
-    async (taskId, deltaSeconds) => {
+    async (taskId, deltaSeconds, focusMeta = {}) => {
       const delta = Math.max(0, Math.round(Number(deltaSeconds) || 0));
       if (!taskId || delta <= 0) return { data: null, error: null, addedSeconds: 0 };
 
@@ -605,8 +639,8 @@ export function WorkspaceProvider({ children }) {
       setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimistic : t)));
       broadcastTaskFocusUpdate(optimistic);
 
-      const res = await saveTaskFocusCheckpoint(currentTask.id, user?.id, delta, currentTask);
-      if (res.error) {
+      const res = await saveTaskFocusCheckpoint(currentTask.id, user?.id, delta, currentTask, focusMeta);
+      if (res.error || res.skipped) {
         setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? currentTask : t)));
         broadcastTaskFocusUpdate(currentTask);
         return res;
@@ -641,7 +675,7 @@ export function WorkspaceProvider({ children }) {
       broadcastTaskFocusUpdate(optimisticTask);
 
       const res = await finalizeTaskFocusSession(finalizedFocus, user?.id, currentTask);
-      if (res.error) {
+      if (res.error || res.skipped) {
         setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? currentTask : t)));
         broadcastTaskFocusUpdate(currentTask);
         return res;
@@ -692,8 +726,9 @@ export function WorkspaceProvider({ children }) {
       startTaskFocusSession,
       saveFocusCheckpoint,
       finalizeFocusSession,
+      dataUserId,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

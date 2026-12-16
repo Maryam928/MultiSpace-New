@@ -215,6 +215,17 @@ export const THEME_PRESETS = [
     bgColor: '#f3f6f9',
   },
   {
+    id: 'black',
+    name: 'Black',
+    nameAr: 'أسود',
+    tagline: 'Pure Black & White',
+    taglineAr: 'أسود صافي مع أبيض',
+    accent: 'slate',
+    mode: 'dark',
+    primaryColor: '#18181b',
+    bgColor: '#f5f5f5',
+  },
+  {
     id: 'graphite-mint',
     name: 'Graphite Mint',
     nameAr: 'فحمي نعناعي',
@@ -334,7 +345,7 @@ const THEME_GALLERY_IDS = [
   'sakura-bloom', 'burgundy', 'peach-glow',
   'mint-breeze', 'graphite-mint', 'aurora', 'petrol',
   'ocean-breeze', 'dusty-blue', 'navy',
-  'monochrome-luxury',
+  'monochrome-luxury', 'black',
 ];
 export const THEME_GALLERY_PRESETS = THEME_GALLERY_IDS.map((id) => THEME_PRESETS.find((preset) => preset.id === id)).filter(Boolean);
 

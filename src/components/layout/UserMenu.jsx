@@ -5,6 +5,7 @@ import Dropdown, { DropdownItem } from '../ui/Dropdown';
 import Avatar from '../ui/Avatar';
 import Spinner from '../ui/Spinner';
 import { useAuth } from '../../contexts/AuthContext';
+import { useFocus } from '../../contexts/FocusContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useT } from '../../contexts/LanguageContext';
@@ -19,12 +20,16 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
   const { resolved, toggleTheme } = useTheme();
   const { toast } = useToast();
   const { user, displayName, avatarUrl, signOut } = useAuth();
+  const { prepareSignOut } = useFocus();
   const { t } = useT();
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut(close) {
     if (signingOut) return;
     setSigningOut(true);
+    // Stop and save a running focus session for this account before the session ends,
+    // so it can never continue under (or be saved for) the next account.
+    const focus = await prepareSignOut();
     const { error } = await signOut();
     setSigningOut(false);
     close();
@@ -33,6 +38,10 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
       return;
     }
     navigate('/login', { replace: true });
+    // The running focus session could not be saved before signing out: say so once.
+    if (focus?.hadSession && !focus.saved) {
+      toast({ type: 'error', title: t('menu.focusNotSaved'), description: t('menu.focusNotSavedHint') });
+    }
   }
 
   return (

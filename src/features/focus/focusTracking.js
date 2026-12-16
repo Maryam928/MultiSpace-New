@@ -136,6 +136,37 @@ export function getUnfinalizedSessionSeconds(state, nowMs = Date.now()) {
   return getPhaseElapsedSeconds(state, nowMs);
 }
 
+/**
+ * A focus session with no linked task ended between `prev` and `next` (Stop, Reset,
+ * Skip, natural completion or a preset change all clear the session key). Returns the
+ * row to log in `focus_sessions` (task_id = null), or null. It reuses the session's own
+ * key, so a refresh or a second tab cannot log it twice. Task-linked sessions are
+ * logged by `buildFinalizedFocusPayload` and are never returned here.
+ */
+export function endedUntaskedSession(prev, next, nowMs = Date.now()) {
+  if (!prev || prev.phase !== 'focus' || prev.activeTaskId || !prev.sessionKey) return null;
+  if (next && next.sessionKey === prev.sessionKey) return null; // paused or still running
+  const elapsed = getPhaseElapsedSeconds(prev, nowMs);
+  if (elapsed <= 0) return null;
+  const completed = Boolean(next && next.phase === 'break');
+  // A session that ran out while the page was closed ended when its countdown hit
+  // 00:00, not when the page was reopened (that may be another day).
+  let endMs = nowMs;
+  if (completed && prev.running && prev.startedAtMs != null) {
+    const remaining = Math.max(0, (Number(prev.durationSec) || 0) - (Number(prev.accumulatedPhaseSec) || 0));
+    endMs = Math.min(nowMs, prev.startedAtMs + remaining * 1000);
+  }
+  return {
+    clientSessionKey: prev.sessionKey,
+    preset: prev.preset,
+    plannedSeconds: Math.max(0, Number(prev.durationSec) || 0),
+    elapsedSeconds: completed ? Math.max(elapsed, Number(prev.durationSec) || 0) : elapsed,
+    endedReason: completed ? 'completed' : 'stopped',
+    startedAt: prev.sessionStartedAt || new Date(Math.max(0, endMs - elapsed * 1000)).toISOString(),
+    endedAt: new Date(endMs).toISOString(),
+  };
+}
+
 function buildFinalizedFocusPayload(state, endedReason, elapsedSeconds, nowMs) {
   if (!state || state.phase !== 'focus' || !state.activeTaskId) return null;
   const elapsed = Math.max(0, Math.round(Number(elapsedSeconds) || 0));
@@ -226,6 +257,9 @@ export function pauseFocusTimer(state, nowMs = Date.now()) {
         ? {
             taskId: state.activeTaskId,
             deltaSeconds: unsaved,
+            // Total of this session saved after this checkpoint (lets the server
+            // count each interval once, whichever tab reports it).
+            flushedTotalSec: nextCheckpoint,
             sessionKey: state.sessionKey,
             taskSnapshot: state.activeTaskSnapshot,
           }

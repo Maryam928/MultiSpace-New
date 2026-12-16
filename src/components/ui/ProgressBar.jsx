@@ -10,7 +10,8 @@ const COLORS = {
 };
 
 /** Horizontal bar. `value` is 0–100. */
-export default function ProgressBar({ value, color = 'brand', size = 'md', label, className }) {
+/** `hex` (optional) paints the fill in an exact colour, e.g. a Space's own accent. */
+export default function ProgressBar({ value, color = 'brand', hex, size = 'md', label, className }) {
   const pct = Math.max(0, Math.min(100, Math.round(value)));
   return (
     <div
@@ -22,8 +23,8 @@ export default function ProgressBar({ value, color = 'brand', size = 'md', label
       className={cn('w-full overflow-hidden rounded-full bg-ink-100 dark:bg-ink-800', size === 'sm' ? 'h-1' : 'h-2', className)}
     >
       <div
-        className={cn('ms-fill h-full rounded-full transition-[width] duration-500 ease-[var(--ease-ms-out)]', COLORS[color] || COLORS.brand)}
-        style={{ width: `${pct}%` }}
+        className={cn('ms-fill h-full rounded-full transition-[width] duration-500 ease-[var(--ease-ms-out)]', !hex && (COLORS[color] || COLORS.brand))}
+        style={{ width: `${pct}%`, ...(hex ? { backgroundColor: hex } : null) }}
       />
     </div>
   );

@@ -71,7 +71,7 @@ export default function Modal({ open, onClose, title, description, children, foo
           </button>
         </div>
         <div className="max-h-[70vh] overflow-y-auto px-6 py-5">{view.children}</div>
-        {view.footer && <div className="flex justify-end gap-2 border-t border-ink-100 px-6 py-4 dark:border-ink-800">{view.footer}</div>}
+        {view.footer && <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap border-t border-ink-100 px-6 py-4 dark:border-ink-800">{view.footer}</div>}
       </div>
     </div>,
     document.body,

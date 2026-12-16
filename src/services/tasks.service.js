@@ -92,6 +92,19 @@ export async function removeMyTaskAssignment(task, userId) {
 }
 
 /** Updates the caller's OWN part of a task: status ('todo'|'in_progress'|'done') and/or estimate. */
+// Owner-guarded focus writes (migration 20261231180000_focus_session_owner_guard.sql).
+// Until that migration is applied the function is missing and the old call is used.
+function isMissingRpc(error) {
+  return Boolean(error) && (error.code === 'PGRST202' || error.code === '42883');
+}
+
+// Best-effort client check used only on the old (pre-migration) path.
+async function signedInAs(ownerUserId) {
+  if (!ownerUserId || !supabase) return true;
+  const { data } = await supabase.auth.getSession();
+  return data?.session?.user?.id === ownerUserId;
+}
+
 export async function updateMyTaskAssignment(taskId, { status, estimatedMinutes } = {}) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
   const res = await supabase.rpc('update_my_task_assignment', {
@@ -396,7 +409,7 @@ export async function updateTask(taskId, userId, patch) {
  * Transitions a linked task to 'in_progress' when starting or resuming a focus session.
  * Never reopens a manually completed or cancelled task.
  */
-export async function setTaskStatusForFocus(taskId, userId, targetStatus = 'in_progress', fallbackTask = null) {
+export async function setTaskStatusForFocus(taskId, userId, targetStatus = 'in_progress', fallbackTask = null, { ownerUserId = null } = {}) {
   if (!taskId) return { data: null, error: null };
   if (fallbackTask && (fallbackTask.status === 'done' || fallbackTask.status === 'cancelled')) {
     return { data: fallbackTask, error: null };
@@ -406,6 +419,20 @@ export async function setTaskStatusForFocus(taskId, userId, targetStatus = 'in_p
     const mine = getMyAssignment(fallbackTask, userId);
     if (!mine || mine.status === 'done' || mine.status === targetStatus) return { data: fallbackTask, error: null };
     if (!supabase) return { data: fallbackTask, error: null };
+    if (ownerUserId) {
+      // The database refuses unless the session owner is the account making this call.
+      const owned = await supabase.rpc('update_owned_task_assignment_status', {
+        p_expected_user_id: ownerUserId,
+        p_task_id: taskId,
+        p_status: targetStatus,
+      });
+      if (!isMissingRpc(owned.error)) {
+        if (owned.error) return { data: null, error: owned.error };
+        if (owned.data?.reason === 'owner_mismatch') return { data: null, error: null, skipped: 'owner_mismatch' };
+        return getTaskById(taskId);
+      }
+      if (!(await signedInAs(ownerUserId))) return { data: null, error: null, skipped: 'owner_mismatch' };
+    }
     return updateMyTaskAssignment(taskId, { status: targetStatus });
   }
   if (!supabase) {
@@ -419,7 +446,7 @@ export async function setTaskStatusForFocus(taskId, userId, targetStatus = 'in_p
  * Saves an active Pause checkpoint onto `focus_seconds` WITHOUT deducting `estimated_minutes`
  * and WITHOUT changing status away from `in_progress`.
  */
-export async function saveTaskFocusCheckpoint(taskId, userId, deltaSeconds, fallbackTask = null) {
+export async function saveTaskFocusCheckpoint(taskId, userId, deltaSeconds, fallbackTask = null, { ownerUserId = null, sessionKey = null, flushedTotalSec = null } = {}) {
   const delta = Math.max(0, Math.round(Number(deltaSeconds) || 0));
   if (!taskId || delta <= 0) {
     return { data: null, error: null, addedSeconds: 0 };
@@ -435,6 +462,31 @@ export async function saveTaskFocusCheckpoint(taskId, userId, deltaSeconds, fall
   if (!supabase) {
     setLocalFocusSeconds(taskId, fallbackUpdated.focus_seconds);
     return { data: fallbackUpdated, error: null, addedSeconds: delta };
+  }
+
+  if (ownerUserId && sessionKey && Number.isFinite(Number(flushedTotalSec))) {
+    // Owner-guarded and idempotent per session: the server adds only the part of
+    // this session not counted yet, and only for the session owner.
+    const owned = await supabase.rpc('save_owned_task_focus_checkpoint', {
+      p_expected_user_id: ownerUserId,
+      p_task_id: taskId,
+      p_client_session_key: sessionKey,
+      p_flushed_total_sec: Math.max(0, Math.round(Number(flushedTotalSec))),
+    });
+    if (!isMissingRpc(owned.error)) {
+      if (owned.error) return { data: null, error: owned.error, addedSeconds: 0 };
+      const out = owned.data || {};
+      if (out.reason === 'owner_mismatch') return { data: null, error: null, skipped: 'owner_mismatch', addedSeconds: 0 };
+      if (out.reason === 'task_not_found') return { data: null, error: null, deleted: true, addedSeconds: 0 };
+      if (out.reason === 'not_assignee') return { data: fallbackTask, error: null, addedSeconds: 0 };
+      let saved = out.task ? normalizeTaskRow(out.task) : fallbackTask;
+      if (!assigneesUnavailable) {
+        const fresh = await getTaskById(taskId);
+        if (fresh.data) saved = fresh.data;
+      }
+      return { data: saved, error: null, addedSeconds: Number(out.added_seconds) || 0 };
+    }
+    if (!(await signedInAs(ownerUserId))) return { data: null, error: null, skipped: 'owner_mismatch', addedSeconds: 0 };
   }
 
   const currentRes = await supabase
@@ -537,7 +589,7 @@ export async function finalizeTaskFocusSession(finalizedFocus, userId, fallbackT
   }
 
   // Try atomic Postgres RPC first (SECURITY INVOKER — enforces existing RLS policies).
-  const rpcRes = await supabase.rpc('record_task_focus_session', {
+  const rpcArgs = {
     p_task_id: finalizedFocus.taskId,
     p_workspace_id: finalizedFocus.workspaceId || fallbackTask?.workspace_id || null,
     p_preset: finalizedFocus.preset || 'pomodoro',
@@ -549,7 +601,19 @@ export async function finalizeTaskFocusSession(finalizedFocus, userId, fallbackT
     p_client_session_key: key,
     p_started_at: finalizedFocus.startedAt,
     p_ended_at: finalizedFocus.endedAt,
-  });
+  };
+  let rpcRes = null;
+  if (finalizedFocus.ownerUserId) {
+    // The database refuses unless the session owner is the account making this call.
+    rpcRes = await supabase.rpc('record_owned_task_focus_session', { p_expected_user_id: finalizedFocus.ownerUserId, ...rpcArgs });
+    if (isMissingRpc(rpcRes.error)) {
+      rpcRes = null;
+      if (!(await signedInAs(finalizedFocus.ownerUserId))) return { data: null, error: null, recorded: false, skipped: 'owner_mismatch' };
+    } else if (!rpcRes.error && rpcRes.data?.reason === 'owner_mismatch') {
+      return { data: null, error: null, recorded: false, skipped: 'owner_mismatch' };
+    }
+  }
+  if (!rpcRes) rpcRes = await supabase.rpc('record_task_focus_session', rpcArgs);
 
   if (!rpcRes.error && rpcRes.data) {
     if (key) markProcessedSessionKey(key);
@@ -658,6 +722,51 @@ export async function getFocusSessionsForTask(taskId) {
   }
 
   return { data: res.data || [], error: res.error };
+}
+
+/**
+ * Logs a focus session that had no linked task (same table and lifecycle moment as
+ * task sessions). `client_session_key` is unique, so retries and other tabs are no-ops.
+ */
+export async function recordUntaskedFocusSession(session, userId) {
+  if (!session?.clientSessionKey || !userId) return { error: null, recorded: false };
+  const row = {
+    user_id: userId,
+    task_id: null,
+    workspace_id: null,
+    preset: session.preset || 'pomodoro',
+    planned_seconds: Math.max(0, Math.round(Number(session.plannedSeconds) || 0)),
+    elapsed_seconds: Math.max(0, Math.round(Number(session.elapsedSeconds) || 0)),
+    ended_reason: session.endedReason === 'completed' ? 'completed' : 'stopped',
+    client_session_key: session.clientSessionKey,
+    started_at: session.startedAt,
+    ended_at: session.endedAt,
+  };
+  if (!supabase) {
+    return { error: null, recorded: appendLocalFocusSession({ id: row.client_session_key, ...row }) };
+  }
+  const res = await supabase
+    .from('focus_sessions')
+    .upsert(row, { onConflict: 'client_session_key', ignoreDuplicates: true });
+  return { error: res.error || null, recorded: !res.error };
+}
+
+/** The signed-in user's own focus sessions that ended since `sinceIso` (RLS: own rows only). */
+export async function listMyFocusSessions(userId, sinceIso) {
+  if (!userId) return { data: [], error: null };
+  const localRows = () => readJsonArray(LOCAL_SESSIONS_KEY)
+    .filter((s) => !s.user_id || String(s.user_id) === String(userId))
+    .filter((s) => !sinceIso || String(s.ended_at || '') >= sinceIso);
+  if (!supabase) return { data: localRows(), error: null };
+  const res = await supabase
+    .from('focus_sessions')
+    .select('id, user_id, task_id, elapsed_seconds, ended_reason, client_session_key, started_at, ended_at')
+    .eq('user_id', userId)
+    .gte('ended_at', sinceIso)
+    .order('ended_at', { ascending: false })
+    .limit(2000);
+  if (res.error && isMissingFocusColumnError(res.error)) return { data: localRows(), error: null };
+  return { data: res.data || [], error: res.error || null };
 }
 
 /** Permanently deletes a task for every member (shared). Uses the purge_entity RPC. */

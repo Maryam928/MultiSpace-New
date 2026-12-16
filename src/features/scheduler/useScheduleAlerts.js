@@ -70,7 +70,7 @@ export function useScheduleAlerts(tasks, t, lang, enabled = true) {
     const mine = events.filter((e) => e.user_id === userId || e.workspace_id);
     const plan = buildPlan(tasks, {
       now,
-      availability: loadAvailability(),
+      availability: loadAvailability(userId),
       busy: importantEventsToBusy(mine),
       calendar: { status: 'connected' },
       userId,

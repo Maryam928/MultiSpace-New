@@ -37,7 +37,8 @@ export default function Topbar() {
   const page = [...MAIN_NAV, ...SECONDARY_NAV]
     .filter((item) => location.pathname === item.to || (!item.end && location.pathname.startsWith(`${item.to}/`)))
     .sort((x, y) => y.to.length - x.to.length)[0];
-  const pageTitle = path[1] === 'mia' ? t('nav.mia') : page ? t(page.key) : path[1] === 'w' ? workspace?.name || t('nav.spaces') : t('nav.dashboard');
+  // An unknown address under /app shows the not-found page, so the title must not say Dashboard.
+  const pageTitle = path[1] === 'mia' ? t('nav.mia') : page ? t(page.key) : path[1] === 'w' ? workspace?.name || t('nav.spaces') : path.length > 1 ? t('ui.page_not_found') : t('nav.dashboard');
 
   return (
     <header className="app-shell__toolbar sticky top-0 z-30 border-b border-ink-200 bg-white transition-colors duration-200 dark:border-ink-800 dark:bg-ink-900">

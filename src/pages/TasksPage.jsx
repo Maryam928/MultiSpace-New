@@ -164,7 +164,9 @@ export default function TasksPage() {
     return scoped || Boolean(personalTaskView(task, user?.id));
   };
   const taskManagerTasks = scoped
-    ? tasks
+    // Inside a Space everyone sees every task, but a task assigned to me shows MY status,
+    // exactly as on the global board.
+    ? tasks.map((task) => (hasAssignees(task) ? personalTaskView(task, user?.id) || task : task))
     : tasks.flatMap((task) => {
         // Global view only: this person's isolated Spaces stay out (still full inside the Space).
         if (task?.workspace_id && isolatedIds.has(String(task.workspace_id))) return [];

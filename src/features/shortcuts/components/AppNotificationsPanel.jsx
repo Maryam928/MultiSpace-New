@@ -30,7 +30,7 @@ export default function AppNotificationsPanel({ appId, appName, connected, compa
       ? `${appName} لا يوفّر تنبيهات يمكن قراءتها من خارجه. التنبيهات الحقيقية متاحة حالياً لـ ${Object.values(INTEGRATIONS).map((i) => i.label).join('، ')}.`
       : `${appName} doesn't offer notifications that other sites can read. Real notifications are available for ${Object.values(INTEGRATIONS).map((i) => i.label).join(', ')}.`;
   } else if (!connected) {
-    emptyText = isAr ? 'اربط الحساب لتظهر تنبيهاته الحقيقية هنا.' : 'Connect the account to see its real notifications here.';
+    emptyText = isAr ? 'ربط الحساب يُظهر تنبيهاته الحقيقية هنا.' : 'Connect the account to see its real notifications here.';
   } else if (list.length === 0) {
     emptyText = isAr ? 'لا توجد تنبيهات جديدة.' : 'No new notifications.';
   }

@@ -13,6 +13,7 @@ import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/
 import { getAccent } from '../lib/constants';
 import { formatMinutes } from '../utils/format';
 import { cn } from '../utils/cn';
+import { focusGoalStorageKey, normalizeGoal, MAX_DAILY_GOAL } from '../lib/dashboardStats';
 import { isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
 
 function formatClock(totalSeconds) {
@@ -31,8 +32,8 @@ const QUOTES_EN = [
 const QUOTES_AR = [
   'جلسات التركيز الصغيرة تصنع نتائج استثنائية مع الاستمرار.',
   'مهمة واحدة في كل مرة — الوضوح يصنع الزخم.',
-  'احمِ تركيزك؛ فهو أثمن ما تملك لإنجاز أهدافك.',
-  'التقدم المستمر أهم من الكمال. حافظ على وتيرتك.',
+  'التركيز أثمن ما يُملك لإنجاز الأهداف، ويستحق الحماية.',
+  'التقدم المستمر أهم من الكمال. الحفاظ على الوتيرة هو الأساس.',
 ];
 
 export default function FocusPage() {
@@ -70,6 +71,14 @@ export default function FocusPage() {
 
   // Brief success ring when a focus session is logged (stats.sessions goes up). Display only.
   const [celebrate, setCelebrate] = useState(false);
+  const readFocusGoal = (uid) => { try { return normalizeGoal(localStorage.getItem(focusGoalStorageKey(uid))); } catch { return normalizeGoal(null); } };
+  const [focusGoal, setFocusGoal] = useState(() => readFocusGoal(user?.id));
+  useEffect(() => { setFocusGoal(readFocusGoal(user?.id)); }, [user?.id]);
+  const changeFocusGoal = (delta) => {
+    const next = normalizeGoal(Math.min(MAX_DAILY_GOAL, Math.max(1, focusGoal + delta)));
+    setFocusGoal(next);
+    try { localStorage.setItem(focusGoalStorageKey(user?.id), String(next)); } catch { /* storage unavailable */ }
+  };
   const lastSessions = useRef(stats.sessions);
   useEffect(() => {
     if (stats.sessions > lastSessions.current) {
@@ -131,7 +140,8 @@ export default function FocusPage() {
   const started = running || secondsLeft < durationSec;
   const totalLabel = formatClock(durationSec);
   const todayLabel = new Intl.DateTimeFormat(isAr ? 'ar' : undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(new Date());
-  const dailyGoal = (() => { try { return Number(localStorage.getItem('ms-daily-goal') || 3); } catch { return 3; } })();
+  // The Focus page's own goal, in focus sessions (the Dashboard goal counts tasks).
+  const dailyGoal = focusGoal;
   const angle = progress * 2 * Math.PI - Math.PI / 2;
   const knob = { x: 130 + radius * Math.cos(angle), y: 130 + radius * Math.sin(angle) };
 
@@ -141,7 +151,7 @@ export default function FocusPage() {
         <PageHeader
           eyebrow={isAr ? 'سير العمل / تركيز عميق' : 'Workflow / Deep work'}
           title={isAr ? 'مؤقت التركيز' : 'Focus Timer'}
-          description={isAr ? 'خصص وقت للشغل العميق، واحمِ تركيزك، وتابع إيقاعك.' : 'Make time for deep work, protect your attention, and track your rhythm.'}
+          description={isAr ? 'وقت للشغل العميق، وحماية للتركيز، ومتابعة للإيقاع.' : 'Make time for deep work, protect your attention, and track your rhythm.'}
           actions={
             <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-ink-200 bg-white px-3 text-xs font-medium text-ink-800 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200">
               <CalendarDays className="size-4" />{todayLabel}
@@ -155,7 +165,7 @@ export default function FocusPage() {
               {workspace?.name} · {isAr ? 'جلسة التركيز' : 'Focus Mode'}
             </h2>
             <p className="text-xs text-ink-500 dark:text-ink-400">
-              {isAr ? 'اختر مهمة وابدأ مؤقت التركيز الخاص بهذه المساحة' : 'Pick a task and start a distraction-free focus session'}
+              {isAr ? 'اختيار مهمة وبدء مؤقت التركيز الخاص بهذه المساحة' : 'Pick a task and start a distraction-free focus session'}
             </p>
           </div>
         </div>
@@ -255,7 +265,7 @@ export default function FocusPage() {
                 className="inline-flex h-11 min-w-32 items-center justify-center gap-2 rounded-lg bg-brand-100 px-5 text-[13px] font-semibold text-brand-900 transition hover:bg-white disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-white/50 disabled:hover:bg-white/20"
               >
                 {running ? <Pause key="pause" className="ms-pop size-4" /> : <Play key="play" className="ms-pop size-4" />}
-                {running ? (isAr ? 'إيقاف مؤقت' : 'Pause session') : started ? (isAr ? 'استئناف' : 'Resume') : (isAr ? 'ابدأ التركيز' : 'Start focus')}
+                {running ? (isAr ? 'إيقاف مؤقت' : 'Pause session') : started ? (isAr ? 'استئناف' : 'Resume') : (isAr ? 'بدء التركيز' : 'Start focus')}
               </button>
               {phase === 'focus' && started && (
                 <button type="button" onClick={stopTimer} disabled={activeTaskReadOnly} title={isAr ? 'إنهاء وحفظ' : 'Stop and save'} aria-label={isAr ? 'إنهاء وحفظ' : 'Stop and save'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40">
@@ -274,7 +284,7 @@ export default function FocusPage() {
             <p className="mt-6 text-center text-sm font-medium text-white">
               {activeTask
                 ? <>{isAr ? 'التركيز على' : 'Focusing on'} <span aria-hidden="true">·</span> <span dir="auto">{activeTask.title}</span></>
-                : sessionGoal || (isAr ? 'اختار مهمة من تحت عشان تربطها بالمؤقت' : 'Pick a task below to link it to this timer')}
+                : sessionGoal || (isAr ? 'اختيار مهمة من تحت يربطها بالمؤقت' : 'Pick a task below to link it to this timer')}
             </p>
           </div>
 
@@ -334,7 +344,7 @@ export default function FocusPage() {
             <Input
               value={sessionGoal}
               onChange={(e) => setSessionGoal(e.target.value)}
-              placeholder={isAr ? 'ما الذي تريد إنجازه في هذه الجلسة؟' : 'What is your single goal for this session?'}
+              placeholder={isAr ? 'هدف الجلسة دي…' : 'What is your single goal for this session?'}
             />
           </div>
         </section>
@@ -347,16 +357,20 @@ export default function FocusPage() {
                 <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'نشاط التركيز' : 'Focus activity'}</h3>
                 <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{isAr ? 'اليوم · بيتسجل تلقائياً' : 'Today · tracked automatically'}</p>
               </div>
-              <span className="rounded-md bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">{isAr ? `${stats.sessions} جلسات` : `${stats.sessions} ${stats.sessions === 1 ? 'session' : 'sessions'}`}</span>
+              <span className="rounded-md bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">{isAr ? (stats.sessions === 1 ? 'جلسة واحدة' : stats.sessions === 2 ? 'جلستين' : `${stats.sessions} جلسات`) : `${stats.sessions} ${stats.sessions === 1 ? 'session' : 'sessions'}`}</span>
             </div>
             <p className="mt-4 text-[30px] font-bold leading-none tracking-tight text-ink-900 dark:text-white">{formatMinutes(stats.minutes)}</p>
             <p className="mt-1.5 text-xs text-ink-500 dark:text-ink-400">{isAr ? 'إجمالي وقت التركيز النهارده' : 'Total focus time today'}</p>
             <div className="mt-4">
               <div className="mb-1.5 flex justify-between text-[11px] text-ink-600 dark:text-ink-400">
-                <span>{isAr ? 'هدف اليوم' : 'Daily goal'}</span>
-                <span>{stats.sessions}/{dailyGoal}</span>
+                <span>{isAr ? 'هدف جلسات التركيز' : 'Focus sessions goal'}</span>
+                <span className="flex items-center gap-1.5">
+                  <button type="button" onClick={() => changeFocusGoal(-1)} disabled={dailyGoal <= 1} aria-label={isAr ? 'تقليل هدف الجلسات' : 'Lower the sessions goal'} className="inline-flex size-6 items-center justify-center rounded-md border border-ink-200 text-sm leading-none text-ink-700 transition-colors hover:bg-ink-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-ink-700 dark:text-ink-200 dark:hover:bg-ink-800">−</button>
+                  <span>{stats.sessions}/{dailyGoal}</span>
+                  <button type="button" onClick={() => changeFocusGoal(1)} disabled={dailyGoal >= MAX_DAILY_GOAL} aria-label={isAr ? 'زيادة هدف الجلسات' : 'Raise the sessions goal'} className="inline-flex size-6 items-center justify-center rounded-md border border-ink-200 text-sm leading-none text-ink-700 transition-colors hover:bg-ink-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-ink-700 dark:text-ink-200 dark:hover:bg-ink-800">+</button>
+                </span>
               </div>
-              <ProgressBar value={(stats.sessions / Math.max(1, dailyGoal)) * 100} size="sm" label={isAr ? 'هدف اليوم' : 'Daily goal'} />
+              <ProgressBar value={(stats.sessions / Math.max(1, dailyGoal)) * 100} size="sm" label={isAr ? 'هدف جلسات التركيز' : 'Focus sessions goal'} />
             </div>
             <p className="mt-4 flex items-start gap-2 border-t border-ink-100 pt-3 text-xs text-ink-600 dark:border-ink-800 dark:text-ink-300">
               <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand-500" />
@@ -369,7 +383,7 @@ export default function FocusPage() {
             <ul className="mt-3 divide-y divide-ink-100 text-[13px] dark:divide-ink-800">
               {[
                 { icon: Clock, label: isAr ? 'مدة التركيز' : 'Focus duration', value: `${Math.round(durationSec / 60)} ${isAr ? 'دقيقة' : 'min'}` },
-                { icon: Target, label: isAr ? 'الهدف اليومي' : 'Daily goal', value: `${dailyGoal} ${isAr ? 'جلسات' : 'sessions'}` },
+                { icon: Target, label: isAr ? 'هدف جلسات التركيز' : 'Focus sessions goal', value: `${dailyGoal} ${isAr ? 'جلسات' : 'sessions'}` },
                 { icon: phase === 'focus' ? Flame : Coffee, label: isAr ? 'المرحلة الحالية' : 'Current phase', value: phase === 'focus' ? (isAr ? 'تركيز' : 'Focus') : (isAr ? 'استراحة' : 'Break') },
               ].map(({ icon: Icon, label, value }) => (
                 <li key={label} className="flex items-center gap-3 py-3">
@@ -387,8 +401,8 @@ export default function FocusPage() {
       <section className="rounded-2xl border border-ink-200 bg-white px-4 pt-4 pb-2 dark:border-ink-800 dark:bg-ink-900">
         <div className="flex items-center justify-between gap-3 border-b border-ink-100 pb-3 dark:border-ink-800">
           <div>
-            <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'ركّز على مهمة' : 'Focus on a task'}</h3>
-            <p className="text-xs text-ink-500 dark:text-ink-400">{isAr ? 'اختار مهمة مفتوحة عشان تربطها بالمؤقت' : 'Link an open task to this timer'}</p>
+            <h3 className="text-[17px] font-semibold text-ink-900 dark:text-white">{isAr ? 'التركيز على مهمة' : 'Focus on a task'}</h3>
+            <p className="text-xs text-ink-500 dark:text-ink-400">{isAr ? 'اختيار مهمة مفتوحة يربطها بالمؤقت' : 'Link an open task to this timer'}</p>
             {activeTaskReadOnly && (
               <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
                 {isAr ? 'دور المشاهد لا يسمح بتسجيل وقت على هذه المهمة.' : 'Viewers cannot track focus time on this task.'}

@@ -20,6 +20,7 @@ const emptyCache = () => ({ task: new Map(), file: new Map(), space: new Map() }
 let cache = emptyCache();
 let cacheUserId = null;
 let loading = null;
+let cacheRequest = 0; // increases with every load; only the newest may fill the cache
 
 /** Hidden ids of one type for the current user (call ensureHiddenLoaded first). */
 export function getHiddenIds(type) {
@@ -38,6 +39,7 @@ export function getHiddenRows(type) {
 export function resetHiddenCache() {
   cache = emptyCache();
   cacheUserId = null;
+  cacheRequest += 1; // a load still running belongs to the signed-out account
   loading = null;
 }
 
@@ -47,23 +49,29 @@ export async function ensureHiddenLoaded(userId, { force = false } = {}) {
   if (!force && cacheUserId === userId && !loading) return { error: null };
   if (!force && loading && cacheUserId === userId) return loading;
 
+  if (cacheUserId !== userId) cache = emptyCache(); // never keep another account's Trash
   cacheUserId = userId;
-  loading = (async () => {
+  const request = ++cacheRequest;
+  const pending = (async () => {
     const { data, error } = await supabase
       .from('user_hidden_items')
       .select('entity_type, entity_id, workspace_id, hidden_at, label, size_bytes')
       .eq('user_id', userId);
-    if (!error) {
+    // SEC-03: a slower, older request (or another account's) must not
+    // overwrite the cache that a newer request already filled.
+    const latest = request === cacheRequest && cacheUserId === userId;
+    if (!error && latest) {
       const next = emptyCache();
       for (const row of data || []) {
         if (next[row.entity_type]) next[row.entity_type].set(row.entity_id, row);
       }
       cache = next;
     }
-    loading = null;
+    if (loading === pending) loading = null;
     return { error };
   })();
-  return loading;
+  loading = pending;
+  return pending;
 }
 
 /** Checks the authoritative Space owner from the row visible to this member. */

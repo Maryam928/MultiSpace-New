@@ -530,7 +530,8 @@ export default function FilesPage() {
               {editorSpaces.map(renderSpaceFolderLink)}
               {viewerSpaces.length > 0 && (
                 <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[9px] font-semibold tracking-[0.14em] text-ink-400 uppercase dark:border-ink-800 dark:text-ink-500">
-                  {t('nav.spaces.viewerGroup')}
+                  {/* Suspended Spaces are read-only for everyone, owners included: don't call that group "Viewer". */}
+                  {viewerSpaces.every((space) => space.my_role === 'viewer') ? t('nav.spaces.viewerGroup') : (lang === 'ar' ? 'للقراءة فقط' : 'Read only')}
                 </p>
               )}
               {viewerSpaces.map(renderSpaceFolderLink)}

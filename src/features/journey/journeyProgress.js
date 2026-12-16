@@ -29,7 +29,9 @@ export function journeyProgressDetails(milestones = [], mode = 'equal') {
     const milestoneMissingEstimate = mode === 'weighted' && milestoneTasks.some((task) => !(Number(task.estimated_minutes) > 0));
     const milestoneTotalMinutes = milestoneTasks.reduce((sum, task) => sum + (Number(task.estimated_minutes) > 0 ? Number(task.estimated_minutes) : 0), 0);
     const completedMilestoneTasks = milestoneTasks.filter((task) => task.status === 'done' || task.status === 'completed');
-    const localProgress = mode === 'weighted'
+    // A milestone with no linked tasks has nothing to measure: its own status decides (Completed = its full share).
+    const markedComplete = milestoneTasks.length === 0 && milestone.status === 'completed';
+    const localProgress = markedComplete ? 100 : mode === 'weighted'
       ? (milestoneMissingEstimate ? null : milestoneTotalMinutes
         ? (completedMilestoneTasks.reduce((sum, task) => sum + Number(task.estimated_minutes), 0) / milestoneTotalMinutes) * 100
         : 0)

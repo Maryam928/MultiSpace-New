@@ -1,8 +1,8 @@
 /**
  * MultiSpace · Planning engine · availability
  * -------------------------------------------
- * Local, user-editable working hours. Phase 1 keeps these in the browser only
- * (no database table yet). Default: Sunday–Thursday, 09:00–17:00.
+ * User-editable working hours, saved to the account (planning_availability) with
+ * a per-account copy on this device. Default: Sunday–Thursday, 09:00–17:00.
  *
  * Shape:
  * {
@@ -14,7 +14,15 @@
  */
 import { DAY_MS, MINUTE_MS, defaultTimeZone, isValidTimeZone, localDates, parseClock, toMs, zonedTimeToUtc } from './time.js';
 
+// Device-wide key used before SEC-02 (full audit 2026-12-15). It was shared by
+// every account on the browser, so a new account could import the previous
+// account's hours and private labels. It is never read again, only removed.
 export const AVAILABILITY_STORAGE_KEY = 'ms-planning-availability';
+
+/** This device's copy of one account's availability. null without a user. */
+export function availabilityStorageKey(userId) {
+  return userId ? `${AVAILABILITY_STORAGE_KEY}:${userId}` : null;
+}
 const WORKDAY = [{ start: '09:00', end: '17:00' }];
 
 export function defaultAvailability(timeZone = defaultTimeZone()) {
@@ -62,22 +70,50 @@ export function normalizeAvailability(input) {
   return { timeZone, days, breaks, unavailable };
 }
 
-/** Reads availability from localStorage (browser only). Never throws. */
-export function loadAvailability(storage = globalThis.localStorage) {
+/**
+ * Reads this account's device copy (browser only). Never throws. Without a
+ * user, or without a copy, returns the defaults: never another account's data.
+ */
+export function loadAvailability(userId, storage = globalThis.localStorage) {
+  const key = availabilityStorageKey(userId);
+  if (!key) return defaultAvailability();
   try {
-    const raw = storage?.getItem(AVAILABILITY_STORAGE_KEY);
+    const raw = storage?.getItem(key);
     return raw ? JSON.parse(raw) : defaultAvailability();
   } catch {
     return defaultAvailability();
   }
 }
 
-export function saveAvailability(value, storage = globalThis.localStorage) {
+/** Saves this account's device copy. Returns false without a user or storage. */
+export function saveAvailability(userId, value, storage = globalThis.localStorage) {
+  const key = availabilityStorageKey(userId);
+  if (!key) return false;
   try {
-    storage?.setItem(AVAILABILITY_STORAGE_KEY, JSON.stringify(value));
+    storage?.setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
+  }
+}
+
+/** True when this account already has a device copy (for example saved offline). */
+export function hasStoredAvailability(userId, storage = globalThis.localStorage) {
+  const key = availabilityStorageKey(userId);
+  if (!key) return false;
+  try {
+    return Boolean(storage?.getItem(key));
+  } catch {
+    return false;
+  }
+}
+
+/** Removes the old device-wide copy, whose owner cannot be known. Never throws. */
+export function discardLegacyAvailability(storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem(AVAILABILITY_STORAGE_KEY);
+  } catch {
+    /* storage unavailable: nothing to remove */
   }
 }
 

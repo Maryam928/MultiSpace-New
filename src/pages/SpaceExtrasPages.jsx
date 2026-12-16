@@ -307,7 +307,7 @@ export function SpaceNotesPage() {
         <SearchInput
           value={query}
           onChange={setQuery}
-          placeholder={isAr ? 'ابحث في الملاحظات…' : 'Search notes…'}
+          placeholder={isAr ? 'البحث في الملاحظات…' : 'Search notes…'}
           className="max-w-sm"
         />
       )}
@@ -318,8 +318,8 @@ export function SpaceNotesPage() {
           title={notes.length === 0 ? (isAr ? 'لا توجد ملاحظات بعد' : 'No notes yet') : (isAr ? 'لا توجد نتائج' : 'No matching notes')}
           description={
             notes.length === 0
-              ? (isAr ? 'أضف أكثر من ملاحظة منظمة بالألوان والتثبيت داخل هذه المساحة.' : 'Create multiple color-coded notes and pin important ideas in this space.')
-              : (isAr ? 'جرّب البحث بكلمة أخرى.' : 'Try a different search term.')
+              ? (isAr ? 'إضافة أكثر من ملاحظة منظمة بالألوان والتثبيت داخل هذه المساحة.' : 'Create multiple color-coded notes and pin important ideas in this space.')
+              : (isAr ? 'ممكن البحث بكلمة أخرى.' : 'Try a different search term.')
           }
           action={
             notes.length === 0 && !isReadOnly && (
@@ -498,7 +498,7 @@ export function SpaceNotesPage() {
               rows={6}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder={isAr ? 'اكتب أفكارك وملاحظاتك هنا…' : 'Write your ideas, study notes, or snippets here…'}
+              placeholder={isAr ? 'مكان للأفكار والملاحظات…' : 'Write your ideas, study notes, or snippets here…'}
               className="w-full rounded-2xl border border-ink-200 bg-white p-3.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-850 dark:text-white"
             />
           </Field>

@@ -179,14 +179,14 @@ export default function RegisterPage() {
 
 function localizeValidation(message, lang) {
   if (!message || lang !== 'ar') return message;
-  if (message === 'Enter the name you want to be called.') return 'أدخل الاسم الذي تفضّل أن نناديك به.';
+  if (message === 'Enter the name you want to be called.') return 'مطلوب الاسم المفضّل للمناداة.';
   if (message.startsWith('Keep your name under ')) return `يجب ألا يتجاوز الاسم ${DISPLAY_NAME_MAX} حرفًا.`;
-  if (message === 'Enter your email address.') return 'أدخل بريدك الإلكتروني.';
-  if (message.startsWith("That doesn't look like a valid email address")) return 'تحقّق من صحة البريد الإلكتروني.';
-  if (message === 'Choose a password.') return 'اختر كلمة مرور.';
+  if (message === 'Enter your email address.') return 'مطلوب البريد الإلكتروني.';
+  if (message.startsWith("That doesn't look like a valid email address")) return 'يُرجى التحقق من صحة البريد الإلكتروني.';
+  if (message === 'Choose a password.') return 'مطلوب كلمة مرور.';
   if (message.startsWith('Your password needs at least')) return 'يجب أن تتكوّن كلمة المرور من ٨ أحرف على الأقل.';
   if (message.startsWith('Your password also needs')) return 'استوفِ متطلبات كلمة المرور الموضحة أسفل الحقل.';
-  if (message === 'Type your password again to confirm it.') return 'أعد كتابة كلمة المرور للتأكيد.';
+  if (message === 'Type your password again to confirm it.') return 'مطلوب إعادة كتابة كلمة المرور للتأكيد.';
   if (message === "The passwords don't match.") return 'كلمتا المرور غير متطابقتين.';
   return message;
 }

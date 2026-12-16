@@ -66,7 +66,7 @@ export default function ConnectRealAccountModal({ open, onClose }) {
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
                 {isAr
-                  ? 'الربط الحقيقي لم يتم إعداده بعد على Supabase. راجع SUPABASE_SETUP.md، قسم 2e.'
+                  ? 'الربط الحقيقي لم يتم إعداده بعد على Supabase. التفاصيل في SUPABASE_SETUP.md، قسم 2e.'
                   : 'Real connections are not set up on Supabase yet. See SUPABASE_SETUP.md, section 2e.'}
               </span>
             </div>
@@ -96,7 +96,7 @@ export default function ConnectRealAccountModal({ open, onClose }) {
                   )}
                   {account && !active && (
                     <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                      {isAr ? 'انتهت الصلاحية — سجّل الدخول مرة أخرى' : 'Expired — sign in again'}
+                      {isAr ? 'انتهت الصلاحية — يلزم تسجيل الدخول مرة أخرى' : 'Expired — sign in again'}
                     </p>
                   )}
                   {active && feedError && feedError.code !== 'reconnect' && (

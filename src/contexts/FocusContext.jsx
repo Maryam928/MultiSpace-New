@@ -13,15 +13,28 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useToast } from './ToastContext';
 import { useWorkspaces } from './WorkspaceContext';
 import { useT } from './LanguageContext';
+import { useAuth } from './AuthContext';
+import { listMyFocusSessions, recordUntaskedFocusSession } from '../services/tasks.service';
+import { getSignedInUserId } from '../services/auth.service';
+import {
+  adoptExternalFocusState,
+  bindFocusOwner,
+  canOverwriteStoredState,
+  focusStateForAuth,
+  focusStateOwner,
+  persistAsOwner,
+} from '../features/focus/focusOwnership';
+import { focusTotalsForDay, localDayKey, startOfLocalDay, uniqueSessions } from '../lib/dashboardStats';
 import {
   FOCUS_PRESETS,
   completeFocusPhase,
+  createInitialFocusState,
+  endedUntaskedSession,
   getPhaseSecondsLeft,
   getUnfinalizedSessionSeconds,
   getUnsavedCheckpointSeconds,
   pauseFocusTimer,
   resetFocusTimer,
-  restoreFocusState,
   selectFocusPreset,
   selectFocusTask,
   skipFocusPhase,
@@ -36,14 +49,24 @@ const FocusContext = createContext(null);
 const STATS_KEY = 'ms-focus-stats';
 const SESSION_KEY = 'ms-focus-session';
 
+// Focus Time comes from the user's own `focus_sessions` rows (see `focusHistory` below).
+// This per-device counter is only a fallback while those rows cannot be read. It is
+// keyed by user and by the device-local day (it used the UTC day and was shared by
+// every account on the browser: audit DASH-02).
+const HISTORY_DAYS = 60;
+
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localDayKey(new Date());
 }
 
-function readTodayStats() {
+function statsKey(userId) {
+  return userId ? `${STATS_KEY}:${userId}` : STATS_KEY;
+}
+
+function readTodayStats(userId = null) {
   const today = todayIso();
   try {
-    const raw = localStorage.getItem(STATS_KEY);
+    const raw = localStorage.getItem(statsKey(userId));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed.date === today) {
@@ -54,9 +77,9 @@ function readTodayStats() {
   return { date: today, sessions: 0, minutes: 0 };
 }
 
-function writeTodayStats(next) {
+function writeTodayStats(next, userId = null) {
   try {
-    localStorage.setItem(STATS_KEY, JSON.stringify(next));
+    localStorage.setItem(statsKey(userId), JSON.stringify(next));
   } catch {}
 }
 
@@ -69,9 +92,19 @@ function readStoredSession() {
   }
 }
 
-function writeStoredSession(state) {
+// The stored timer carries its owner (see focusOwnership.js). A normal write never
+// replaces another account's stored timer; `force` is used only when the signed-in
+// account takes over the timer.
+function writeStoredSession(state, { force = false } = {}) {
   try {
+    if (!force && !canOverwriteStoredState(readStoredSession(), state)) return;
     localStorage.setItem(SESSION_KEY, JSON.stringify(state));
+  } catch {}
+}
+
+function clearStoredSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
   } catch {}
 }
 
@@ -103,48 +136,125 @@ export function FocusProvider({ children }) {
     startTaskFocusSession,
     saveFocusCheckpoint,
     finalizeFocusSession,
+    dataUserId,
   } = useWorkspaces();
   const { lang } = useT();
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.id || null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
 
-  const initialRestoreRef = useRef(null);
-  if (!initialRestoreRef.current) {
-    initialRestoreRef.current = restoreFocusState(readStoredSession(), Date.now());
-    writeStoredSession(initialRestoreRef.current.state);
-  }
-
-  const [timerState, setTimerState] = useState(() => initialRestoreRef.current.state);
+  // The timer has no owner until the signed-in account is known; the stored timer is
+  // then restored only for its own account (effect below).
+  const [timerState, setTimerState] = useState(() => createInitialFocusState());
+  // Effects recovered on restore (a phase that ended while the page was closed), tagged
+  // with their owner; flushed once that owner's tasks are loaded.
+  const pendingRestoreRef = useRef(null);
+  const [restoreTick, setRestoreTick] = useState(0);
   const stateRef = useRef(timerState);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [stats, setStats] = useState(readTodayStats);
+  const [localStats, setLocalStats] = useState(() => readTodayStats(userId));
+  // The user's own focus_sessions for the last HISTORY_DAYS local days (null = not loaded / unavailable).
+  const [focusHistory, setFocusHistory] = useState(null);
   const soundEnabledRef = useRef(true);
-  const handledInitialFlushRef = useRef(false);
 
-  const commitSessionStats = useCallback((completedMinutes) => {
+  useEffect(() => {
+    setLocalStats(readTodayStats(userId));
+  }, [userId]);
+
+  const loadFocusHistory = useCallback(async () => {
+    const uid = userIdRef.current;
+    if (!uid) {
+      setFocusHistory(null);
+      return;
+    }
+    const since = startOfLocalDay(new Date(), -(HISTORY_DAYS - 1)).toISOString();
+    const { data, error } = await listMyFocusSessions(uid, since);
+    if (userIdRef.current !== uid) return; // signed out / switched account meanwhile
+    setFocusHistory(error ? null : uniqueSessions(data || [], uid));
+  }, []);
+
+  useEffect(() => {
+    setFocusHistory(null);
+    loadFocusHistory();
+  }, [userId, loadFocusHistory]);
+
+  const commitSessionStats = useCallback((completedMinutes, owner) => {
+    if (!owner) return;
     const mins = Math.max(1, Math.round(Number(completedMinutes) || 0));
-    setStats((prev) => {
-      const today = todayIso();
-      const base = prev.date === today ? prev : { date: today, sessions: 0, minutes: 0 };
-      const next = { date: today, sessions: base.sessions + 1, minutes: base.minutes + mins };
-      writeTodayStats(next);
-      return next;
-    });
+    const today = todayIso();
+    const prev = readTodayStats(owner);
+    const next = { date: today, sessions: prev.sessions + 1, minutes: prev.minutes + mins };
+    writeTodayStats(next, owner);
+    if (userIdRef.current === owner) setLocalStats(next);
+  }, []);
+
+  // Still the same session owner in this tab (not signed out / switched meanwhile)?
+  const isCurrentOwner = useCallback((owner) => Boolean(owner) && focusStateOwner(stateRef.current) === owner, []);
+
+  // Saved for the session's owner, and only while the owner is signed in (never retried).
+  const logUntaskedSession = useCallback(async (session, owner) => {
+    if (!session || !owner) return;
+    const res = await persistAsOwner(owner, getSignedInUserId, (uid) => recordUntaskedFocusSession(session, uid));
+    if (!res?.skipped && !res?.error && isCurrentOwner(owner)) loadFocusHistory();
+  }, [loadFocusHistory, isCurrentOwner]);
+
+  // Take the latest copy written by any tab of the same account before acting on it
+  // (localStorage is shared and read synchronously). See adoptExternalFocusState.
+  const pullSharedState = useCallback(() => {
+    const adopted = adoptExternalFocusState(stateRef.current, readStoredSession());
+    if (adopted) {
+      stateRef.current = adopted;
+      setTimerState(adopted);
+    }
+    return stateRef.current;
+  }, []);
+
+  // Another tab of the same account changed the timer: follow it (no side effects here;
+  // the tab that made the change saved it).
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key !== SESSION_KEY || event.newValue == null) return;
+      let incoming = null;
+      try {
+        incoming = JSON.parse(event.newValue);
+      } catch {
+        return;
+      }
+      const adopted = adoptExternalFocusState(stateRef.current, incoming);
+      if (!adopted) return;
+      stateRef.current = adopted;
+      setTimerState(adopted);
+      setNowMs(Date.now());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const applyTransition = useCallback((nextState) => {
-    stateRef.current = nextState;
-    writeStoredSession(nextState);
-    setTimerState(nextState);
-    setNowMs(Date.now());
-  }, []);
+    const now = Date.now();
+    const owner = focusStateOwner(stateRef.current);
+    const bound = bindFocusOwner(nextState, owner);
+    const untasked = endedUntaskedSession(stateRef.current, bound, now);
+    stateRef.current = bound;
+    if (owner) writeStoredSession(bound);
+    setTimerState(bound);
+    setNowMs(now);
+    if (untasked && owner) logUntaskedSession(untasked, owner);
+  }, [logUntaskedSession]);
 
   const dispatchSideEffects = useCallback(
-    async ({ statusTransition, pauseCheckpoint, finalizedFocus, completedSession }) => {
+    async ({ statusTransition, pauseCheckpoint, finalizedFocus, completedSession }, owner) => {
+      // Every effect belongs to the account that owned the timer when it happened.
+      if (!owner) return;
       if (completedSession) {
-        commitSessionStats(completedSession.minutes);
+        commitSessionStats(completedSession.minutes, owner);
       }
 
       if (finalizedFocus) {
-        const res = await finalizeFocusSession(finalizedFocus);
+        const res = await persistAsOwner(owner, getSignedInUserId, () => finalizeFocusSession({ ...finalizedFocus, ownerUserId: owner }));
+        // Owner signed out / switched: the save was dropped, and a late answer touches nothing.
+        if (res?.skipped || !isCurrentOwner(owner)) return;
         if (res?.deleted) {
           // Linked task was deleted while active; unlink cleanly without orphaned records.
           if (stateRef.current.activeTaskId === finalizedFocus.taskId) {
@@ -170,6 +280,7 @@ export function FocusProvider({ children }) {
           });
           return;
         }
+        if (res?.recorded || res?.data) loadFocusHistory();
         if (res?.data && stateRef.current.activeTaskId === finalizedFocus.taskId) {
           // If the task auto-completed when remaining duration hit 0, show confirmation notice.
           if (res.data.status === 'done' && finalizedFocus.taskSnapshot?.status !== 'done') {
@@ -187,7 +298,12 @@ export function FocusProvider({ children }) {
       }
 
       if (pauseCheckpoint && pauseCheckpoint.deltaSeconds > 0) {
-        const res = await saveFocusCheckpoint(pauseCheckpoint.taskId, pauseCheckpoint.deltaSeconds);
+        const res = await persistAsOwner(owner, getSignedInUserId, () => saveFocusCheckpoint(pauseCheckpoint.taskId, pauseCheckpoint.deltaSeconds, {
+          ownerUserId: owner,
+          sessionKey: pauseCheckpoint.sessionKey,
+          flushedTotalSec: pauseCheckpoint.flushedTotalSec,
+        }));
+        if (res?.skipped || !isCurrentOwner(owner)) return;
         if (res?.error) {
           toast({
             type: 'error',
@@ -198,7 +314,8 @@ export function FocusProvider({ children }) {
       }
 
       if (statusTransition && statusTransition.status === 'in_progress') {
-        const res = await startTaskFocusSession(statusTransition.taskId);
+        const res = await persistAsOwner(owner, getSignedInUserId, () => startTaskFocusSession(statusTransition.taskId, { ownerUserId: owner }));
+        if (res?.skipped || !isCurrentOwner(owner)) return;
         if (res?.error) {
           toast({
             type: 'error',
@@ -210,28 +327,53 @@ export function FocusProvider({ children }) {
     },
     [
       commitSessionStats,
+      loadFocusHistory,
       finalizeFocusSession,
       saveFocusCheckpoint,
       startTaskFocusSession,
       applyTransition,
+      isCurrentOwner,
       toast,
       lang,
     ],
   );
 
-  // Flush any session completion recovered from refresh once.
+  // Applies a pure transition result: new state + its effects, owned by the current owner.
+  const runTransition = useCallback((result) => {
+    const owner = focusStateOwner(stateRef.current);
+    applyTransition(result.state);
+    dispatchSideEffects(result, owner);
+  }, [applyTransition, dispatchSideEffects]);
+
+  // The signed-in account is known or changed (sign-in, sign-out, switch, other tab).
+  // A timer is never carried over to another account: signing out clears it, and a
+  // different account gets only its own stored timer (or a fresh one).
   useEffect(() => {
-    if (handledInitialFlushRef.current || workspacesLoading) return;
-    handledInitialFlushRef.current = true;
-    const initial = initialRestoreRef.current;
-    if (initial.completedSession || initial.finalizedFocus) {
-      dispatchSideEffects(initial);
-    }
-  }, [workspacesLoading, dispatchSideEffects]);
+    if (authLoading) return;
+    const next = focusStateForAuth({ current: stateRef.current, stored: readStoredSession(), userId, nowMs: Date.now() });
+    if (!next.changed) return;
+    pendingRestoreRef.current = next.pending;
+    stateRef.current = next.state;
+    if (next.clearStorage) clearStoredSession();
+    else writeStoredSession(next.state, { force: true });
+    setTimerState(next.state);
+    setNowMs(Date.now());
+    setRestoreTick((n) => n + 1);
+  }, [authLoading, userId]);
+
+  // Flush a completion recovered on restore, once, after the owner's tasks are loaded.
+  useEffect(() => {
+    const pending = pendingRestoreRef.current;
+    if (!pending || workspacesLoading || dataUserId !== pending.owner) return;
+    pendingRestoreRef.current = null;
+    if (pending.completedSession || pending.finalizedFocus) dispatchSideEffects(pending, pending.owner);
+    if (pending.untaskedSession) logUntaskedSession(pending.untaskedSession, pending.owner);
+  }, [restoreTick, workspacesLoading, dataUserId, dispatchSideEffects, logUntaskedSession]);
 
   // If a linked task is deleted (or manually marked done/cancelled) externally, keep state safe.
+  // Only judged against the timer owner's own task list.
   useEffect(() => {
-    if (workspacesLoading || !timerState.activeTaskId) return;
+    if (workspacesLoading || !timerState.activeTaskId || !userId || dataUserId !== userId) return;
     const found = tasks.find((t) => String(t.id) === timerState.activeTaskId);
     if (!found) {
       applyTransition({
@@ -263,7 +405,7 @@ export function FocusProvider({ children }) {
         });
       }
     }
-  }, [tasks, workspacesLoading, timerState.activeTaskId, applyTransition]);
+  }, [tasks, workspacesLoading, timerState.activeTaskId, applyTransition, userId, dataUserId]);
 
   // Live 1-second tick while timer is running.
   useEffect(() => {
@@ -293,15 +435,14 @@ export function FocusProvider({ children }) {
   useEffect(() => {
     if (!timerState.running || secondsLeft > 0) return;
 
-    const current = stateRef.current;
+    // Another tab may already have completed (or paused / stopped) this phase.
+    const current = pullSharedState();
     if (!current.running) return;
 
     const now = Date.now();
     const result = completeFocusPhase(current, now);
-    applyTransition(result.state);
+    runTransition(result);
     if (soundEnabledRef.current) playGentleChime();
-
-    dispatchSideEffects(result);
 
     if (current.phase === 'focus') {
       const mins = result.completedSession?.minutes || Math.max(1, Math.round(current.durationSec / 60));
@@ -320,65 +461,98 @@ export function FocusProvider({ children }) {
         description: lang === 'ar' ? 'جاهز لجلسة التركيز التالية.' : 'Ready for your next focus session.',
       });
     }
-  }, [timerState.running, secondsLeft, applyTransition, dispatchSideEffects, toast, lang]);
+  }, [timerState.running, secondsLeft, runTransition, pullSharedState, toast, lang]);
 
   const selectPreset = useCallback(
     (nextPreset, nextCustomMin) => {
-      const result = selectFocusPreset(stateRef.current, nextPreset, nextCustomMin, Date.now());
-      applyTransition(result.state);
-      dispatchSideEffects(result);
+      const result = selectFocusPreset(pullSharedState(), nextPreset, nextCustomMin, Date.now());
+      runTransition(result);
     },
-    [applyTransition, dispatchSideEffects],
+    [runTransition],
   );
 
   const toggleRunning = useCallback(() => {
-    const result = toggleFocusTimer(stateRef.current, Date.now());
-    applyTransition(result.state);
-    dispatchSideEffects(result);
-  }, [applyTransition, dispatchSideEffects]);
+    const result = toggleFocusTimer(pullSharedState(), Date.now());
+    runTransition(result);
+  }, [runTransition]);
 
   const pauseTimer = useCallback(() => {
-    if (!stateRef.current.running) return;
-    const result = pauseFocusTimer(stateRef.current, Date.now());
-    applyTransition(result.state);
-    dispatchSideEffects(result);
-  }, [applyTransition, dispatchSideEffects]);
+    const current = pullSharedState();
+    if (!current.running) return;
+    const result = pauseFocusTimer(current, Date.now());
+    runTransition(result);
+  }, [runTransition]);
 
   const stopTimer = useCallback(() => {
-    const result = stopFocusTimer(stateRef.current, Date.now());
-    applyTransition(result.state);
-    dispatchSideEffects(result);
-  }, [applyTransition, dispatchSideEffects]);
+    const result = stopFocusTimer(pullSharedState(), Date.now());
+    runTransition(result);
+  }, [runTransition]);
 
   const resetTimer = useCallback(() => {
-    const result = resetFocusTimer(stateRef.current, Date.now());
-    applyTransition(result.state);
-    dispatchSideEffects(result);
-  }, [applyTransition, dispatchSideEffects]);
+    const result = resetFocusTimer(pullSharedState(), Date.now());
+    runTransition(result);
+  }, [runTransition]);
 
   const skipPhase = useCallback(() => {
-    const result = skipFocusPhase(stateRef.current, Date.now());
-    applyTransition(result.state);
-    dispatchSideEffects(result);
-  }, [applyTransition, dispatchSideEffects]);
+    const result = skipFocusPhase(pullSharedState(), Date.now());
+    runTransition(result);
+  }, [runTransition]);
 
   const setActiveTask = useCallback(
     (task) => {
-      const result = selectFocusTask(stateRef.current, task || null, Date.now());
-      applyTransition(result.state);
-      dispatchSideEffects(result);
+      const result = selectFocusTask(pullSharedState(), task || null, Date.now());
+      runTransition(result);
     },
-    [applyTransition, dispatchSideEffects],
+    [runTransition],
   );
 
   const startTaskFocus = useCallback(
     (task) => {
-      const result = startFocusForTask(stateRef.current, task || null, Date.now());
-      applyTransition(result.state);
-      dispatchSideEffects(result);
+      const result = startFocusForTask(pullSharedState(), task || null, Date.now());
+      runTransition(result);
     },
-    [applyTransition, dispatchSideEffects],
+    [runTransition],
   );
+
+  // Called before signing out on purpose: the running session is stopped and saved for
+  // its owner while still signed in (Stop semantics). The timer is detached first, so
+  // nothing can continue it; if saving does not finish within a few seconds, sign-out
+  // goes ahead and any later save is dropped (the owner is no longer signed in).
+  const prepareSignOut = useCallback(async () => {
+    const prev = pullSharedState();
+    const owner = focusStateOwner(prev);
+    const cleared = createInitialFocusState();
+    pendingRestoreRef.current = null;
+    stateRef.current = cleared;
+    clearStoredSession();
+    setTimerState(cleared);
+    setNowMs(Date.now());
+    // Result for the caller: was there a session, and did it reach the database?
+    if (!owner || !prev.sessionKey) return { hadSession: false, saved: true };
+    const now = Date.now();
+    const result = stopFocusTimer(prev, now);
+    const untasked = endedUntaskedSession(prev, result.state, now);
+    // Same writes as dispatchSideEffects / logUntaskedSession, but their outcome is
+    // returned: the timer is already detached, so no toast could be shown from there.
+    const ok = (res) => Boolean(res) && !res.skipped && !res.error;
+    const saves = [];
+    if (result.finalizedFocus) {
+      saves.push(
+        persistAsOwner(owner, getSignedInUserId, () => finalizeFocusSession({ ...result.finalizedFocus, ownerUserId: owner }))
+          .then((res) => ok(res) || Boolean(res?.deleted)), // a deleted task has nothing left to save
+      );
+    }
+    if (untasked) {
+      saves.push(
+        persistAsOwner(owner, getSignedInUserId, (uid) => recordUntaskedFocusSession(untasked, uid)).then(ok),
+      );
+    }
+    if (saves.length === 0) return { hadSession: true, saved: true };
+    const work = Promise.all(saves).then((all) => all.every(Boolean)).catch(() => false);
+    const timedOut = new Promise((resolve) => setTimeout(() => resolve(false), 4000));
+    const saved = await Promise.race([work, timedOut]);
+    return { hadSession: true, saved };
+  }, [finalizeFocusSession, pullSharedState]);
 
   const setSessionGoal = useCallback(
     (goal) => {
@@ -397,6 +571,16 @@ export function FocusProvider({ children }) {
     );
   }, [timerState.activeTaskId, timerState.activeTaskSnapshot, tasks]);
 
+  // Today's Focus Time = the user's own recorded sessions for the local day (all
+  // finalized focus time: completed, stopped, skipped). Falls back to this device's
+  // per-user counter only while the records cannot be read.
+  const todayKey = localDayKey(new Date(nowMs));
+  const stats = useMemo(() => {
+    if (!focusHistory) return localStats.date === todayKey ? localStats : { date: todayKey, sessions: 0, minutes: 0 };
+    const totals = focusTotalsForDay(focusHistory, userId, new Date(`${todayKey}T12:00:00`));
+    return { date: todayKey, sessions: totals.sessions, minutes: totals.minutes, source: 'sessions' };
+  }, [focusHistory, localStats, todayKey, userId]);
+
   const value = useMemo(
     () => ({
       preset: timerState.preset,
@@ -411,6 +595,7 @@ export function FocusProvider({ children }) {
       activeTask,
       sessionGoal: timerState.sessionGoal,
       stats,
+      focusHistory,
       selectPreset,
       toggleRunning,
       pauseTimer,
@@ -421,6 +606,7 @@ export function FocusProvider({ children }) {
       setActiveTask,
       setSessionGoal,
       startTaskFocus,
+      prepareSignOut,
     }),
     [
       timerState.preset,
@@ -435,6 +621,7 @@ export function FocusProvider({ children }) {
       unfinalizedSessionSeconds,
       activeTask,
       stats,
+      focusHistory,
       selectPreset,
       toggleRunning,
       pauseTimer,
@@ -444,6 +631,7 @@ export function FocusProvider({ children }) {
       setActiveTask,
       setSessionGoal,
       startTaskFocus,
+      prepareSignOut,
     ],
   );
 

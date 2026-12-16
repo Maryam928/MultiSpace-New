@@ -135,6 +135,24 @@ export function personalTaskView(task, userId) {
   };
 }
 
+/**
+ * "My tasks" for every global count (Dashboard, Tasks, Spaces totals, Resources "All spaces"):
+ * tasks in Spaces where the person is Owner or Editor, leaving out read-only / suspended
+ * Spaces and the Spaces the person isolated, each shown with the person's own status
+ * (personalTaskView). One rule, so the pages cannot disagree.
+ */
+export function myActiveTasks(tasks = [], workspaces = [], userId, isolatedIds = new Set()) {
+  const spaces = new Map(workspaces.map((space) => [String(space.id), space]));
+  return tasks.flatMap((task) => {
+    const id = task?.workspace_id ? String(task.workspace_id) : null;
+    const space = id ? spaces.get(id) : null;
+    if (!space || space.is_readonly || space.is_suspended || isolatedIds.has(id)) return [];
+    if (!['owner', 'editor'].includes(space.my_role)) return [];
+    const mine = personalTaskView(task, userId);
+    return mine ? [mine] : [];
+  });
+}
+
 /** Progress of a task as counts, e.g. { done: 1, total: 3 }. */
 export function assigneeProgress(task) {
   if (!hasAssignees(task)) return { done: task?.status === 'done' ? 1 : 0, total: 1 };

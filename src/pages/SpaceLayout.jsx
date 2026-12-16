@@ -196,7 +196,7 @@ export default function SpaceLayout() {
                 title={lang === 'ar' ? 'أعضاء المساحة' : 'Space members'}
                 className="flex h-10 items-center rounded-xl px-1.5 transition-colors hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-ink-800/70"
               >
-                <span className="flex items-center -space-x-2 rtl:space-x-reverse">
+                <span className="flex items-center -space-x-1.5 rtl:space-x-reverse">
                   {sharedAccounts.slice(0, 4).map((person) => (
                     <span
                       key={person.user_id}
@@ -207,7 +207,7 @@ export default function SpaceLayout() {
                         name={person.display_name || ''}
                         src={person.avatar_url || ''}
                         size="sm"
-                        className="size-8"
+                        className="size-8 ring-2 ring-white dark:ring-ink-900"
                       />
                     </span>
                   ))}

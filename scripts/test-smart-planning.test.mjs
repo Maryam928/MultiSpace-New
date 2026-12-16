@@ -45,6 +45,12 @@ describe('Journey task-based progress',()=>{
     assert.equal(journeyProgress([]),0);
   });
 
+  it('a Completed milestone without tasks counts its full share; one with tasks follows its tasks',()=>{
+    assert.equal(journeyProgress([{id:'m1',status:'completed',linkedTasks:[]},{id:'m2',status:'not_started',linkedTasks:[]},{id:'m3',linkedTasks:[]}]),33.3);
+    assert.equal(journeyProgress([{id:'m1',status:'completed',linkedTasks:[]}],'weighted'),100);
+    assert.equal(journeyProgress([{id:'m1',status:'completed',linkedTasks:[done('a',30),open('b',30)]}]),50);
+  });
+
   it('weighted mode uses estimated minutes and refuses to guess missing estimates',()=>{
     assert.equal(journeyProgress([
       {id:'m1',linkedTasks:[done('a',60),open('b',30)]},

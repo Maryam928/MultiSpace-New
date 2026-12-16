@@ -16,7 +16,7 @@ export default function ThemeSelectorModal({ open, onClose }) {
       title={isAr ? 'أنماط وثيمات MultiSpace' : 'MultiSpace Aesthetic Themes'}
       description={
         isAr
-          ? 'اختر النمط المظهري المفضل لديك. يتم تطبيق الألوان وتأثيرات الإضاءة والزجاج فوراً.'
+          ? 'اختيار النمط المظهري المفضّل. يتم تطبيق الألوان وتأثيرات الإضاءة والزجاج فوراً.'
           : 'Choose your preferred aesthetic style. Ambient accents, background depth, and glass highlights apply immediately.'
       }
       size="lg"

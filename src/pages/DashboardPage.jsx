@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, Clock, Flame, FolderOpen, LayoutGrid, Layers, ListTodo, Play, Plus, Plug, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, Clock, Flame, FolderOpen, LayoutGrid, Layers, ListTodo, Pencil, Pin, Play, Plus, Plug, Sparkles, Star, Target, TrendingUp } from 'lucide-react';
 import { getAccent } from '../lib/constants';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -20,8 +20,20 @@ import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { useFocus } from '../contexts/FocusContext';
 import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, updateMyTaskAssignment } from '../services/tasks.service';
-import { hasAssignees, isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
+import { hasAssignees, isTaskAssignee, myActiveTasks, personalTaskView } from '../lib/taskAssignees';
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
+import { listImportantEvents, listEventPrepLinks } from '../services/importantEvents.service';
+import { listPinnedBlocks } from '../services/planningLinks.service';
+import {
+  activityDayKeys,
+  buildTodayAgenda,
+  computeStreak,
+  countCompletedInLastDays,
+  countCompletedOnDay,
+  dailyGoalStorageKey,
+  goalProgress,
+  normalizeGoal,
+} from '../lib/dashboardStats';
 
 function greeting(t) {
   const h = new Date().getHours();
@@ -60,7 +72,7 @@ export default function DashboardPage() {
   );
   const { toast } = useToast();
   const { lang, t } = useT();
-  const { stats: focusStats } = useFocus();
+  const { stats: focusStats, focusHistory } = useFocus();
   const firstName = displayName.split(' ')[0];
   const canManageTask = (task) => {
     const space = workspaces.find((item) => item.id === task?.workspace_id);
@@ -69,43 +81,44 @@ export default function DashboardPage() {
     return space.my_role === 'editor' && isTaskAssignee(task, user?.id);
   };
   const writableWorkspaces = workspaces.filter((space) => space.my_role && space.my_role !== 'viewer' && !space.is_readonly);
-  const dashboardTasks = useMemo(() => realTasks.flatMap((task) => {
-    const space = workspaces.find((item) => item.id === task?.workspace_id);
-    if (!space || space.is_readonly || !['owner', 'editor'].includes(space.my_role)) return [];
-    const personalTask = personalTaskView(task, user?.id);
-    return personalTask ? [personalTask] : [];
-  }), [realTasks, workspaces, user?.id]);
+  const dashboardTasks = useMemo(
+    () => myActiveTasks(realTasks, workspaces, user?.id, isolatedIds || new Set()),
+    [realTasks, workspaces, user?.id, isolatedIds],
+  );
 
-  // ── Streak & Daily Goal ──────────────────────────────────────────────
-  const [streak, setStreak] = useState(() => {
+  // ── Daily goal (per user, on this device) ────────────────────────────
+  // The streak is no longer stored: it is derived below from completion times and
+  // focus-session records, so it does not depend on opening the Dashboard (DASH-03).
+  const readGoal = (uid) => {
     try {
-      const raw = localStorage.getItem('ms-streak');
-      return raw ? JSON.parse(raw) : { count: 0, lastDate: '' };
-    } catch { return { count: 0, lastDate: '' }; }
-  });
-  const [dailyGoal] = useState(() => {
-    try { return Number(localStorage.getItem('ms-daily-goal') || 3); } catch { return 3; }
-  });
+      return normalizeGoal(localStorage.getItem(dailyGoalStorageKey(uid)) ?? localStorage.getItem('ms-daily-goal'));
+    } catch { return normalizeGoal(null); }
+  };
+  const [dailyGoal, setDailyGoal] = useState(() => readGoal(user?.id));
+  const [goalDraft, setGoalDraft] = useState(null);
+  useEffect(() => { setDailyGoal(readGoal(user?.id)); }, [user?.id]);
+  const saveGoal = (raw) => {
+    const next = normalizeGoal(raw);
+    setDailyGoal(next);
+    setGoalDraft(null);
+    try { localStorage.setItem(dailyGoalStorageKey(user?.id), String(next)); } catch { /* storage unavailable */ }
+  };
 
+  // ── Today's calendar: important events, pinned blocks, prep links ────
+  const [agendaSource, setAgendaSource] = useState({ events: [], pinnedBlocks: [], prepLinks: [] });
   useEffect(() => {
-    const today = new Date().toDateString();
-    const doneTodayCount = dashboardTasks.filter(
-      (task) => task.status === 'done' &&
-        task.updated_at && new Date(task.updated_at).toDateString() === today
-    ).length;
-    const isActive = focusStats.sessions > 0 || doneTodayCount > 0;
-    if (!isActive) return;
-    const prev = streak;
-    if (prev.lastDate === today) return; // already counted today
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const isConsecutive = prev.lastDate === yesterday.toDateString();
-    const nextCount = isConsecutive ? prev.count + 1 : 1;
-    const next = { count: nextCount, lastDate: today };
-    setStreak(next);
-    try { localStorage.setItem('ms-streak', JSON.stringify(next)); } catch {}
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusStats.sessions, dashboardTasks]);
+    if (!user?.id) return undefined;
+    let cancelled = false;
+    Promise.all([listImportantEvents(), listPinnedBlocks(user.id), listEventPrepLinks()]).then(([ev, pins, links]) => {
+      if (cancelled) return;
+      setAgendaSource({
+        events: ev?.error ? [] : (ev?.data || []),
+        pinnedBlocks: pins?.error ? [] : (pins?.data || []),
+        prepLinks: links?.error ? [] : (links?.data || []),
+      });
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.id, realTasks]);
 
   // Quick launch uses the signed-in user's real connected apps.
   useEffect(() => {
@@ -231,10 +244,11 @@ export default function DashboardPage() {
   const activeWorkspaces = workspaces.filter((w) => !w.is_suspended && !isolatedIds.has(String(w.id)));
   const tasks = dashboardTasks;
   const today = new Date().toDateString();
-  const doneTodayCount = dashboardTasks.filter(
-    (task) => task.status === 'done' &&
-      task.updated_at && new Date(task.updated_at).toDateString() === today
-  ).length;
+  const nowDate = new Date();
+  // Completion time = this person's own completed_at, never updated_at (DASH-04).
+  const doneTodayCount = countCompletedOnDay(dashboardTasks, nowDate);
+  const streakCount = computeStreak(activityDayKeys({ tasks: dashboardTasks, sessions: focusHistory || [], userId: user?.id }), nowDate);
+  const goal = goalProgress(doneTodayCount, dailyGoal);
   const files = realFiles;
   const activityData = useMemo(
     () => buildRealActivitySeries(dashboardTasks, realFiles, 7),
@@ -254,19 +268,20 @@ export default function DashboardPage() {
 
   const focus = [...open].sort((a, b) => (a.priority || 3) - (b.priority || 3) || new Date(a.deadline || a.due_at || 8.64e15) - new Date(b.deadline || b.due_at || 8.64e15)).slice(0, 5);
   const recentFiles = [...files].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 4);
-  const weekStart = new Date();
-  weekStart.setHours(0, 0, 0, 0);
-  weekStart.setDate(weekStart.getDate() - 6);
-  const completedThisWeek = done.filter((task) => {
-    const completedAt = task.completed_at || task.updated_at;
-    return completedAt && new Date(completedAt) >= weekStart;
-  }).length;
+  const completedThisWeek = countCompletedInLastDays(done, 7, nowDate);
   const locale = lang === 'ar' ? 'ar' : undefined;
   const dateLabel = new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
-  const calendarTasks = dueToday
-    .filter((task) => task.deadline || task.due_at)
-    .sort((a, b) => new Date(a.deadline || a.due_at) - new Date(b.deadline || b.due_at))
-    .slice(0, 4);
+  // One list for today: events (own + shared Spaces the person can read), their own
+  // pinned blocks, and open tasks due today; each task once (DASH-06).
+  const agenda = buildTodayAgenda({
+    events: agendaSource.events,
+    pinnedBlocks: agendaSource.pinnedBlocks,
+    prepLinks: agendaSource.prepLinks,
+    dueTasks: open,
+    excludedSpaceIds: isolatedIds,
+    now: nowDate,
+  });
+  const calendarItems = agenda.slice(0, 5);
 
   const ar = lang === 'ar';
   const rhythm = activityData.slice(-7);
@@ -275,6 +290,7 @@ export default function DashboardPage() {
   const weekdayLabel = (d) => new Intl.DateTimeFormat(locale, { weekday: 'narrow' }).format(new Date(d.timestamp));
   const miaSpace = activeWorkspaces[0];
   const timeOf = (task) => new Date(task.deadline || task.due_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const clock = (date) => date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
   return (
     <div className="dashboard-page">
@@ -286,11 +302,11 @@ export default function DashboardPage() {
             {greeting(t)}, <span className="dashboard-hero-name text-[1.02em] font-normal tracking-[-0.02em]">{firstName}.</span>
           </h1>
           <p className="mt-3 max-w-xl text-[15px] text-[#f0e9fa]">
-            {ar ? 'نظرة واضحة على مساحاتك، ومساحة صغيرة لتقديم أفضل ما لديك.' : 'A clear view of your spaces, and a little room to do your best work.'}
+            {ar ? 'نظرة واضحة على المساحات، ومساحة صغيرة لأفضل شغل.' : 'A clear view of your spaces, and a little room to do your best work.'}
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-2">
             <Link to="/app/focus" className="inline-flex h-[35px] items-center gap-2 rounded-lg bg-[#dff9a8] px-4 text-[13px] font-semibold text-[#1f2a12] transition hover:bg-[#ecffc4]">
-              <Play className="size-3.5 fill-current rtl:rotate-180" />{ar ? 'ابدأ التركيز' : 'Start focus'}
+              <Play className="size-3.5 fill-current rtl:rotate-180" />{ar ? 'بدء التركيز' : 'Start focus'}
             </Link>
             <button type="button" onClick={() => setCreateOpen(true)} className="inline-flex h-[35px] items-center gap-2 rounded-lg bg-white/10 px-3.5 text-[13px] font-semibold text-white ring-1 ring-white/15 transition hover:bg-white/20">
               <Plus className="size-4" />{t('tasks.add')}
@@ -305,8 +321,49 @@ export default function DashboardPage() {
         <StatCard className="dashboard-stat" icon={Clock} label={ar ? 'وقت التركيز' : 'Focus time'} value={formatMinutes(focusStats.minutes)} hint={ar ? `${focusStats.sessions} جلسات اليوم` : `${focusStats.sessions} ${focusStats.sessions === 1 ? 'session' : 'sessions'} today`} tone="brand" />
         <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length).padStart(2, '0')} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
         <StatCard className="dashboard-stat dashboard-stat--positive" icon={TrendingUp} label={ar ? 'مكتملة' : 'Completed'} value={String(completedThisWeek).padStart(2, '0')} hint={ar ? `هذا الأسبوع · ${done.length} إجمالاً` : `This week · ${done.length} overall`} tone="brand" />
-        <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streak.count).padStart(2, '0')} hint={ar ? (streak.count === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streak.count === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
-        <StatCard className="dashboard-stat" icon={Target} label={ar ? 'هدف اليوم' : "Today's goal"} value={`${doneTodayCount}/${dailyGoal}`} hint={ar ? `${Math.min(100, Math.round((doneTodayCount / dailyGoal) * 100))}% من هدف اليوم` : `${Math.min(100, Math.round((doneTodayCount / dailyGoal) * 100))}% of today's goal`} tone="brand" />
+        <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streakCount).padStart(2, '0')} hint={ar ? (streakCount === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streakCount === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
+        <div className="relative">
+          <StatCard
+            className="dashboard-stat h-full"
+            icon={Target}
+            label={ar ? 'هدف مهام اليوم' : "Today's tasks goal"}
+            value={`${goal.done}/${goal.goal}`}
+            hint={goalDraft === null ? (ar ? `${goal.percent}% · مهام مكتملة النهارده` : `${goal.percent}% · tasks completed today`) : null}
+            tone="brand"
+          />
+          {goalDraft === null ? (
+            <button
+              type="button"
+              onClick={() => setGoalDraft(String(goal.goal))}
+              className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
+              aria-label={ar ? 'تعديل هدف مهام اليوم' : "Edit today's tasks goal"}
+              title={ar ? 'تعديل هدف مهام اليوم' : "Edit today's tasks goal"}
+            >
+              <Pencil className="size-3.5" />
+            </button>
+          ) : (
+            <form
+              className="absolute inset-x-3 bottom-3 flex items-center gap-1.5"
+              onSubmit={(e) => { e.preventDefault(); saveGoal(goalDraft); }}
+            >
+              <label className="sr-only" htmlFor="dashboard-goal">{ar ? 'عدد المهام المطلوب إنجازها اليوم' : 'Tasks to complete today'}</label>
+              <input
+                id="dashboard-goal"
+                type="number"
+                min={1}
+                max={50}
+                autoFocus
+                value={goalDraft}
+                onChange={(e) => setGoalDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setGoalDraft(null); }}
+                className="h-7 w-16 rounded-md border border-ink-200 bg-white px-2 text-xs text-ink-900 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-950 dark:text-white"
+              />
+              <button type="submit" className="grid size-7 place-items-center rounded-md bg-brand-600 text-white hover:bg-brand-700 dark:bg-brand-500" aria-label={ar ? 'حفظ الهدف' : 'Save goal'}>
+                <Check className="size-3.5" />
+              </button>
+            </form>
+          )}
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_356px]">
@@ -367,7 +424,7 @@ export default function DashboardPage() {
             {rhythm.map((d) => <span key={d.dateStr} className="w-[22px] text-center">{weekdayLabel(d)}</span>)}
           </div>
           <p className="mt-3 border-t border-ink-100 pt-3 text-xs font-medium text-[#247761] dark:border-ink-800 dark:text-mint-300">
-            <TrendingUp className="me-1 inline size-3.5" />{ar ? `${doneTodayCount} مكتملة اليوم · هدفك ${dailyGoal}` : `${doneTodayCount} done today · goal ${dailyGoal}`}
+            <TrendingUp className="me-1 inline size-3.5" />{ar ? `${goal.done} مكتملة اليوم · هدفك ${goal.goal}` : `${goal.done} done today · goal ${goal.goal}`}
           </p>
         </section>
       </div>
@@ -408,18 +465,43 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold tracking-tight text-ink-900 dark:text-white">{ar ? 'على تقويمك' : 'On your calendar'}</h2><CalendarDays className="size-4 text-ink-600 dark:text-ink-400" />
             </div>
-            {calendarTasks.length === 0 ? (
-              <p className="py-8 text-center text-xs text-ink-500 dark:text-ink-400">{ar ? 'لا توجد مهام مستحقة اليوم.' : 'Nothing is due today.'}</p>
+            {calendarItems.length === 0 ? (
+              <p className="py-8 text-center text-xs text-ink-500 dark:text-ink-400">{ar ? 'لا توجد أحداث أو مهام اليوم.' : 'Nothing on your calendar today.'}</p>
             ) : (
               <ul className="ms-stagger mt-3 space-y-3">
-                {calendarTasks.map((task) => {
-                  const space = workspaces.find((item) => item.id === task.workspace_id);
+                {calendarItems.map((item) => {
+                  const task = item.task || null;
+                  const space = workspaces.find((w) => w.id === (item.workspaceId || task?.workspace_id));
+                  const accentBorder = getAccent(space?.color).solid.replace('bg-', 'border-');
+                  if (item.kind === 'event') {
+                    return (
+                      <li key={`event:${item.id}`} className="flex items-stretch gap-3">
+                        <span className="w-12 shrink-0 pt-0.5 text-xs text-ink-700 dark:text-ink-300" dir="ltr">{clock(item.start)}</span>
+                        <Link to="/app/tasks?view=schedule" className={`min-w-0 flex-1 border-s-2 ps-3 text-start ${space ? accentBorder : 'border-brand-500'}`}>
+                          <span className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-ink-900 dark:text-white"><Star className="size-3 shrink-0 text-amber-500" aria-hidden="true" /><span className="truncate">{item.title}</span></span>
+                          <span className="mt-0.5 block text-[11px] text-ink-500 dark:text-ink-400" dir="auto">
+                            {item.end ? `${clock(item.start)}–${clock(item.end)}` : (ar ? 'حدث مهم' : 'Important event')}{space ? ` · ${space.name}` : ''}
+                          </span>
+                          {item.prep.length > 0 && (
+                            <span className="mt-0.5 block truncate text-[11px] text-ink-500 dark:text-ink-400">
+                              {ar ? 'تحضير: ' : 'Prep: '}{item.prep.map((p) => p.title).join(ar ? '، ' : ', ')}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  }
                   return (
-                    <li key={task.id} className="flex items-stretch gap-3">
-                      <span className="w-12 shrink-0 pt-0.5 text-xs text-ink-700 dark:text-ink-300" dir="ltr">{timeOf(task)}</span>
-                      <button type="button" onClick={() => setSelected(task)} className={`min-w-0 border-s-2 ps-3 text-start ${getAccent(space?.color).solid.replace('bg-', 'border-')}`}>
-                        <span className="block truncate text-[13px] font-semibold text-ink-900 dark:text-white">{task.title}</span>
-                        <span className="mt-0.5 block text-[11px] text-ink-500 dark:text-ink-400">{space?.name || (ar ? 'مساحة' : 'Space')} · {formatMinutes(task.estimated_minutes)}</span>
+                    <li key={item.id} className="flex items-stretch gap-3">
+                      <span className="w-12 shrink-0 pt-0.5 text-xs text-ink-700 dark:text-ink-300" dir="ltr">{clock(item.start)}</span>
+                      <button type="button" onClick={() => setSelected(task)} className={`min-w-0 border-s-2 ps-3 text-start ${accentBorder}`}>
+                        <span className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-ink-900 dark:text-white">
+                          {item.kind === 'block' && <Pin className="size-3 shrink-0 text-ink-400" aria-label={ar ? 'وقت مثبت' : 'Pinned time'} />}
+                          <span className="truncate">{task.title}</span>
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-ink-500 dark:text-ink-400">
+                          {space?.name || (ar ? 'مساحة' : 'Space')} · {item.kind === 'block' && item.end ? `${clock(item.start)}–${clock(item.end)}` : formatMinutes(task.estimated_minutes)}
+                        </span>
                       </button>
                     </li>
                   );
@@ -432,7 +514,7 @@ export default function DashboardPage() {
           </section>
           {miaSpace && (
             <Link to="/app/mia?space=all" className="flex items-center gap-2 rounded-xl bg-brand-50 px-4 py-3 text-xs font-medium text-brand-700 transition hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-200 dark:hover:bg-brand-500/25">
-              <Sparkles className="size-4" /><span className="flex-1">{ar ? 'اطلب من MIA تخطيط باقي يومك' : 'Ask MIA to plan the rest of your day'}</span><ArrowRight className="size-4 rtl:rotate-180" />
+              <Sparkles className="size-4" /><span className="flex-1">{ar ? 'طلب تخطيط باقي اليوم من MIA' : 'Ask MIA to plan the rest of your day'}</span><ArrowRight className="size-4 rtl:rotate-180" />
             </Link>
           )}
         </div>
@@ -450,7 +532,7 @@ export default function DashboardPage() {
           </ul>
         </Card>
         <Card className="dashboard-support-card">
-          <CardHeader title={lang === 'ar' ? 'التشغيل السريع' : 'Quick launch'} subtitle={lang === 'ar' ? 'افتح تطبيقاتك المتصلة' : 'Your connected apps'} icon={Plug} action={<Link to="/app/apps" className="text-xs font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'إدارة' : 'Manage'}</Link>} />
+          <CardHeader title={lang === 'ar' ? 'التشغيل السريع' : 'Quick launch'} subtitle={lang === 'ar' ? 'فتح التطبيقات المتصلة' : 'Your connected apps'} icon={Plug} action={<Link to="/app/apps" className="text-xs font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'إدارة' : 'Manage'}</Link>} />
           <div className="grid grid-cols-2 gap-3">
             {quickApps.length === 0 ? <p className="col-span-2 py-4 text-center text-xs text-ink-400">{lang === 'ar' ? 'لا توجد تطبيقات مضافة.' : 'No apps added yet. Add one from a space.'}</p> : quickApps.map((app) => <ShortcutCard key={app.id} shortcut={{ id: app.id, name: app.app_name || app.name, url: app.app_url || app.url, icon: app.icon, color: app.color, workspace_id: app.workspace_id }} onOpenViewer={(selectedApp) => setViewerApp(selectedApp)} />)}
           </div>

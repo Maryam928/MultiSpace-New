@@ -13,15 +13,6 @@ import { useT } from '../../../contexts/LanguageContext';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
-const ACCENT_TO_BAR = {
-  violet: 'brand',
-  sky: 'sky',
-  mint: 'mint',
-  peach: 'peach',
-  lavender: 'lavender',
-  rose: 'rose',
-};
-
 /**
  * Summary card for one space.
  * Whole card opens the space; three-dot menu allows editing or deleting.
@@ -67,7 +58,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
     ? {
         label: isAr ? 'فيه متأخرات' : 'BLOCKED',
         tip: isAr
-          ? `فيه ${usage.overdue} مهمة فات ميعادها ولسه ماخلصتش. خلّصها أو غيّر ميعادها والحالة هتتغير.`
+          ? `فيه ${usage.overdue} مهمة فات ميعادها ولسه ماخلصتش. إنهاؤها أو تغيير ميعادها بيغيّر الحالة.`
           : `${usage.overdue} task(s) are past their deadline and not done. Finish them or move the deadline to clear this.`,
         cls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
         dot: 'bg-rose-500 animate-pulse',
@@ -149,7 +140,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
               title={isAr ? 'أعضاء المساحة' : 'Space members'}
               className="rounded-full px-1 py-1 transition-colors hover:bg-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-ink-800"
             >
-              <span className="flex items-center -space-x-2 rtl:space-x-reverse">
+              <span className="flex items-center -space-x-1.5 rtl:space-x-reverse">
                 {sharedAccounts.slice(0, 3).map((person) => (
                   <span
                     key={person.user_id}
@@ -160,7 +151,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
                       name={person.display_name || ''}
                       src={person.avatar_url || ''}
                       size="sm"
-                      className="size-7"
+                      className="size-7 text-[10px] ring-2 ring-white dark:ring-ink-900"
                     />
                   </span>
                 ))}
@@ -252,7 +243,8 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
       </div>
 
       <div className="mt-3 flex items-center gap-3">
-        <ProgressBar value={pct} color={ACCENT_TO_BAR[workspace.color] || 'brand'} size="sm" label={`${workspace.name} progress`} className="flex-1" />
+        {/* Always the Space's own colour (the old map knew only 6 colours and fell back to the theme). */}
+        <ProgressBar value={pct} hex={accent.hex} size="sm" label={`${workspace.name} progress`} className="flex-1" />
         <span className="text-[11px] font-medium text-ink-500 dark:text-ink-400">{usage.done}/{active}</span>
       </div>
     </Card>

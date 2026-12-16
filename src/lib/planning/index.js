@@ -7,8 +7,11 @@ export { buildPlan, PLAN_DEFAULTS, PLAN_STYLES, SPREAD_DAILY_CAP } from './plann
 export { groupPrepLinks, prepCutoff, summarizePreparation } from './preparation.js';
 export {
   AVAILABILITY_STORAGE_KEY,
+  availabilityStorageKey,
   buildFreeSlots,
   defaultAvailability,
+  discardLegacyAvailability,
+  hasStoredAvailability,
   loadAvailability,
   normalizeAvailability,
   saveAvailability,

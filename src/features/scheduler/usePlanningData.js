@@ -27,7 +27,6 @@ import {
   unpinBlock,
 } from '../../services/planningLinks.service';
 import {
-  AVAILABILITY_STORAGE_KEY,
   DAY_MS,
   baselineKeepBlocks,
   buildPlan,
@@ -35,6 +34,8 @@ import {
   diffBaseline,
   isValidBaseline,
   calendarViewToBusy,
+  discardLegacyAvailability,
+  hasStoredAvailability,
   importantEventsToBusy,
   loadAvailability,
   normalizeAvailability,
@@ -66,15 +67,21 @@ export function usePlanningData({
   }, []);
 
   // Working hours ------------------------------------------------------------
-  // Saved to the user's account (planning_availability). This device keeps a copy,
-  // used while loading and whenever the account copy can't be read.
+  // Saved to the user's account (planning_availability). This device keeps a copy
+  // per account, used while loading and whenever the account copy can't be read.
+  // Another account's copy on the same browser is never read or uploaded (SEC-02).
   // syncStatus: 'loading' | 'synced' | 'local' (table not set up) | 'error'
-  const [availabilityRaw, setAvailabilityRaw] = useState(() => loadAvailability());
+  const [availabilityRaw, setAvailabilityRaw] = useState(() => loadAvailability(userId));
   const [syncStatus, setSyncStatus] = useState('loading');
   const availability = useMemo(() => normalizeAvailability(availabilityRaw), [availabilityRaw]);
 
   useEffect(() => {
     let active = true;
+    // The old device-wide copy may belong to anyone who used this browser.
+    discardLegacyAvailability();
+    // Show this account's own copy (or the defaults) at once, never the previous account's.
+    setAvailabilityRaw(loadAvailability(userId));
+    setSyncStatus('loading');
     if (!userId) return undefined;
     (async () => {
       const res = await getPlanningAvailability(userId);
@@ -83,19 +90,14 @@ export function usePlanningData({
       if (res.error) return setSyncStatus('error');
       if (res.data) {
         const { updatedAt: _ignored, ...value } = res.data;
-        saveAvailability(value);
+        saveAvailability(userId, value);
         setAvailabilityRaw(value);
         return setSyncStatus('synced');
       }
-      // No account copy yet: carry over hours already customised on this device.
-      let hasLocal = false;
-      try {
-        hasLocal = Boolean(globalThis.localStorage?.getItem(AVAILABILITY_STORAGE_KEY));
-      } catch {
-        hasLocal = false;
-      }
-      if (hasLocal) {
-        const saved = await savePlanningAvailability(userId, loadAvailability());
+      // No account copy yet: upload this account's own device copy, if it has one
+      // (for example hours saved while the account table was unavailable).
+      if (hasStoredAvailability(userId)) {
+        const saved = await savePlanningAvailability(userId, loadAvailability(userId));
         if (!active) return;
         return setSyncStatus(saved.missing ? 'local' : saved.error ? 'error' : 'synced');
       }
@@ -108,7 +110,7 @@ export function usePlanningData({
 
   const updateAvailability = useCallback(
     async (next) => {
-      saveAvailability(next);
+      saveAvailability(userId, next);
       setAvailabilityRaw(next);
       if (!userId || syncStatus === 'local') return { error: null };
       const res = await savePlanningAvailability(userId, next);

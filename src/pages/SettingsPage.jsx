@@ -372,9 +372,9 @@ export default function SettingsPage() {
               <div className="mb-3 flex items-end justify-between gap-3">
                 <div>
                   <h4 className="text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'معرض الثيمات' : 'Theme library'}</h4>
-                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{lang === 'ar' ? 'ثمانية ألوان، كل منها متاح بالوضعين الفاتح والداكن.' : 'Eight palettes, each available in Light and Dark.'}</p>
+                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{lang === 'ar' ? `${presets.length} ثيم، وكل ثيم متاح بالوضعين الفاتح والداكن.` : `${presets.length} palettes, each available in Light and Dark.`}</p>
                 </div>
-                <span className="shrink-0 text-[10px] font-bold tracking-wider text-ink-400 uppercase">8 {lang === 'ar' ? 'ألوان' : 'PALETTES'}</span>
+                <span className="shrink-0 text-[10px] font-bold tracking-wider text-ink-400 uppercase">{presets.length} {lang === 'ar' ? 'ثيم' : 'PALETTES'}</span>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {presets.map((p) => {

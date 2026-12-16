@@ -13,7 +13,8 @@
     "verify:vault": "node scripts/verify-codevault.mjs",
     "verify:apps": "node scripts/verify-apps.mjs",
     "verify:resources": "node scripts/verify-resources.mjs",
-    "verify:i18n": "node scripts/verify-i18n.mjs"
+    "verify:i18n": "node scripts/verify-i18n.mjs",
+    "lt": "node local-test/lt.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -25,6 +26,7 @@
     "recharts": "^3.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.1.0",
     "@vitejs/plugin-react": "^5.0.0",
     "supabase": "^3.4.0",

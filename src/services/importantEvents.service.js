@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { forgetShared, sharedRead } from '../lib/requestDedupe';
 
 const COLUMNS_LEGACY = 'id,user_id,workspace_id,title,description,starts_at,duration_minutes,impact,status,event_type,created_at,updated_at';
 const COLUMNS = `${COLUMNS_LEGACY},location,prep_lead_minutes`;
@@ -16,7 +17,12 @@ function isMissingTable(error, table) {
   return error.code === '42P01' || error.code === 'PGRST205' || (message.includes(table) && /not find|does not exist/i.test(message));
 }
 
-export async function listImportantEvents(workspaceId = null, userId = null) {
+/** Identical reads made close together (several screens on one load) share one request. */
+export function listImportantEvents(workspaceId = null, userId = null) {
+  return sharedRead('important_events', [workspaceId, userId], () => fetchImportantEvents(workspaceId, userId));
+}
+
+async function fetchImportantEvents(workspaceId = null, userId = null) {
   const run = (columns) => {
     let query = supabase.from('important_events').select(columns);
     if (workspaceId && userId) {
@@ -40,6 +46,7 @@ export async function listImportantEvents(workspaceId = null, userId = null) {
 }
 
 export async function saveImportantEvent(userId, event, id = null) {
+  forgetShared('important_events|');
   const row = {
     user_id: userId, workspace_id: event.workspace_id || null,
     title: event.title.trim(), description: event.description?.trim() || null,
@@ -66,21 +73,27 @@ export async function saveImportantEvent(userId, event, id = null) {
 }
 
 /* ── Preparation tasks (important_event_tasks) ─────────────── */
-export async function listEventPrepLinks() {
+export function listEventPrepLinks() {
+  return sharedRead('important_event_tasks', null, fetchEventPrepLinks);
+}
+
+async function fetchEventPrepLinks() {
   const res = await supabase.from('important_event_tasks').select('task_id,event_id').limit(5000);
   if (isMissingTable(res.error, 'important_event_tasks')) return { data: [], missing: true, error: null };
   return { data: res.data || [], missing: false, error: res.error || null };
 }
 export async function linkPrepTask(eventId, taskId) {
+  forgetShared('important_event_tasks|');
   const res = await supabase.from('important_event_tasks').insert({ event_id: eventId, task_id: taskId }).select('task_id,event_id').single();
   if (isMissingTable(res.error, 'important_event_tasks')) return { data: null, missing: true, error: null };
   return { data: res.data || null, missing: false, error: res.error || null };
 }
 export async function unlinkPrepTask(taskId) {
+  forgetShared('important_event_tasks|');
   const { error } = await supabase.from('important_event_tasks').delete().eq('task_id', taskId);
   return { error: error || null };
 }
-export async function deleteImportantEvent(id) { return supabase.from('important_events').delete().eq('id', id); }
+export async function deleteImportantEvent(id) { forgetShared('important_events|'); forgetShared('important_event_tasks|'); return supabase.from('important_events').delete().eq('id', id); }
 export async function listScheduleProposals(workspaceId = null) {
   let query = supabase.from('schedule_proposals').select('*');
   if (workspaceId) query = query.like('source_key', `space:${workspaceId}:%`);

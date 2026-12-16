@@ -38,7 +38,7 @@ export function ConnectPrompt({ appId, account, onConnect, setupMissing, error }
         <h2 className="text-lg font-bold text-ink-900 dark:text-white">
           {expired
             ? isAr ? `انتهت صلاحية ربط ${integ.label}` : `${integ.label} needs to be reconnected`
-            : isAr ? `اربط حساب ${integ.label} لعرض بياناتك الحقيقية` : `Connect ${integ.label} to see your real data`}
+            : isAr ? `ربط حساب ${integ.label} يعرض بياناتك الحقيقية` : `Connect ${integ.label} to see your real data`}
         </h2>
         <p className="text-sm leading-relaxed text-ink-500 dark:text-ink-400">
           {isAr
@@ -54,7 +54,7 @@ export function ConnectPrompt({ appId, account, onConnect, setupMissing, error }
       {setupMissing ? (
         <div className="max-w-md rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
           {isAr
-            ? 'الربط الحقيقي لم يتم إعداده بعد على Supabase. شغّل ملف الـ migration الخاص بالحسابات وانشر الـ Edge Functions (راجع SUPABASE_SETUP.md، قسم 2e).'
+            ? 'الربط الحقيقي لم يتم إعداده بعد على Supabase. مطلوب تشغيل ملف الـ migration الخاص بالحسابات ونشر الـ Edge Functions (التفاصيل في SUPABASE_SETUP.md، قسم 2e).'
             : 'Real connections are not set up on Supabase yet. Run the connected-accounts migration and deploy the Edge Functions (see SUPABASE_SETUP.md, section 2e).'}
         </div>
       ) : (
@@ -286,7 +286,7 @@ function DriveView({ view, isAr }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-ink-900 dark:text-white">{f.name}</span>
                 <span className="block truncate text-xs text-ink-500 dark:text-ink-400">
-                  {f.modifiedByMe ? (isAr ? 'عدّلته أنت' : 'You edited') : f.modifiedBy} · {formatRelative(new Date(f.modifiedAt))}
+                  {f.modifiedByMe ? (isAr ? 'آخر تعديل منك' : 'You edited') : f.modifiedBy} · {formatRelative(new Date(f.modifiedAt))}
                 </span>
               </span>
             </Row>

@@ -9,10 +9,14 @@ export function formatBytes(bytes) {
 
 /** Formats minutes, e.g. 90 → "1h 30m". */
 export function formatMinutes(minutes) {
-  if (minutes < 60) return `${minutes}m`;
+  // Arabic pages show Arabic unit letters (د = minutes, س = hours) instead of m / h.
+  const ar = typeof document !== 'undefined' && document.documentElement.lang === 'ar';
+  const mu = ar ? ' د' : 'm';
+  const hu = ar ? ' س' : 'h';
+  if (minutes < 60) return `${minutes}${mu}`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m ? `${h}h ${m}m` : `${h}h`;
+  return m ? `${h}${hu} ${m}${mu}` : `${h}${hu}`;
 }
 
 /**

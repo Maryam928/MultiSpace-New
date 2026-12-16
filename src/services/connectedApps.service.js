@@ -10,6 +10,7 @@
  *  - It does NOT claim to read emails or modify third-party accounts without OAuth.
  */
 import { supabase } from '../lib/supabase';
+import { forgetShared, sharedRead } from '../lib/requestDedupe';
 
 const APP_COLUMNS =
   'id, user_id, workspace_id, app_name, app_url, icon, color, created_at, updated_at';
@@ -223,16 +224,21 @@ export async function getAppsForWorkspace(workspaceId) {
  */
 export async function getAllAppsForUser(userId) {
   if (!supabase || !userId) return { data: [], error: null };
-  return supabase
+  return sharedRead('connected_apps', userId, async () => supabase
     .from('connected_apps')
     .select(APP_COLUMNS)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }));
 }
 
 /**
  * Connects a new application shortcut to a workspace.
  */
-export async function createConnectedApp({
+export async function createConnectedApp(args) {
+  forgetShared('connected_apps|');
+  return createConnectedAppNow(args);
+}
+
+async function createConnectedAppNow({
   userId,
   workspaceId,
   appName,
@@ -275,6 +281,7 @@ export async function createConnectedApp({
  * Updates an existing connected application.
  */
 export async function updateConnectedApp(appId, userId, patch) {
+  forgetShared('connected_apps|');
   if (!supabase || !appId || !userId) {
     return { data: null, error: new Error('Missing app or user identifier.') };
   }
@@ -314,6 +321,7 @@ export async function updateConnectedApp(appId, userId, patch) {
  * Deletes a connected application record.
  */
 export async function deleteConnectedApp(appId, userId) {
+  forgetShared('connected_apps|');
   if (!supabase || !appId || !userId) {
     return { data: null, error: new Error('Supabase client is not configured') };
   }

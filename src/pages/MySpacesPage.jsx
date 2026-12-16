@@ -16,7 +16,7 @@ import TrashBinModal from '../features/files/components/TrashBinModal';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useT } from '../contexts/LanguageContext';
-import { personalTaskView } from '../lib/taskAssignees';
+import { myActiveTasks, personalTaskView } from '../lib/taskAssignees';
 import { listSpacePeople } from '../services/invites.service';
 
 const TYPE_FILTERS = ['all', 'study', 'coding', 'work', 'personal', 'custom'];
@@ -36,6 +36,7 @@ export default function MySpacesPage() {
     invitesError,
     respondToSpaceInvite,
     getUsageFor,
+    isolatedIds,
   } = useWorkspaces();
   const { user } = useAuth();
   const { t, lang } = useT();
@@ -96,22 +97,21 @@ export default function MySpacesPage() {
     });
   }, [visible, spacePeopleById]);
 
-  const totals = useMemo(() => workspaces.reduce((acc, w) => {
-    const u = getUsageFor ? getUsageFor(w.id) : {};
-    const workspaceTasks = tasks.filter((task) => task.workspace_id === w.id);
-    const visibleTasks = w.my_role === 'editor'
-      ? workspaceTasks.map((task) => personalTaskView(task, user?.id)).filter(Boolean)
-      : workspaceTasks;
-    if (w.my_role !== 'viewer' && !w.is_readonly) {
-      acc.open += visibleTasks.filter((task) => task.status === 'todo' || task.status === 'in_progress').length;
-    }
-    acc.files += u.files_count || 0;
-    acc.done += w.my_role === 'editor'
-      ? visibleTasks.filter((task) => task.status === 'done').length
-      : u.done || 0;
-    if (!w.is_suspended) acc.active += 1;
-    return acc;
-  }, { active: 0, open: 0, files: 0, done: 0 }), [workspaces, tasks, getUsageFor, user?.id]);
+  const totals = useMemo(() => {
+    // Open / completed use the same "my tasks" rule as the Dashboard, Tasks and Resources.
+    const mine = myActiveTasks(tasks, workspaces, user?.id, isolatedIds || new Set());
+    return workspaces.reduce((acc, w) => {
+      const u = getUsageFor ? getUsageFor(w.id) : {};
+      acc.files += u.files_count || 0;
+      if (!w.is_suspended) acc.active += 1;
+      return acc;
+    }, {
+      active: 0,
+      files: 0,
+      open: mine.filter((task) => task.status === 'todo' || task.status === 'in_progress').length,
+      done: mine.filter((task) => task.status === 'done').length,
+    });
+  }, [workspaces, tasks, getUsageFor, user?.id, isolatedIds]);
 
   const usageForSpace = (workspace) => {
     const usage = getUsageFor ? getUsageFor(workspace.id) : {};

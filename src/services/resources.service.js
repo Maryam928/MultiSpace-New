@@ -13,6 +13,7 @@
  *  - Does not claim to measure the host machine's physical hardware CPU/RAM.
  *  - Categorizes mime types into user-friendly groups (PDFs, Images, Code, etc.).
  */
+import { completedSeries, lastLocalDays, localDayKey } from '../lib/dashboardStats';
 import { supabase } from '../lib/supabase';
 import { getAllTasksForUser } from './tasks.service';
 import { getAllFilesForUser } from './files.service';
@@ -88,48 +89,36 @@ export function buildRealActivitySeries(tasks = [], files = [], days = 14) {
   const now = new Date();
   const seriesLength = days === 'all' ? 30 : Math.min(Number(days) || 14, 60);
 
-  // Initialize day buckets
-  const buckets = [];
-  for (let i = seriesLength - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    d.setHours(0, 0, 0, 0);
-    buckets.push({
-      dateStr: d.toISOString().slice(0, 10),
-      timestamp: d.getTime(),
-      label: d.toLocaleDateString(document.documentElement.lang === 'ar' ? 'ar-u-nu-latn' : undefined, { month: 'short', day: 'numeric' }),
-      created: 0,
-      completed: 0,
-      filesUploaded: 0,
-    });
-  }
+  // Day buckets are device-local calendar days. Every timestamp is keyed with the same
+  // local-day helper; mixing local midnight with toISOString() (UTC) shifted the chart
+  // by one day and dropped today's completions east of UTC (audit DASH-01).
+  const buckets = lastLocalDays(seriesLength, now).map(({ key, timestamp }) => ({
+    dateStr: key,
+    timestamp,
+    label: new Date(timestamp).toLocaleDateString(document.documentElement.lang === 'ar' ? 'ar-u-nu-latn' : undefined, { month: 'short', day: 'numeric' }),
+    created: 0,
+    completed: 0,
+    filesUploaded: 0,
+  }));
 
   const bucketMap = new Map(buckets.map((b) => [b.dateStr, b]));
 
   // 1. Tally tasks created
   tasks.forEach((t) => {
-    if (!t.created_at) return;
-    const dateKey = new Date(t.created_at).toISOString().slice(0, 10);
-    const bucket = bucketMap.get(dateKey);
+    const bucket = bucketMap.get(localDayKey(t.created_at));
     if (bucket) bucket.created += 1;
   });
 
-  // 2. Tally tasks completed
-  tasks.forEach((t) => {
-    if (t.status === 'done') {
-      const compDate = t.completed_at || t.updated_at || t.created_at;
-      if (!compDate) return;
-      const dateKey = new Date(compDate).toISOString().slice(0, 10);
-      const bucket = bucketMap.get(dateKey);
-      if (bucket) bucket.completed += 1;
-    }
+  // 2. Tally tasks completed, by their completion time only (an edit to an old
+  //    finished task changes updated_at but is not a new completion).
+  completedSeries(tasks, seriesLength, now).forEach((day) => {
+    const bucket = bucketMap.get(day.key);
+    if (bucket) bucket.completed = day.completed;
   });
 
   // 3. Tally files uploaded
   files.forEach((f) => {
-    if (!f.created_at) return;
-    const dateKey = new Date(f.created_at).toISOString().slice(0, 10);
-    const bucket = bucketMap.get(dateKey);
+    const bucket = bucketMap.get(localDayKey(f.created_at));
     if (bucket) bucket.filesUploaded += 1;
   });
 
@@ -292,7 +281,7 @@ export async function calculateRealResourceMetrics({
   }
 
   const FILE_TYPE_COLORS = {
-    'PDF Documents': '#f43f5e',   // rose
+    'PDF Documents': 'var(--color-brand-500)', // follows the chosen theme
     'Images': '#3b8beb',          // sky
     'Word & Text': '#8b5cf6',     // violet
     'Spreadsheets': '#22ad80',    // mint

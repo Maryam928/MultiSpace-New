@@ -4,6 +4,7 @@
  * returns `missing: true` and the planner simply works without them.
  */
 import { supabase } from '../lib/supabase';
+import { forgetShared, sharedRead } from '../lib/requestDedupe';
 
 function isMissingTable(error, table) {
   if (!error) return false;
@@ -48,8 +49,12 @@ export async function removeTaskDependency(taskId, dependsOnTaskId) {
 
 /* ── Pinned blocks ────────────────────────────────────────── */
 /** The signed-in user's pins that have not ended more than a day ago. */
-export async function listPinnedBlocks(userId) {
-  if (!userId) return { data: [], missing: false, error: null };
+export function listPinnedBlocks(userId) {
+  if (!userId) return Promise.resolve({ data: [], missing: false, error: null });
+  return sharedRead('planning_pinned_blocks', userId, () => fetchPinnedBlocks(userId));
+}
+
+async function fetchPinnedBlocks(userId) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const res = await supabase
     .from('planning_pinned_blocks')
@@ -62,6 +67,7 @@ export async function listPinnedBlocks(userId) {
 }
 
 export async function pinBlock({ taskId, workspaceId, start, end }) {
+  forgetShared('planning_pinned_blocks|');
   const res = await supabase
     .from('planning_pinned_blocks')
     .insert({ task_id: taskId, workspace_id: workspaceId, starts_at: start, ends_at: end })
@@ -72,6 +78,7 @@ export async function pinBlock({ taskId, workspaceId, start, end }) {
 }
 
 export async function unpinBlock(id) {
+  forgetShared('planning_pinned_blocks|');
   const { error } = await supabase.from('planning_pinned_blocks').delete().eq('id', id);
   return { error: error || null };
 }

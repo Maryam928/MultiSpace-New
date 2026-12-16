@@ -52,7 +52,8 @@ export default function SpaceTabs({ tabs, workspaceId, label, onSoon }) {
 
   return (
     <div className="mt-5 flex items-center gap-1.5">
-      <nav aria-label={label} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]">
+      {/* On narrow screens the tabs scroll sideways: a faded end shows there is more to swipe. */}
+      <nav aria-label={label} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 pe-6 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_80%,transparent)] rtl:[mask-image:linear-gradient(to_left,black_80%,transparent)] sm:pe-0 sm:[mask-image:none] sm:rtl:[mask-image:none]">
         {mainTabs.map((tab) => (tab.soon ? (
           <button key={tab.path} type="button" onClick={() => onSoon?.(tab)} className={cn(PILL, PILL_OFF, 'opacity-70')}>
             {iconOf(tab, false)}

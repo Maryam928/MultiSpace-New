@@ -191,7 +191,7 @@ export default function SmartPlanner({
     }
   };
   const [nowForView] = useState(() => Date.now());
-  const [viewTz, setViewTz] = useState(() => normalizeAvailability(loadAvailability()).timeZone);
+  const [viewTz, setViewTz] = useState(() => normalizeAvailability(loadAvailability(user?.id)).timeZone);
 
   const days = useMemo(() => {
     const tz = viewTz;

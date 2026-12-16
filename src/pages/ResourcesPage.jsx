@@ -22,6 +22,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useT } from '../contexts/LanguageContext';
 import { workspaceChoiceLabel } from '../lib/workspaceLabels';
 import { calculateRealResourceMetrics } from '../services/resources.service';
+import { myActiveTasks } from '../lib/taskAssignees';
 import { STORAGE_QUOTA_BYTES } from '../lib/constants';
 import { formatBytes, formatMinutes } from '../utils/format';
 
@@ -40,13 +41,19 @@ const spaceKindLabel = (type, t) => (SPACE_KINDS.includes(type) ? t(`spaces.kind
  */
 export default function ResourcesPage() {
   const { workspace, scoped } = useSpaceScope();
-  const { workspaces, tasks, files, loading: spacesLoading } = useWorkspaces();
+  const { workspaces, tasks: allTasks, files, isolatedIds, loading: spacesLoading } = useWorkspaces();
   const { user } = useAuth();
   const { t } = useT();
 
   const [selectedSpaceId, setSelectedSpaceId] = useState(scoped && workspace?.id ? workspace.id : 'all');
   const [dateRange, setDateRange] = useState('14');
   const [metrics, setMetrics] = useState(null);
+  // "All spaces" counts use the same "my tasks" rule as the Dashboard, Tasks and Spaces pages;
+  // a single selected Space shows that Space's tasks.
+  const tasks = useMemo(
+    () => (selectedSpaceId === 'all' ? myActiveTasks(allTasks, workspaces, user?.id, isolatedIds || new Set()) : allTasks),
+    [selectedSpaceId, allTasks, workspaces, user?.id, isolatedIds],
+  );
   const [loading, setLoading] = useState(true);
 
   // Sync selected space if space scope changes

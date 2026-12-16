@@ -92,6 +92,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
     <Modal
       open={Boolean(task)}
       onClose={onClose}
+      size="lg"
       title={task?.title || ''}
       description={task?.description || 'No description provided.'}
       footer={

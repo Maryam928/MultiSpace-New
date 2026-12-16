@@ -42,6 +42,17 @@ export function signOut() {
   return supabase.auth.signOut({ scope: 'local' });
 }
 
+/**
+ * The account the Supabase client acts as right now (null when signed out). Read from
+ * the client itself, so it is correct even before React state has caught up with a
+ * sign-out or an account switch made in another tab.
+ */
+export async function getSignedInUserId() {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data?.session?.user?.id ?? null;
+}
+
 export function requestPasswordReset(email) {
   return supabase.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: `${siteUrl()}${RESET_REDIRECT_PATH}`,

@@ -400,7 +400,7 @@ export default function ConnectedAppsPage() {
 
       {canAddApps && (
         <section className="mt-8">
-          <h2 className="mb-3 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'اكتشف تطبيقات' : 'Discover apps'}</h2>
+          <h2 className="mb-3 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'اكتشاف تطبيقات' : 'Discover apps'}</h2>
           <SuggestedAppsBar
             spaceType={workspace?.type}
             existingApps={apps}
