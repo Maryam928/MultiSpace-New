@@ -156,8 +156,8 @@ export const THEME_PRESETS = [
     taglineAr: 'نبيتي عميق مع وردي هادئ',
     accent: 'coral',
     mode: 'light',
-    primaryColor: '#7d1638',
-    bgColor: '#fbf4f7',
+    primaryColor: '#8b1a4a',
+    bgColor: '#fbf3f6',
   },
   {
     id: 'plum',

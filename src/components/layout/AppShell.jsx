@@ -57,7 +57,7 @@ export default function AppShell() {
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          'app-shell__sidebar fixed inset-y-0 start-0 z-40 hidden border-e border-ink-200/70 bg-white transition-[width] duration-300 ease-in-out lg:block dark:border-ink-800 dark:bg-ink-900',
+          'app-shell__sidebar ms-night fixed inset-y-0 start-0 z-40 hidden border-e border-ink-200/70 bg-white transition-[width] duration-300 ease-in-out lg:block dark:border-ink-800 dark:bg-ink-900',
           collapsed ? 'w-[4.5rem]' : 'w-60',
         )}
       >
@@ -72,7 +72,7 @@ export default function AppShell() {
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t('ui.navigation')}>
           <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
-          <aside className="absolute inset-y-0 start-0 w-72 max-w-[85vw] animate-slide-in bg-white shadow-lift dark:bg-ink-900">
+          <aside className="ms-night absolute inset-y-0 start-0 w-72 max-w-[85vw] animate-slide-in bg-white shadow-lift dark:bg-ink-900">
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}

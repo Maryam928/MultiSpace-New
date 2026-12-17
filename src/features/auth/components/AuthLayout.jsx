@@ -118,7 +118,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
       <main className="relative z-10 mx-auto grid w-full max-w-[1040px] flex-1 content-center items-center gap-5 px-4 py-5 sm:px-8 sm:py-8 lg:min-h-[calc(100vh-116px)] lg:grid-cols-[1.18fr_0.92fr] lg:content-center lg:gap-16 lg:py-8">
         <div dir={contentDir} className="order-1 mx-auto w-full max-w-[400px] text-center lg:hidden">
           <h2 className={cn('text-[25px] leading-tight font-bold tracking-[-0.035em] text-ink-950 dark:text-white', isRTL && 'text-[23px]')}>
-            {brandTitle.join(' ')} <span className="font-serif font-medium italic text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>
+            {brandTitle.join(' ')} <span className="text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>
           </h2>
         </div>
         <aside
@@ -132,7 +132,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
               {t('auth.brand.eyebrow')}
             </span>
             <h2 className={cn('mt-4 text-[32px] leading-[1.15] font-bold tracking-[-0.04em] text-ink-950 dark:text-white sm:text-[38px]', isRTL && 'whitespace-nowrap text-[27px] sm:text-[30px]')}>
-              {brandTitle.join(' ')} <span className="font-serif font-medium italic text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>
+              {brandTitle.join(' ')} <span className="text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>
             </h2>
             <p className="mt-4 max-w-[470px] text-sm leading-6 text-ink-500 dark:text-ink-300 sm:text-[15px]">
               {t('auth.brand.description')}
