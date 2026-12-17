@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Sun, Moon, Monitor, Save, Trash2, Languages, User, Palette, Bell, Check, Download, RefreshCw, Upload, AlertTriangle, ShieldCheck, Brain } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Card, { CardHeader } from '../components/ui/Card';
@@ -525,6 +525,14 @@ export default function SettingsPage() {
             </div>
           </Card>}
           {tab === 'privacy' && <DeleteAccountCard />}
+          {tab === 'privacy' && (
+            <p className="text-[13px] text-ink-500 dark:text-ink-400">
+              {lang === 'ar' ? 'للاطلاع على ' : 'Read the '}
+              <Link to="/privacy" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">{lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}</Link>
+              {lang === 'ar' ? ' و' : ' and '}
+              <Link to="/terms" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">{lang === 'ar' ? 'شروط الاستخدام' : 'Terms of Use'}</Link>.
+            </p>
+          )}
 
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ellipsis, LogOut, Settings, User, Gauge, Keyboard, MonitorDown, Palette, Languages } from 'lucide-react';
+import { Ellipsis, LogOut, Settings, User, Gauge, Keyboard, MonitorDown, Palette, Languages, ShieldCheck, FileText } from 'lucide-react';
 import ThemeSelectorModal from './ThemeSelectorModal';
 import { canInstall, isInstalled, onInstallAvailability, promptInstall } from '../../lib/pwa';
 import { OPEN_SHORTCUTS_EVENT } from './KeyboardShortcuts';
@@ -128,6 +128,12 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
             <div className="border-t border-ink-100 py-1 dark:border-ink-800">
               <DropdownItem icon={Keyboard} onClick={() => { close(); window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT)); }}>
                 <span className="flex flex-1 items-center justify-between gap-3">{lang === 'ar' ? 'اختصارات الكيبورد' : 'Keyboard shortcuts'}<kbd className="ms-kbd">?</kbd></span>
+              </DropdownItem>
+              <DropdownItem icon={ShieldCheck} onClick={() => go('/privacy')}>
+                {lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}
+              </DropdownItem>
+              <DropdownItem icon={FileText} onClick={() => go('/terms')}>
+                {lang === 'ar' ? 'شروط الاستخدام' : 'Terms of Use'}
               </DropdownItem>
               {installable && (
                 <DropdownItem icon={MonitorDown} onClick={() => { close(); promptInstall(); }}>
