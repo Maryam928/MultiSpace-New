@@ -34,9 +34,15 @@ export function PublicOnlyRoute() {
   return <Outlet />;
 }
 
-/** "/" sends people to the right place depending on whether they're signed in. */
+/**
+ * "/" sends people to the right place: signed in → Dashboard; a first visit on this
+ * browser → the product page (/welcome, which marks itself as seen); otherwise → log in.
+ */
 export function RootRedirect() {
   const { loading, session } = useAuth();
   if (loading) return <FullPageLoader />;
-  return <Navigate to={session ? '/app' : '/login'} replace />;
+  if (session) return <Navigate to="/app" replace />;
+  let seen = false;
+  try { seen = localStorage.getItem('ms-welcome-seen') === '1'; } catch { /* storage unavailable */ }
+  return <Navigate to={seen ? '/login' : '/welcome'} replace />;
 }

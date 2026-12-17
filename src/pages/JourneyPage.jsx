@@ -211,8 +211,7 @@ export default function JourneyPage(){
    <div className="pointer-events-none absolute -end-16 -top-20 size-72 rounded-full bg-brand-500/10 blur-3xl" aria-hidden="true"/>
    <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
     <div className="ms-stagger min-w-0">
-     <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">{tr('My Journey','رحلتي')}</p>
-     <h1 className="mt-2 text-[30px] leading-tight font-bold tracking-tight text-ink-900 sm:text-[38px] dark:text-white">{tr('Your journey, ','رحلتك، ')}<span className="journey-script">{tr('your progress.','تقدّمك.')}</span></h1>
+     <h1 className="text-[30px] leading-tight font-bold tracking-tight text-ink-900 sm:text-[38px] dark:text-white">{tr('Your journey, ','رحلتك، ')}<span className="journey-script">{tr('your progress.','تقدّمك.')}</span></h1>
      {journey?<>
       <div className="mt-4 flex flex-wrap items-center gap-2">
        <h2 className="text-lg font-semibold text-ink-900 dark:text-white">{journey.title}</h2>
@@ -379,7 +378,7 @@ export default function JourneyPage(){
     <div className="mb-4 flex items-end justify-between gap-3">
      <div><h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{tr('Journey memories','ذكريات الرحلة')}</h2><p className="mt-0.5 text-xs text-ink-500">{tr('Your check-ins, notes and photos, newest first.','تحديثاتك وملاحظاتك وصورك، الأحدث أولًا.')}</p></div>
     </div>
-    {journey.checkins.length===0?<div className="flex flex-col items-center rounded-3xl border border-dashed border-ink-200 px-6 py-12 text-center dark:border-ink-800"><span className="ms-float grid size-14 place-items-center rounded-2xl bg-[#f6efe4] text-[#9a6b3c] dark:bg-amber-500/10 dark:text-amber-300"><Camera className="size-6"/></span><p className="mt-3 font-semibold text-ink-900 dark:text-white">{tr('No memories yet','لسه مفيش ذكريات')}</p><p className="mt-1 max-w-sm text-sm text-ink-500">{tr('Save a weekly check-in with a note or a photo and it will appear here.','أي تحديث أسبوعي فيه ملاحظة أو صورة هيظهر هنا بعد حفظه.')}</p></div>
+    {journey.checkins.length===0?<div className="flex flex-col items-center rounded-3xl border border-dashed border-ink-200 px-6 py-12 text-center dark:border-ink-800"><span className="ms-float grid size-14 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"><Camera className="size-6"/></span><p className="mt-3 font-semibold text-ink-900 dark:text-white">{tr('No memories yet','لسه مفيش ذكريات')}</p><p className="mt-1 max-w-sm text-sm text-ink-500">{tr('Save a weekly check-in with a note or a photo and it will appear here.','أي تحديث أسبوعي فيه ملاحظة أو صورة هيظهر هنا بعد حفظه.')}</p></div>
     :<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
      {journey.checkins.map(c=>{const media=c.journey_checkin_media||[];return <Reveal as="article" key={c.id} className="journey-memory group ms-lift overflow-hidden rounded-3xl border border-ink-200/70 bg-white dark:border-ink-800 dark:bg-ink-900">
       {media.length>0&&<div className="relative"><JourneyCover media={media[0]} onOpen={openImage}/>{media.length>1&&<span className="absolute end-3 bottom-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">+{media.length-1}</span>}</div>}
@@ -462,7 +461,7 @@ function StatePill({tone,icon:Icon,value,label}){
 
 function SummaryTile({icon:Icon,label,value}){
  return <div className="group ms-lift rounded-2xl border border-ink-200/70 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
-  <span className="ms-icon grid size-9 place-items-center rounded-xl bg-[#f6efe4] text-[#9a6b3c] dark:bg-amber-500/10 dark:text-amber-300"><Icon className="size-[18px]"/></span>
+  <span className="ms-icon grid size-9 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"><Icon className="size-[18px]"/></span>
   <p className="mt-3 text-xs text-ink-500">{label}</p>
   <p className="mt-0.5 text-2xl font-bold tracking-tight text-ink-900 dark:text-white">{value}</p>
  </div>;

@@ -19,6 +19,7 @@ import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { useFocus } from '../contexts/FocusContext';
+import { OnboardingWelcome, GettingStarted } from '../features/onboarding/Onboarding';
 import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, updateMyTaskAssignment } from '../services/tasks.service';
 import { hasAssignees, isTaskAssignee, myActiveTasks, personalTaskView } from '../lib/taskAssignees';
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
@@ -297,7 +298,7 @@ export default function DashboardPage() {
       <section className="dashboard-hero relative isolate min-h-[244px] overflow-hidden rounded-2xl px-7 py-8 text-white sm:px-8">
         <img src={`${import.meta.env.BASE_URL}multispace-orbit.svg`} alt="" className="dashboard-orbit pointer-events-none absolute end-0 top-0 h-[180px] w-[315px] max-w-none opacity-55 sm:h-[250px] sm:w-[530px] sm:opacity-100" />
         <div className="ms-stagger relative z-10 max-w-2xl">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#dfcffa]">{dateLabel} <span aria-hidden="true"> / </span> MultiSpace</p>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#dfcffa]">{dateLabel}</p>
           <h1 className="mt-4 flex flex-wrap items-baseline gap-x-4 text-4xl font-bold leading-[1.05] tracking-[-0.045em] sm:text-[50px]">
             {greeting(t)}, <span className="dashboard-hero-name text-[1.02em] font-normal tracking-[-0.02em]">{firstName}.</span>
           </h1>
@@ -313,15 +314,23 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
-        <span className="absolute bottom-6 end-32 hidden text-[8.5px] font-semibold tracking-[0.14em] text-[#e8d9fd] sm:block">{ar ? '01 / مدار التركيز' : '01 / THE FOCUS ORBIT'}</span>
       </section>
 
+      <OnboardingWelcome userId={user?.id} firstName={firstName} />
+      <GettingStarted
+        userId={user?.id}
+        hasSpace={workspaces.some((w) => w.my_role === 'owner')}
+        hasTask={realTasks.length > 0}
+        hasDone={realTasks.some((task) => task.status === 'done')}
+        hasFocus={(focusHistory || []).length > 0 || focusStats.sessions > 0}
+      />
+
       <section aria-label={ar ? 'ملخص اليوم' : 'Today at a glance'} className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-        <StatCard className="dashboard-stat" icon={ListTodo} label={ar ? 'مهام مستحقة' : 'Tasks due'} value={String(dueToday.length).padStart(2, '0')} hint={ar ? `${open.length} مفتوحة · ${overdue.length} متأخرة` : `${open.length} open · ${overdue.length} overdue`} tone="brand" />
+        <StatCard className="dashboard-stat" icon={ListTodo} label={ar ? 'مهام مستحقة' : 'Tasks due'} value={String(dueToday.length)} hint={ar ? `${open.length} مفتوحة · ${overdue.length} متأخرة` : `${open.length} open · ${overdue.length} overdue`} tone="brand" />
         <StatCard className="dashboard-stat" icon={Clock} label={ar ? 'وقت التركيز' : 'Focus time'} value={formatMinutes(focusStats.minutes)} hint={ar ? `${focusStats.sessions} جلسات اليوم` : `${focusStats.sessions} ${focusStats.sessions === 1 ? 'session' : 'sessions'} today`} tone="brand" />
-        <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length).padStart(2, '0')} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
-        <StatCard className="dashboard-stat dashboard-stat--positive" icon={TrendingUp} label={ar ? 'مكتملة' : 'Completed'} value={String(completedThisWeek).padStart(2, '0')} hint={ar ? `هذا الأسبوع · ${done.length} إجمالاً` : `This week · ${done.length} overall`} tone="brand" />
-        <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streakCount).padStart(2, '0')} hint={ar ? (streakCount === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streakCount === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
+        <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length)} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
+        <StatCard className="dashboard-stat dashboard-stat--positive" icon={TrendingUp} label={ar ? 'مكتملة' : 'Completed'} value={String(completedThisWeek)} hint={ar ? `هذا الأسبوع · ${done.length} إجمالاً` : `This week · ${done.length} overall`} tone="brand" />
+        <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streakCount)} hint={ar ? (streakCount === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streakCount === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
         <div className="relative">
           <StatCard
             className="dashboard-stat h-full"

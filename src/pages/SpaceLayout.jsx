@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle, EyeOff, Eye } from 'lucide-react';
+import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle, EyeOff, Eye, MoreHorizontal } from 'lucide-react';
+import Dropdown, { DropdownItem } from '../components/ui/Dropdown';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
@@ -136,9 +137,9 @@ export default function SpaceLayout() {
 
   return (
     <div>
-      {/* Breadcrumb Navigation */}
-      <nav aria-label={t('ui.breadcrumb')} className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">
-        <Link to="/app/spaces" className="transition hover:text-brand-800 dark:hover:text-brand-200">
+      {/* Breadcrumb: phones only (on large screens the top bar already shows "Spaces / name"). */}
+      <nav aria-label={t('ui.breadcrumb')} className="mb-2 flex lg:hidden items-center gap-1.5 text-[12.5px] font-medium text-ink-500 dark:text-ink-400">
+        <Link to="/app/spaces" className="transition hover:text-brand-700 dark:hover:text-brand-300">
           {t('nav.spaces')}
         </Link>
         <span aria-hidden="true">/</span>
@@ -226,53 +227,55 @@ export default function SpaceLayout() {
             >
               {isOwner ? t('invites.invite') : t('invites.people')}
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={isIsolated ? Eye : EyeOff}
-              loading={togglingIsolate}
-              onClick={handleToggleIsolate}
-              aria-pressed={isIsolated}
-              title={t(isIsolated ? 'spacePrefs.unisolateTip' : 'spacePrefs.isolateTip')}
-            >
-              {t(isIsolated ? 'spacePrefs.unisolate' : 'spacePrefs.isolate')}
-            </Button>
             {isOwner && (
-              <Button
-                size="sm"
-                icon={isSuspended ? PlayCircle : PauseCircle}
-                variant={isSuspended ? 'primary' : 'secondary'}
-                loading={togglingSuspend}
-                onClick={handleToggleSuspend}
-                title={t(isSuspended ? 'spacePrefs.resumeTip' : 'spacePrefs.suspendTip')}
-                className={isSuspended ? 'bg-amber-500! hover:bg-amber-600! text-white!' : ''}
-              >
-                {isSuspended
-                  ? (lang === 'ar' ? 'استئناف المساحة' : 'Resume Space')
-                  : (lang === 'ar' ? 'تعليق المساحة' : 'Suspend Space')}
-              </Button>
-            )}
-            {isOwner && (
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={Pencil}
-                onClick={() => setEditOpen(true)}
-              >
+              <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setEditOpen(true)}>
                 {t('spaces.edit')}
               </Button>
             )}
-            {isOwner && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={Trash2}
-                className="text-ink-500 hover:text-rose-600 dark:hover:text-rose-400"
-                onClick={() => setDeleteOpen(true)}
-              >
-                {t('spaces.delete')}
-              </Button>
-            )}
+            {/* A suspended Space shows "Resume" in the banner below, so it is not repeated here. */}
+            {/* Less frequent actions live in one menu so the header stays calm. */}
+            <Dropdown
+              width="w-60"
+              trigger={({ open, toggle }) => (
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  aria-label={lang === 'ar' ? 'خيارات أخرى للمساحة' : 'More Space actions'}
+                  title={lang === 'ar' ? 'خيارات أخرى' : 'More actions'}
+                  className="grid size-9 place-items-center rounded-xl border border-ink-200 bg-white text-ink-600 transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-300 dark:hover:bg-ink-800"
+                >
+                  {togglingIsolate || togglingSuspend ? <Spinner className="size-4" /> : <MoreHorizontal className="size-4" />}
+                </button>
+              )}
+            >
+              {({ close }) => (
+                <div role="menu" className="py-1.5">
+                  <DropdownItem
+                    icon={isIsolated ? Eye : EyeOff}
+                    onClick={() => { close(); handleToggleIsolate(); }}
+                  >
+                    <span title={t(isIsolated ? 'spacePrefs.unisolateTip' : 'spacePrefs.isolateTip')}>
+                      {t(isIsolated ? 'spacePrefs.unisolate' : 'spacePrefs.isolate')}
+                    </span>
+                  </DropdownItem>
+                  {isOwner && !isSuspended && (
+                    <DropdownItem icon={PauseCircle} onClick={() => { close(); handleToggleSuspend(); }}>
+                      <span title={t('spacePrefs.suspendTip')}>{lang === 'ar' ? 'تعليق المساحة' : 'Suspend Space'}</span>
+                    </DropdownItem>
+                  )}
+                  {isOwner && (
+                    <>
+                      <div className="my-1.5 border-t border-ink-100 dark:border-ink-800" />
+                      <DropdownItem danger icon={Trash2} onClick={() => { close(); setDeleteOpen(true); }}>
+                        {t('spaces.delete')}
+                      </DropdownItem>
+                    </>
+                  )}
+                </div>
+              )}
+            </Dropdown>
           </div>
         </div>
 

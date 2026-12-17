@@ -21,12 +21,16 @@ export function ToastProvider({ children }) {
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 220);
   }, []);
 
-  /** toast({ title, description?, type?: 'success'|'info'|'error'|'soon' }) */
+  /**
+   * toast({ title, description?, type?: 'success'|'info'|'error'|'soon', action?: { label, onClick } })
+   * A toast with an action (e.g. Undo) stays longer and shows a thin countdown line.
+   */
   const toast = useCallback(
-    ({ title, description, type = 'info', duration = 3500 }) => {
+    ({ title, description, type = 'info', duration, action }) => {
       const id = ++idRef.current;
-      setToasts((list) => [...list.slice(-3), { id, title, description, type }]);
-      setTimeout(() => dismiss(id), duration);
+      const ms = duration ?? (action ? 6500 : 3500);
+      setToasts((list) => [...list.slice(-3), { id, title, description, type, action, ms }]);
+      setTimeout(() => dismiss(id), ms);
     },
     [dismiss],
   );
@@ -57,13 +61,22 @@ export function ToastProvider({ children }) {
             <div
               key={t.id}
               role="status"
-              className={cn('pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-lift dark:border-ink-700 dark:bg-ink-850', t.leaving ? 'ms-toast-out' : 'ms-toast-in')}
+              className={cn('pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-2xl border border-ink-200 bg-white p-4 shadow-lift dark:border-ink-700 dark:bg-ink-850', t.leaving ? 'ms-toast-out' : 'ms-toast-in')}
             >
               <Icon className={cn('mt-0.5 size-5 shrink-0', className)} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-ink-900 dark:text-white">{t.title}</p>
                 {t.description && <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">{t.description}</p>}
               </div>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => { dismiss(t.id); t.action.onClick?.(); }}
+                  className="shrink-0 rounded-lg px-2.5 py-1 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/15"
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
@@ -72,6 +85,9 @@ export function ToastProvider({ children }) {
               >
                 <X className="size-4" />
               </button>
+              {t.action && !t.leaving && (
+                <span aria-hidden="true" className="ms-toast-timer absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand-500/60 rtl:origin-right" style={{ animationDuration: `${t.ms}ms` }} />
+              )}
             </div>
           );
         })}

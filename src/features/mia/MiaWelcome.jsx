@@ -32,12 +32,12 @@ export function MiaOrb({ size = 56, thinking = false }) {
   );
 }
 
-// Prompt cards cycle through these looks (icon + tint), so the four suggestions read apart.
+// Prompt cards: different icons, one theme tint, so the suggestions read apart without a rainbow.
 const PROMPT_LOOKS = [
   { icon: CalendarCheck, tint: 'bg-brand-500/12 text-brand-600 dark:text-brand-300' },
-  { icon: Target, tint: 'bg-amber-500/12 text-amber-700 dark:text-amber-300' },
-  { icon: ClockCountdown, tint: 'bg-rose-500/12 text-rose-600 dark:text-rose-300' },
-  { icon: Intersect, tint: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
+  { icon: Target, tint: 'bg-brand-500/12 text-brand-600 dark:text-brand-300' },
+  { icon: ClockCountdown, tint: 'bg-brand-500/12 text-brand-600 dark:text-brand-300' },
+  { icon: Intersect, tint: 'bg-brand-500/12 text-brand-600 dark:text-brand-300' },
 ];
 
 function greetingKey() {

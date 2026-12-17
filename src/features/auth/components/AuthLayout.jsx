@@ -13,7 +13,7 @@ const HIGHLIGHTS = [
   { icon: Sparkles, key: 'mia' },
 ];
 
-function LanguageSwitch() {
+export function LanguageSwitch() {
   const { lang, setLang, isRTL } = useLanguage();
   const { t } = useT();
 
@@ -189,7 +189,11 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
 
       <footer dir={contentDir} className="relative z-10 mx-auto flex w-full max-w-[1040px] items-center justify-between px-5 pb-5 text-[10px] font-medium text-ink-400 sm:px-8 dark:text-ink-500">
         <span>{t('auth.brand.footer')}</span>
-        <span>MultiSpace</span>
+        <nav className="flex items-center gap-4" aria-label={lang === 'ar' ? 'روابط' : 'Links'}>
+          <Link to="/welcome" className="transition hover:text-ink-700 dark:hover:text-ink-200">{lang === 'ar' ? 'عن MultiSpace' : 'About'}</Link>
+          <Link to="/privacy" className="transition hover:text-ink-700 dark:hover:text-ink-200">{lang === 'ar' ? 'الخصوصية' : 'Privacy'}</Link>
+          <Link to="/terms" className="transition hover:text-ink-700 dark:hover:text-ink-200">{lang === 'ar' ? 'الشروط' : 'Terms'}</Link>
+        </nav>
       </footer>
     </div>
   );

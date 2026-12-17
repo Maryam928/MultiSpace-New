@@ -2,13 +2,10 @@ import { cn } from '../../utils/cn';
 import Card from './Card';
 import CountUp from './CountUp';
 
-const TONES = {
-  brand: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300',
-  sky: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300',
-  mint: 'bg-mint-50 text-mint-600 dark:bg-mint-500/15 dark:text-mint-300',
-  peach: 'bg-peach-50 text-peach-600 dark:bg-peach-500/15 dark:text-peach-300',
-  lavender: 'bg-lavender-100 text-lavender-600 dark:bg-lavender-500/15 dark:text-lavender-300',
-};
+// Every stat icon uses the theme color (Pro UI v2): colors are kept for status, not decoration.
+// The old tone names are still accepted so existing callers keep working.
+const BRAND_TONE = 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300';
+const TONES = { brand: BRAND_TONE, sky: BRAND_TONE, mint: BRAND_TONE, peach: BRAND_TONE, lavender: BRAND_TONE };
 
 /** A single headline number with an icon, label and optional hint line. */
 export default function StatCard({ icon: Icon, label, value, hint, tone = 'brand', className }) {

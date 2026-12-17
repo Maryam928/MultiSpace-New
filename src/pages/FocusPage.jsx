@@ -176,7 +176,7 @@ export default function FocusPage() {
         <section className="focus-timer-card relative overflow-hidden rounded-2xl border p-6">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-100 uppercase">
-              {isAr ? `الجلسة ${String(stats.sessions + 1).padStart(2, '0')} / اليوم` : `Session ${String(stats.sessions + 1).padStart(2, '0')} / Today`}
+              {isAr ? `الجلسة ${stats.sessions + 1} · اليوم` : `Session ${stats.sessions + 1} · Today`}
             </p>
             <span className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-white">
               {phase !== 'focus' ? (isAr ? 'استراحة' : 'Break') : running ? (isAr ? 'قيد التنفيذ' : 'In progress') : started ? (isAr ? 'متوقف مؤقتاً' : 'Paused') : (isAr ? 'جاهز' : 'Ready')}

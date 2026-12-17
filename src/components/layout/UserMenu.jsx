@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ellipsis, LogOut, Settings, User, Gauge, Moon, Sun } from 'lucide-react';
+import { Ellipsis, LogOut, Settings, User, Gauge, Moon, Sun, Keyboard } from 'lucide-react';
+import { OPEN_SHORTCUTS_EVENT } from './KeyboardShortcuts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown';
 import Avatar from '../ui/Avatar';
 import Spinner from '../ui/Spinner';
@@ -21,7 +22,7 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
   const { toast } = useToast();
   const { user, displayName, avatarUrl, signOut } = useAuth();
   const { prepareSignOut } = useFocus();
-  const { t } = useT();
+  const { t, lang } = useT();
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut(close) {
@@ -102,6 +103,9 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
               </DropdownItem>
               <DropdownItem icon={resolved === 'dark' ? Sun : Moon} onClick={toggleTheme}>
                 {resolved === 'dark' ? t('menu.lightMode') : t('menu.darkMode')}
+              </DropdownItem>
+              <DropdownItem icon={Keyboard} onClick={() => { close(); window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT)); }}>
+                <span className="flex flex-1 items-center justify-between gap-3">{lang === 'ar' ? 'اختصارات الكيبورد' : 'Keyboard shortcuts'}<kbd className="ms-kbd">?</kbd></span>
               </DropdownItem>
             </div>
             <div className="border-t border-ink-100 py-1 dark:border-ink-800">

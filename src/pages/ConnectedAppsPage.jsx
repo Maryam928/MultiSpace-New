@@ -265,11 +265,11 @@ export default function ConnectedAppsPage() {
           </div>
           <div className="flex gap-8 md:border-s md:border-brand-200 md:ps-8 dark:md:border-brand-500/30">
             <div>
-              <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{String(apps.length).padStart(2, '0')}</p>
+              <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{String(apps.length)}</p>
               <p className="mt-1 text-xs font-medium text-ink-700 dark:text-ink-300">{lang === 'ar' ? 'تطبيقات متصلة' : 'Apps connected'}</p>
             </div>
             <div className="md:border-s md:border-brand-200 md:ps-8 dark:md:border-brand-500/30">
-              <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{String(new Set(apps.map((a) => a.workspace_id)).size).padStart(2, '0')}</p>
+              <p className="text-3xl font-bold text-brand-600 dark:text-brand-300">{new Set(apps.map((a) => a.workspace_id)).size}</p>
               <p className="mt-1 text-xs font-medium text-ink-700 dark:text-ink-300">{lang === 'ar' ? 'مساحات فيها تطبيقات' : 'Spaces using apps'}</p>
             </div>
           </div>

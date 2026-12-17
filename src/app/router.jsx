@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import DashboardPage from '../pages/DashboardPage';
 import MySpacesPage from '../pages/MySpacesPage';
@@ -27,6 +27,8 @@ import RegisterPage from '../pages/RegisterPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
 import ResetPasswordPage from '../pages/ResetPasswordPage';
 import AuthCallbackPage from '../pages/AuthCallbackPage';
+import LandingPage from '../pages/LandingPage';
+import { PrivacyPage, TermsPage } from '../pages/LegalPages';
 import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from '../features/auth/components/routeGuards';
 
 /**
@@ -38,6 +40,7 @@ import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from '../features/auth/
  *  - /app/**            → signed-in users only (ProtectedRoute), otherwise → /login
  *  - /login, /register, /forgot-password → signed-out users only, otherwise → Dashboard
  *  - /reset-password, /auth/callback     → reachable in any state (they finish e-mail links)
+ *  - /welcome, /privacy, /terms          → public pages, any state ("/" opens /welcome on a first visit)
  */
 export default function AppRoutes() {
   return (
@@ -51,6 +54,10 @@ export default function AppRoutes() {
       </Route>
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      {/* Public pages, reachable signed in or out. */}
+      <Route path="/welcome" element={<LandingPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
 
       <Route element={<ProtectedRoute />}>
       <Route path="/app" element={<AppShell />}>
@@ -108,7 +115,7 @@ export default function AppRoutes() {
       </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage standalone />} />
     </Routes>
   );
 }

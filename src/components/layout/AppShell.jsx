@@ -5,6 +5,7 @@ import { HouseLine, Planet, CheckSquareOffset, HourglassMedium } from '@phosphor
 import { NavLink } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import KeyboardShortcuts from './KeyboardShortcuts';
 import { cn } from '../../utils/cn';
 import { useT } from '../../contexts/LanguageContext';
 
@@ -88,6 +89,7 @@ export default function AppShell() {
 
       <div className={cn('min-h-screen transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[96px]' : 'lg:ps-[264px]')}>
         <Topbar onOpenMenu={() => setDrawerOpen(true)} />
+        <KeyboardShortcuts />
         <main className="mx-auto w-full max-w-[1600px] px-4 py-5 pb-24 sm:px-6 sm:py-6 sm:pb-24 lg:px-8 lg:py-7 lg:pb-10">
           {/* Keyed by section (not full path) so changing a conversation or a space tab
               doesn't remount the page; only real page changes replay the entrance. */}

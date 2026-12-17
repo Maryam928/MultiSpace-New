@@ -1,32 +1,32 @@
 import AnimatedLogo from './AnimatedLogo';
 
-/** Branded full-screen loading state: the animated "spaces" logo is the loading mark. */
+const LABELS = {
+  'Initializing MultiSpace…': 'جاري تجهيز MultiSpace…',
+  'Restoring your session…': 'جاري استرجاع الجلسة…',
+  'Loading your profile…': 'جاري تحميل الحساب…',
+};
+
+/**
+ * Branded full-screen loading state. The animated "spaces" logo IS the loader:
+ * the four squares gather, spread out and connect, with a soft theme-colored halo
+ * behind them. The text is quiet and appears only if loading takes a moment, so a
+ * fast load shows just the logo (no flash of words).
+ */
 export default function FullPageLoader({ label = 'Initializing MultiSpace…' }) {
+  let ar = false;
+  try { ar = (localStorage.getItem('ms-lang') || document.documentElement.lang) === 'ar'; } catch { /* storage unavailable */ }
+  const text = ar ? (LABELS[label] || label) : label;
+
   return (
-    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-ink-50 px-4 dark:bg-ink-950">
-      {/* Background radial ambient lights */}
-      <div className="pointer-events-none absolute -top-24 size-96 rounded-full bg-brand-500/10 blur-3xl dark:bg-brand-500/15" />
-      <div className="pointer-events-none absolute -bottom-24 size-96 rounded-full bg-sky-500/10 blur-3xl dark:bg-sky-500/15" />
-
-      <div role="status" aria-live="polite" className="relative flex flex-col items-center gap-6">
-        {/* Animated logo = loading mark */}
-        <AnimatedLogo mode="loop" size={88} label={label} />
-
-        {/* Brand Title */}
-        <div className="text-center">
-          <h2 className="text-xl font-black tracking-tight text-ink-900 dark:text-white">
-            Multi<span className="ms-wordmark-accent">Space</span>
-          </h2>
-          <p className="mt-1.5 flex items-center justify-center gap-2 text-xs font-medium text-ink-500 dark:text-ink-400">
-            <span className="size-1.5 animate-ping rounded-full bg-brand-500" />
-            {label}
-          </p>
-        </div>
-
-        {/* Glowing progress line */}
-        <div className="h-1 w-44 overflow-hidden rounded-full bg-ink-200/70 dark:bg-ink-800">
-          <div className="h-full w-full -translate-x-full rounded-full bg-gradient-to-r from-transparent via-brand-500 to-sky-400 animate-[slide-in_1.5s_ease-in-out_infinite]" />
-        </div>
+    <div className="ms-loader relative grid min-h-screen place-items-center overflow-hidden px-4">
+      <div role="status" aria-live="polite" className="relative flex flex-col items-center">
+        <span className="ms-loader__halo" aria-hidden="true" />
+        <AnimatedLogo mode="loop" size={84} label={text} />
+        <p className="ms-loader__text mt-7 text-[13px] font-medium tracking-[0.01em] text-ink-500 dark:text-ink-400">
+          Multi<span className="text-brand-600 dark:text-brand-300">Space</span>
+          <span className="mx-2 text-ink-300 dark:text-ink-600">·</span>
+          {text}
+        </p>
       </div>
     </div>
   );

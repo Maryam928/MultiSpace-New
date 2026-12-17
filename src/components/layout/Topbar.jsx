@@ -45,7 +45,10 @@ export default function Topbar() {
       <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:h-16 lg:px-5">
         <div className="mobile-brand lg:hidden"><Logo tight active={activeMark} /></div>
         <div className="hidden min-w-0 flex-1 items-center gap-2.5 text-[13px] text-ink-500 lg:flex">
-          <span className="font-medium">{t('nav.section.workspace') || 'Workspace'}</span>
+          {/* Inside a Space the first crumb links back to the Spaces list (the page has no second breadcrumb). */}
+          {path[1] === 'w'
+            ? <Link to="/app/spaces" className="font-medium transition hover:text-brand-700 dark:hover:text-brand-300">{t('nav.spaces')}</Link>
+            : <span className="font-medium">{t('nav.section.workspace') || 'Workspace'}</span>}
           <span aria-hidden="true">/</span>
           <span className="truncate font-semibold text-ink-800 dark:text-ink-100">{pageTitle}</span>
         </div>

@@ -12,7 +12,7 @@ import { fileCategoryLabel } from '../../../lib/fileLabels';
 function FolderTag({ label }) {
   if (!label) return null;
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-amber-600 dark:text-amber-300" title={label}>
+    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-ink-500 dark:text-ink-400" title={label}>
       <Folder className="size-3 shrink-0 fill-current" />
       <span dir="auto" className="truncate">{label}</span>
     </span>

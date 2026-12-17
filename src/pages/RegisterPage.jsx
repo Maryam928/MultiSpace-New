@@ -18,7 +18,7 @@ import {
   validatePasswordConfirm,
 } from '../lib/validation';
 
-const FIELDS = ['displayName', 'email', 'password', 'confirm'];
+const FIELDS = ['displayName', 'email', 'password', 'confirm', 'agree'];
 
 export default function RegisterPage() {
   const { signUp } = useAuth();
@@ -27,6 +27,7 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [agreed, setAgreed] = useState(false); // Terms of Use + Privacy Policy accepted
   const [sentTo, setSentTo] = useState(''); // set when we're waiting for the person to confirm their email
 
   const set = (field) => (e) => {
@@ -43,6 +44,7 @@ export default function RegisterPage() {
       email: validateEmail(values.email),
       password: validateNewPassword(values.password),
       confirm: validatePasswordConfirm(values.password, values.confirm),
+      agree: agreed ? '' : 'Please accept the Terms of Use and Privacy Policy to create your account.',
     };
     const next = Object.fromEntries(Object.entries(raw).map(([field, message]) => [field, localizeValidation(message, lang)]));
     setErrors(next);
@@ -58,6 +60,7 @@ export default function RegisterPage() {
       email: values.email,
       password: values.password,
       displayName: values.displayName,
+      acceptedTerms: agreed,
     });
     setSubmitting(false);
 
@@ -169,6 +172,30 @@ export default function RegisterPage() {
           />
         </Field>
 
+        {/* Agreement: required before an account can be created (links open in a new tab so the form is kept). */}
+        <div>
+          <label htmlFor="register-agree" className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-5 text-ink-600 dark:text-ink-300">
+            <input
+              id="register-agree"
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => { setAgreed(e.target.checked); if (errors.agree) setErrors((er) => ({ ...er, agree: '' })); }}
+              disabled={submitting}
+              aria-invalid={Boolean(errors.agree)}
+              aria-describedby={errors.agree ? 'register-agree-error' : undefined}
+              className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-ink-300 accent-brand-600"
+            />
+            <span>
+              {lang === 'ar' ? 'أوافق على ' : 'I agree to the '}
+              <Link to="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">{lang === 'ar' ? 'شروط الاستخدام' : 'Terms of Use'}</Link>
+              {lang === 'ar' ? ' و' : ' and the '}
+              <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 hover:underline dark:text-brand-300">{lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}</Link>
+              {lang === 'ar' ? '.' : '.'}
+            </span>
+          </label>
+          {errors.agree && <p id="register-agree-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{errors.agree}</p>}
+        </div>
+
         <Button type="submit" size="lg" icon={UserPlus} loading={submitting} className="w-full">
           {submitting ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>
@@ -188,5 +215,6 @@ function localizeValidation(message, lang) {
   if (message.startsWith('Your password also needs')) return 'استوفِ متطلبات كلمة المرور الموضحة أسفل الحقل.';
   if (message === 'Type your password again to confirm it.') return 'مطلوب إعادة كتابة كلمة المرور للتأكيد.';
   if (message === "The passwords don't match.") return 'كلمتا المرور غير متطابقتين.';
+  if (message.startsWith('Please accept the Terms of Use')) return 'لازم الموافقة على شروط الاستخدام وسياسة الخصوصية قبل إنشاء الحساب.';
   return message;
 }

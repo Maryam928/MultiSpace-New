@@ -4,6 +4,7 @@
  * result unchanged; the UI turns errors into friendly text with `friendlyAuthError`.
  */
 import { supabase } from '../lib/supabase';
+import { LEGAL_VERSION } from '../lib/legal';
 
 /** Where Supabase sends people after they click a link in an e-mail.
  *  On GitHub Pages the app lives under /MultiSpace-New/, so the deploy base must
@@ -18,13 +19,18 @@ export function onAuthChange(callback) {
   return () => data.subscription.unsubscribe();
 }
 
-export function signUp({ email, password, displayName }) {
+export function signUp({ email, password, displayName, acceptedTerms = false }) {
   return supabase.auth.signUp({
     email: email.trim(),
     password,
     options: {
-      // Copied into the `profiles` table by a database trigger.
-      data: { display_name: displayName.trim() },
+      // display_name is copied into the `profiles` table by a database trigger.
+      // terms_* is a record, on the account itself, of when and which version of the
+      // Terms of Use + Privacy Policy this person accepted.
+      data: {
+        display_name: displayName.trim(),
+        ...(acceptedTerms ? { terms_accepted_at: new Date().toISOString(), terms_version: LEGAL_VERSION } : {}),
+      },
       emailRedirectTo: `${siteUrl()}${CONFIRM_REDIRECT_PATH}`,
     },
   });
