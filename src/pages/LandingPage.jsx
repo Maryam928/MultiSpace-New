@@ -129,8 +129,8 @@ export default function LandingPage() {
         {/* Product preview: the real dashboard (light and dark follow the site theme). */}
         <section className="mx-auto max-w-[1160px] px-5 pt-10 sm:px-8 sm:pt-14" aria-label={ar ? 'شكل البرنامج' : 'Product preview'}>
           <div className="lp-shot-wrap"><div className="lp-shot overflow-hidden rounded-2xl border border-ink-200 bg-white p-2 shadow-[0_30px_80px_-40px_rgb(27_23_40/0.35)] dark:border-ink-800 dark:bg-ink-900">
-            <img src={`${base}landing/dashboard-light.jpg`} alt={ar ? 'لوحة التحكم في MultiSpace' : 'The MultiSpace dashboard'} className="block w-full rounded-xl dark:hidden" loading="lazy" />
-            <img src={`${base}landing/dashboard-dark.jpg`} alt={ar ? 'لوحة التحكم في MultiSpace' : 'The MultiSpace dashboard'} className="hidden w-full rounded-xl dark:block" loading="lazy" />
+            <img src={`${base}landing/dashboard${ar ? '-ar' : ''}-light.jpg`} alt={ar ? 'لوحة التحكم في MultiSpace' : 'The MultiSpace dashboard'} className="block w-full rounded-xl dark:hidden" loading="lazy" />
+            <img src={`${base}landing/dashboard${ar ? '-ar' : ''}-dark.jpg`} alt={ar ? 'لوحة التحكم في MultiSpace' : 'The MultiSpace dashboard'} className="hidden w-full rounded-xl dark:block" loading="lazy" />
           </div></div>
         </section>
 

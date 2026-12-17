@@ -330,7 +330,7 @@ export default function DashboardPage() {
 
       <section aria-label={ar ? 'ملخص اليوم' : 'Today at a glance'} className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         <StatCard className="dashboard-stat" icon={ListTodo} label={ar ? 'مهام مستحقة' : 'Tasks due'} value={String(dueToday.length)} hint={ar ? `${open.length} مفتوحة · ${overdue.length} متأخرة` : `${open.length} open · ${overdue.length} overdue`} tone="brand" />
-        <StatCard className="dashboard-stat" icon={Clock} label={ar ? 'وقت التركيز' : 'Focus time'} value={formatMinutes(focusStats.minutes)} hint={ar ? `${focusStats.sessions} جلسات اليوم` : `${focusStats.sessions} ${focusStats.sessions === 1 ? 'session' : 'sessions'} today`} tone="brand" />
+        <StatCard className="dashboard-stat" icon={Clock} label={ar ? 'وقت التركيز' : 'Focus time'} value={formatMinutes(focusStats.minutes)} hint={ar ? `جلسات اليوم: ${focusStats.sessions}` : `${focusStats.sessions} ${focusStats.sessions === 1 ? 'session' : 'sessions'} today`} tone="brand" />
         <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length)} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
         <StatCard className="dashboard-stat dashboard-stat--positive" icon={TrendingUp} label={ar ? 'مكتملة' : 'Completed'} value={String(completedThisWeek)} hint={ar ? `هذا الأسبوع · ${done.length} إجمالاً` : `This week · ${done.length} overall`} tone="brand" />
         <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streakCount)} hint={ar ? (streakCount === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streakCount === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
@@ -340,7 +340,7 @@ export default function DashboardPage() {
             icon={Target}
             label={ar ? 'هدف مهام اليوم' : "Today's tasks goal"}
             value={`${goal.done}/${goal.goal}`}
-            hint={goalDraft === null ? (ar ? `${goal.percent}% · مهام مكتملة النهارده` : `${goal.percent}% · tasks completed today`) : null}
+            hint={goalDraft === null ? (ar ? `${goal.percent}% · من مهام اليوم` : `${goal.percent}% · tasks completed today`) : null}
             tone="brand"
           />
           {goalDraft === null ? (
@@ -403,7 +403,7 @@ export default function DashboardPage() {
                       <WorkspaceIcon workspace={space} size="sm" className="ms-icon rounded-lg! shadow-none!" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-semibold text-ink-900 dark:text-white">{space.name}</p>
-                        <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{ar ? `${spaceOpen.length} مفتوحة · ${spaceDue.length} اليوم` : `${spaceOpen.length} open · ${spaceDue.length ? `${spaceDue.length} due today` : 'none due'}`}</p>
+                        <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{ar ? `${spaceOpen.length} مفتوحة · ${spaceDue.length ? `${spaceDue.length} مستحقة اليوم` : 'لا شيء مستحق'}` : `${spaceOpen.length} open · ${spaceDue.length ? `${spaceDue.length} due today` : 'none due'}`}</p>
                       </div>
                       <ArrowUpRight className="size-4 shrink-0 text-ink-500 transition group-hover:text-brand-600 rtl:-scale-x-100" />
                     </div>
