@@ -657,7 +657,8 @@ const EXACT = {
   ),
 };
 
-export default function SpaceScene({ icon, hex, animated = false }) {
+/** `bare` draws only the object (no sky, glow or ground), for use on a plain surface. */
+export default function SpaceScene({ icon, hex, animated = false, bare = false }) {
   const id = useId().replace(/:/g, '');
   const exact = EXACT[icon];
   const draw = SCENES[icon] || SCENES.folder;
@@ -708,13 +709,17 @@ export default function SpaceScene({ icon, hex, animated = false }) {
           <stop offset="100%" stopColor={hex} stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect x="-1200" y="-20" width="2740" height="152" fill={`url(#${id}-bg)`} />
-      <rect width="340" height="112" fill={`url(#${id}-glow)`} />
-      <path className="sc-horizon" d="M-1200 92 L0 92 Q170 84 340 92 L1540 92 L1540 132 L-1200 132 Z" opacity="0.7" />
+      {!bare && (
+        <>
+          <rect x="-1200" y="-20" width="2740" height="152" fill={`url(#${id}-bg)`} />
+          <rect width="340" height="112" fill={`url(#${id}-glow)`} />
+          <path className="sc-horizon" d="M-1200 92 L0 92 Q170 84 340 92 L1540 92 L1540 132 L-1200 132 Z" opacity="0.7" />
+        </>
+      )}
       {exact ? (
         exact(c)
       ) : (
-        <g transform="translate(20 -6)" opacity="0.88">
+        <g transform="translate(20 -6)" opacity={bare ? 1 : 0.88}>
           {decor && <g opacity="0.6">{decor(p)}</g>}
           {draw(p)}
         </g>

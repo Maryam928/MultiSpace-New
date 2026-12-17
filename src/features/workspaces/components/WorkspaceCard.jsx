@@ -7,7 +7,6 @@ import ProgressBar from '../../../components/ui/ProgressBar';
 import Avatar from '../../../components/ui/Avatar';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import WorkspaceIcon from './WorkspaceIcon';
-import SpaceScene from './SpaceScene';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { getAccent } from '../../../lib/constants';
@@ -204,20 +203,19 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
         </div>
       </div>
 
-      {/* Picture: a small scene for the space's icon, in the space's color. */}
-      <div className="relative mt-4 h-[112px] overflow-hidden rounded-[10px] border border-ink-900/5 dark:border-white/5" aria-hidden="true">
-        <SpaceScene icon={workspace.icon} hex={accent.hex} />
+      {/* Status: what is happening in this Space right now. */}
+      <div className="mt-4 flex items-center gap-3 border-t border-ink-100 pt-3 dark:border-ink-800">
         <span
           title={processState.tip}
           aria-label={`${processState.label}: ${processState.tip}`}
-          className={cn('pointer-events-auto absolute end-2.5 top-2.5 inline-flex cursor-help items-center gap-[5px] rounded-full border border-ink-900/10 px-2 py-[3px] text-[10px] font-semibold tracking-[0.04em] backdrop-blur-[6px] dark:border-white/10', processState.cls.replace(/(^|\s)(dark:)?bg-\S+/g, ' '), 'bg-white/75 dark:bg-[rgb(13_14_18/0.65)]')}
+          className={cn('inline-flex cursor-help items-center gap-1.5 rounded-full px-2 py-[3px] text-[10px] font-semibold tracking-[0.04em]', processState.cls)}
         >
           <span className={cn('size-[5px] rounded-full', processState.dot)} />
           {processState.label}
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2">
         <div className="cursor-help" title={isAr ? 'المهام المفتوحة (لسه ماخلصتش)' : 'Open tasks (not done yet)'}>
           <p className="text-lg leading-tight font-semibold text-ink-900 dark:text-white">{openCount}</p>
           <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'مهام مفتوحة' : 'open tasks'}</p>

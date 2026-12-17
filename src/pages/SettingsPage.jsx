@@ -23,6 +23,7 @@ import { friendlyAuthError } from '../lib/authErrors';
 import { DISPLAY_NAME_MAX, validateDisplayName } from '../lib/validation';
 import { cn } from '../utils/cn';
 import MemorySettingsCard from '../features/mia/MemorySettingsCard';
+import DeleteAccountCard from '../features/account/DeleteAccountCard';
 
 const NOTIF_STORAGE_KEY = 'ms-notifications';
 const DEFAULT_NOTIF_PREFS = { deadlines: true, storage: true, weekly: false };
@@ -521,6 +522,7 @@ export default function SettingsPage() {
               </Button>
             </div>
           </Card>}
+          {tab === 'privacy' && <DeleteAccountCard />}
 
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Layers, Sparkles, RefreshCw, Trash2, ChevronRight } from 'lucide-react';
 import CountUp from '../components/ui/CountUp';
 import PageHeader from '../components/ui/PageHeader';
@@ -47,6 +48,14 @@ export default function MySpacesPage() {
 
   // Modal states
   const [createOpen, setCreateOpen] = useState(false);
+  // Opened from elsewhere (e.g. "New Space" in the Ctrl+K palette).
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!location.state?.createSpace) return;
+    setCreateOpen(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
   const [editingSpace, setEditingSpace] = useState(null);
   const [deletingSpace, setDeletingSpace] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);

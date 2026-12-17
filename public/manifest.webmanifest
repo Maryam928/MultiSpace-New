@@ -1,0 +1,21 @@
+{
+  "name": "MultiSpace",
+  "short_name": "MultiSpace",
+  "description": "Spaces, tasks, focus time, files and an AI assistant in one calm workspace.",
+  "id": "./",
+  "start_url": "./app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d1730",
+  "theme_color": "#2a1f45",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tasks", "short_name": "Tasks", "url": "./app/tasks", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Focus Timer", "short_name": "Focus", "url": "./app/focus", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "MIA Assistant", "short_name": "MIA", "url": "./app/mia", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

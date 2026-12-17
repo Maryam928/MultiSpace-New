@@ -43,7 +43,7 @@ const PRIVACY = {
       ]],
       ['Keeping and deleting your information', [
         'We keep your information while your account is active. You can delete items, Spaces and files at any time.',
-        'In Settings › Privacy & data you can download a report of your data and delete all of your Spaces data. To close your account completely, contact us.',
+        'In Settings › Privacy & data you can download a report of your data, delete all of your Spaces data, or delete your account completely.',
       ]],
       ['Your rights', [
         'You can ask to see, correct, export or delete the information we hold about you. Depending on where you live, you may have further rights under local law.',
@@ -87,7 +87,7 @@ const PRIVACY = {
       ]],
       ['الاحتفاظ بالبيانات ومسحها', [
         'بنحتفظ بالبيانات طول ما الحساب شغال. ومسح أي عنصر أو مساحة أو ملف متاح في أي وقت.',
-        'من الإعدادات › الخصوصية والبيانات، ممكن تنزيل تقرير بالبيانات ومسح كل بيانات المساحات. ولقفل الحساب نهائيًا، يتم التواصل معانا.',
+        'من الإعدادات › الخصوصية والبيانات، ممكن تنزيل تقرير بالبيانات، أو مسح كل بيانات المساحات، أو مسح الحساب نهائيًا.',
       ]],
       ['الحقوق', [
         'من حق صاحب الحساب يطلب يشوف بياناته أو يصححها أو ينزّلها أو يمسحها. وحسب مكان الإقامة، ممكن يكون فيه حقوق إضافية في القانون المحلي.',

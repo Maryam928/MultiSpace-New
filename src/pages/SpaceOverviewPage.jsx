@@ -327,9 +327,9 @@ export default function SpaceOverviewPage() {
                   {nextDue ? t('overview.nextDue', { title: nextDue.title, date: dateText(nextDue.deadline || nextDue.due_at) }) : t('overview.noDeadlines')}
                 </p>
               </div>
-              {/* Same picture as the space's card on the Spaces page. */}
-              <div className="relative hidden h-[130px] w-[300px] shrink-0 self-center overflow-hidden rounded-[10px] border border-ink-900/5 sm:block dark:border-white/5" aria-hidden="true">
-                <SpaceScene icon={workspace.icon} hex={accent.hex} animated />
+              {/* The space's icon, drawn and animated in its colour, straight on the card. */}
+              <div className="relative hidden h-[130px] w-[300px] shrink-0 self-center sm:block" aria-hidden="true">
+                <SpaceScene icon={workspace.icon} hex={accent.hex} animated bare />
               </div>
             </section>
             <TaskStatusChart usage={usage} height={170} plainIcon />

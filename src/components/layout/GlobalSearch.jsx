@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ListTodo, FileText, Braces, Plug, CornerDownLeft, Layers } from 'lucide-react';
+import { Search, ListTodo, FileText, Braces, Plug, CornerDownLeft, Layers, Plus, Hourglass, FolderPlus, SunMoon, Languages, Keyboard, MonitorDown, Zap, Settings, Upload } from 'lucide-react';
+import { useTheme } from '../../contexts/ThemeContext';
+import { OPEN_SHORTCUTS_EVENT } from './KeyboardShortcuts';
+import { canInstall, isInstalled, promptInstall } from '../../lib/pwa';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { getAllAppsForUser } from '../../services/connectedApps.service';
@@ -11,7 +14,7 @@ import { cn } from '../../utils/cn';
 import { workspaceChoiceLabel } from '../../lib/workspaceLabels';
 
 /** Builds the searchable index from the signed-in user's real data. */
-function buildIndex({ userSpaces = [], tasks = [], files = [], projects = [], apps = [], sharedLabel = 'Shared' } = {}) {
+function buildIndex({ actions = [], userSpaces = [], tasks = [], files = [], projects = [], apps = [], sharedLabel = 'Shared' } = {}) {
   const pages = [...MAIN_NAV, ...SECONDARY_NAV].map((n) => ({ id: `page-${n.to}`, group: 'Pages', icon: n.icon, title: n.label, to: n.to }));
   const spaces = userSpaces.map((w) => ({ id: `space-${w.id}`, group: 'Spaces', icon: Layers, title: workspaceChoiceLabel(w, sharedLabel), subtitle: w.description, to: `/app/w/${w.id}` }));
   const spaceMap = new Map(userSpaces.map((w) => [w.id, workspaceChoiceLabel(w, sharedLabel)]));
@@ -50,7 +53,7 @@ function buildIndex({ userSpaces = [], tasks = [], files = [], projects = [], ap
     subtitle: subtitle(a.workspace_id),
     to: spaceTo(a.workspace_id, 'apps'),
   }));
-  return [...pages, ...spaces, ...taskItems, ...fileItems, ...projectItems, ...appItems];
+  return [...actions, ...pages, ...spaces, ...taskItems, ...fileItems, ...projectItems, ...appItems];
 }
 
 /**
@@ -62,7 +65,8 @@ export default function GlobalSearch({ compact = false }) {
   const { workspaces, tasks, files } = useWorkspaces();
   const { user } = useAuth();
   const [extra, setExtra] = useState({ projects: [], apps: [] });
-  const { t } = useT();
+  const { t, lang, setLang } = useT();
+  const { resolved, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -70,15 +74,36 @@ export default function GlobalSearch({ compact = false }) {
   const panelRef = useRef(null);
   const triggerRef = useRef(null);
   const navigate = useNavigate();
+  // Commands: things to DO, not just places to go. `keywords` match in both languages.
+  const ar = lang === 'ar';
+  const actionsGroup = ar ? 'أوامر' : 'Actions';
+  const actions = useMemo(() => {
+    const list = [
+      { id: 'act-task', icon: Plus, title: ar ? 'مهمة جديدة' : 'New task', keywords: 'new task add create مهمة جديدة إضافة', hint: 'N', run: () => navigate('/app/tasks', { state: { quickAddTask: true } }) },
+      { id: 'act-space', icon: FolderPlus, title: ar ? 'مساحة جديدة' : 'New Space', keywords: 'new space create workspace مساحة جديدة', run: () => navigate('/app/spaces', { state: { createSpace: true } }) },
+      { id: 'act-focus', icon: Hourglass, title: ar ? 'بدء جلسة تركيز' : 'Start a focus session', keywords: 'focus timer pomodoro start تركيز مؤقت', hint: 'G F', run: () => navigate('/app/focus') },
+      { id: 'act-upload', icon: Upload, title: ar ? 'رفع ملف' : 'Upload a file', keywords: 'upload file add رفع ملف', run: () => navigate('/app/files') },
+      { id: 'act-theme', icon: SunMoon, title: resolved === 'dark' ? (ar ? 'الوضع الفاتح' : 'Switch to light mode') : (ar ? 'الوضع الغامق' : 'Switch to dark mode'), keywords: 'theme dark light mode night ثيم غامق فاتح ليلي', run: toggleTheme },
+      { id: 'act-lang', icon: Languages, title: ar ? 'Switch to English' : 'التحويل للعربي', keywords: 'language arabic english لغة عربي انجليزي', run: () => setLang(ar ? 'en' : 'ar') },
+      { id: 'act-mia', icon: Zap, title: ar ? 'سؤال MIA' : 'Ask MIA', keywords: 'mia ai assistant ask مساعد سؤال ذكاء', hint: 'G M', run: () => navigate('/app/mia') },
+      { id: 'act-settings', icon: Settings, title: ar ? 'الإعدادات' : 'Open settings', keywords: 'settings preferences profile إعدادات حساب', run: () => navigate('/app/settings') },
+      { id: 'act-keys', icon: Keyboard, title: ar ? 'اختصارات الكيبورد' : 'Keyboard shortcuts', keywords: 'keyboard shortcuts keys اختصارات كيبورد', hint: '?', run: () => window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT)) },
+    ];
+    if (open && canInstall() && !isInstalled()) {
+      list.push({ id: 'act-install', icon: MonitorDown, title: ar ? 'تثبيت MultiSpace كتطبيق' : 'Install MultiSpace app', keywords: 'install app pwa desktop تثبيت تطبيق', run: () => promptInstall() });
+    }
+    return list.map((a) => ({ ...a, group: actionsGroup }));
+  }, [ar, actionsGroup, resolved, toggleTheme, setLang, navigate, open]);
+
   const index = useMemo(
-    () => buildIndex({ userSpaces: workspaces, tasks, files, sharedLabel: t('invites.shared'), ...extra }),
-    [workspaces, tasks, files, extra, t],
+    () => buildIndex({ actions, userSpaces: workspaces, tasks, files, sharedLabel: t('invites.shared'), ...extra }),
+    [actions, workspaces, tasks, files, extra, t],
   );
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return index.filter((i) => i.group === 'Pages' || i.group === 'Spaces');
-    return index.filter((i) => `${i.title} ${i.subtitle || ''}`.toLowerCase().includes(q)).slice(0, 30);
+    if (!q) return index.filter((i) => i.group === actionsGroup || i.group === 'Pages' || i.group === 'Spaces');
+    return index.filter((i) => `${i.title} ${i.subtitle || ''} ${i.keywords || ''}`.toLowerCase().includes(q)).slice(0, 30);
   }, [query, index]);
 
   useEffect(() => {
@@ -137,6 +162,7 @@ export default function GlobalSearch({ compact = false }) {
 
   function select(item) {
     setOpen(false);
+    if (item.run) { item.run(); return; }
     navigate(item.to);
   }
 
@@ -191,14 +217,14 @@ export default function GlobalSearch({ compact = false }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onInputKey}
-                placeholder={t('topbar.search')}
+                placeholder={ar ? 'بحث أو كتابة أمر…' : 'Search or type a command…'}
                 aria-label={t('topbar.search')}
                 className="h-14 flex-1 bg-transparent text-base text-ink-900 placeholder:text-ink-400 focus:outline-none dark:text-white"
               />
               <kbd className="rounded-md border border-ink-200 px-1.5 py-0.5 text-[11px] font-semibold text-ink-400 dark:border-ink-700">Esc</kbd>
             </div>
             <div className="max-h-[55vh] overflow-y-auto p-2">
-              {results.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-500">No results for “{query}”.</p>}
+              {results.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-500">{ar ? `مفيش نتايج لـ "${query}".` : `No results for “${query}”.`}</p>}
               {Object.entries(groups).map(([group, items]) => (
                 <div key={group} className="mb-1">
                   <p className="px-3 pt-2 pb-1 text-[11px] font-bold tracking-wider text-ink-400 uppercase">{group}</p>
@@ -224,6 +250,7 @@ export default function GlobalSearch({ compact = false }) {
                           <span className="block truncate text-sm font-medium text-ink-900 dark:text-white">{item.title}</span>
                           {item.subtitle && <span className="block truncate text-xs text-ink-500 dark:text-ink-400">{item.subtitle}</span>}
                         </span>
+                        {item.hint && i !== activeIndex && <kbd className="ms-kbd" dir="ltr">{item.hint}</kbd>}
                         {i === activeIndex && <CornerDownLeft className="size-4 text-brand-500" />}
                       </button>
                     );
