@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Pencil, Layers, Trash2, Users, PauseCircle, PlayCircle, AlertCircle, EyeOff, Eye, MoreHorizontal } from 'lucide-react';
 import Dropdown, { DropdownItem } from '../components/ui/Dropdown';
@@ -71,10 +72,7 @@ export default function SpaceLayout() {
 
   if (loading && !workspace) {
     return (
-      <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
-        <Spinner className="size-8 text-brand-500" />
-        <p className="text-sm font-medium">{t('common.openingSpace')}</p>
-      </div>
+      <Skeleton variant="page" label={t('common.openingSpace')} />
     );
   }
 
@@ -329,7 +327,9 @@ export default function SpaceLayout() {
 
       {/* Active Tab Content */}
       <div key={activeTabKey} className="ms-page">
-        <Outlet />
+        <Suspense fallback={<Skeleton variant="list" rows={5} />}>
+          <Outlet />
+        </Suspense>
       </div>
 
       {/* Edit Modal */}

@@ -17,9 +17,9 @@ export const MAIN_NAV = [
   { to: '/app/journey',    key: 'nav.journey',   label: 'My Journey',     icon: Path },
   { to: '/app/focus',      key: 'nav.focus',     label: 'Focus Timer',    icon: HourglassMedium },
   { to: '/app/files',      key: 'nav.files',     label: 'Files',          icon: FolderSimpleStar },
-  { to: '/app/vault',      key: 'nav.vault',     label: 'Code Vault',     icon: Vault },
-  { to: '/app/apps',       key: 'nav.apps',      label: 'Connected Apps', icon: PlugsConnected, group: 'tools' },
-  { to: '/app/resources',  key: 'nav.resources', label: 'Resources',      icon: ChartDonut, group: 'tools' },
+  { to: '/app/vault',      key: 'nav.vault',     label: 'Code Vault',     icon: Vault, more: true },
+  { to: '/app/apps',       key: 'nav.apps',      label: 'Connected Apps', icon: PlugsConnected, group: 'tools', more: true },
+  { to: '/app/resources',  key: 'nav.resources', label: 'Resources',      icon: ChartDonut, group: 'tools', more: true },
 ];
 
 export const SECONDARY_NAV = [

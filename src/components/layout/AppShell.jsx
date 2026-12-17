@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import Skeleton from '../ui/Skeleton';
+import { preloadAppPages } from '../../app/preload';
 import { X, Ellipsis } from 'lucide-react';
 import { HouseLine, Planet, CheckSquareOffset, HourglassMedium } from '@phosphor-icons/react';
 import { NavLink } from 'react-router-dom';
@@ -16,6 +18,8 @@ import { useT } from '../../contexts/LanguageContext';
 const COLLAPSE_KEY = 'ms-sidebar-collapsed';
 
 export default function AppShell() {
+  // After the first screen shows, fetch the other pages quietly so later clicks open instantly.
+  useEffect(() => { preloadAppPages(); }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { t } = useT();
   const [collapsed, setCollapsed] = useState(() => {
@@ -94,7 +98,9 @@ export default function AppShell() {
           {/* Keyed by section (not full path) so changing a conversation or a space tab
               doesn't remount the page; only real page changes replay the entrance. */}
           <div key={pageKey} className="ms-page">
-            <Outlet />
+            <Suspense fallback={<Skeleton variant="page" />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

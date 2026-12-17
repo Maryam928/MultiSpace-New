@@ -83,9 +83,6 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
             dot: 'bg-ink-400',
           };
 
-  // Space Health Score (0-100)
-  const baseHealth = active > 0 ? pct * 0.6 + 40 : (usage.files_count > 0 ? 90 : 85);
-  const healthScore = Math.max(0, Math.min(100, Math.round(baseHealth - usage.overdue * 20 + (usage.files_count > 0 ? 5 : 0))));
 
   const handleCardClick = (e) => {
     // Prevent navigation if interacting with the dropdown menu or isolation trigger
@@ -224,19 +221,12 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
           <p className="text-base leading-tight font-semibold text-ink-900 dark:text-white">{usage.files_count}</p>
           <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'ملفات' : 'files'}</p>
         </div>
-        <div
-          className="cursor-help"
-          title={isAr ? 'صحة المساحة (من 100): بتعلى كل ما تخلّص مهام، وبتقل 20 عن كل مهمة متأخرة.' : 'Space health (out of 100): rises as tasks get done, drops 20 for each overdue task.'}
-        >
-          <p className="flex items-center gap-1.5 text-base leading-tight font-semibold text-ink-900 dark:text-white">
-            {healthScore}%
-            {usage.overdue > 0 && (
-              <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-rose-600 dark:text-rose-300" title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}>
-                <TriangleAlert className="size-3" />{usage.overdue}
-              </span>
-            )}
+        {/* A plain count everyone understands, instead of a made-up "health" score. */}
+        <div className="cursor-help" title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}>
+          <p className={cn('flex items-center gap-1 text-base leading-tight font-semibold', usage.overdue > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-ink-900 dark:text-white')}>
+            {usage.overdue > 0 && <TriangleAlert className="size-3.5" />}{usage.overdue}
           </p>
-          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'صحة المساحة' : 'health'}</p>
+          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'متأخرة' : 'overdue'}</p>
         </div>
       </div>
 

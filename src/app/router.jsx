@@ -1,19 +1,21 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
-import DashboardPage from '../pages/DashboardPage';
-import MySpacesPage from '../pages/MySpacesPage';
-import SpaceLayout from '../pages/SpaceLayout';
-import SpaceOverviewPage from '../pages/SpaceOverviewPage';
-import TasksPage from '../pages/TasksPage';
-import FilesPage from '../pages/FilesPage';
-import CodeVaultPage from '../pages/CodeVaultPage';
-import ConnectedAppsPage from '../pages/ConnectedAppsPage';
-import ResourcesPage from '../pages/ResourcesPage';
-import FocusPage from '../pages/FocusPage';
-import { SpaceSchedulerPage, SpaceNotesPage, SpaceDeadlinesPage } from '../pages/SpaceExtrasPages';
-import SettingsPage from '../pages/SettingsPage';
-import JourneyPage from '../pages/JourneyPage';
+const DashboardPage = lazy(() => import('../pages/DashboardPage'));
+const MySpacesPage = lazy(() => import('../pages/MySpacesPage'));
+const SpaceLayout = lazy(() => import('../pages/SpaceLayout'));
+const SpaceOverviewPage = lazy(() => import('../pages/SpaceOverviewPage'));
+const TasksPage = lazy(() => import('../pages/TasksPage'));
+const FilesPage = lazy(() => import('../pages/FilesPage'));
+const CodeVaultPage = lazy(() => import('../pages/CodeVaultPage'));
+const ConnectedAppsPage = lazy(() => import('../pages/ConnectedAppsPage'));
+const ResourcesPage = lazy(() => import('../pages/ResourcesPage'));
+const FocusPage = lazy(() => import('../pages/FocusPage'));
+const SpaceSchedulerPage = lazy(() => import('../pages/SpaceExtrasPages').then((m) => ({ default: m.SpaceSchedulerPage })));
+const SpaceNotesPage = lazy(() => import('../pages/SpaceExtrasPages').then((m) => ({ default: m.SpaceNotesPage })));
+const SpaceDeadlinesPage = lazy(() => import('../pages/SpaceExtrasPages').then((m) => ({ default: m.SpaceDeadlinesPage })));
+const SettingsPage = lazy(() => import('../pages/SettingsPage'));
+const JourneyPage = lazy(() => import('../pages/JourneyPage'));
 import NotFoundPage from '../pages/NotFoundPage';
 import AnimatedLogo from '../components/ui/AnimatedLogo';
 import SpaceContentGate from '../features/workspaces/components/SpaceContentGate';
@@ -27,12 +29,15 @@ import RegisterPage from '../pages/RegisterPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
 import ResetPasswordPage from '../pages/ResetPasswordPage';
 import AuthCallbackPage from '../pages/AuthCallbackPage';
-import LandingPage from '../pages/LandingPage';
-import { PrivacyPage, TermsPage } from '../pages/LegalPages';
+const LandingPage = lazy(() => import('../pages/LandingPage'));
+const PrivacyPage = lazy(() => import('../pages/LegalPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('../pages/LegalPages').then((m) => ({ default: m.TermsPage })));
 import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from '../features/auth/components/routeGuards';
 
 /**
  * All routes in one place.
+ * Pages load on first visit (each is its own small file), so the site opens faster;
+ * the rest are fetched quietly in the background right after (see app/preload.js).
  * Feature pages (Tasks, Files, Vault, Apps, Resources) are mounted twice:
  * globally under /app/… and scoped to one space under /app/w/:workspaceId/….
  *
@@ -44,6 +49,7 @@ import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from '../features/auth/
  */
 export default function AppRoutes() {
   return (
+    <Suspense fallback={null}>
     <Routes>
       <Route path="/" element={<RootRedirect />} />
 
@@ -117,5 +123,7 @@ export default function AppRoutes() {
 
       <Route path="*" element={<NotFoundPage standalone />} />
     </Routes>
+    </Suspense>
   );
 }
+

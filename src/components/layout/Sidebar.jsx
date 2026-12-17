@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Logo } from './Logo';
 import useActiveSpaceMark from './useActiveSpaceMark';
 import { ChevronDown, ChevronsLeft, EyeOff, Plus } from 'lucide-react';
-import { Brain } from '@phosphor-icons/react';
+import { Brain, DotsThree, CaretDown } from '@phosphor-icons/react';
 import { MAIN_NAV, SECONDARY_NAV } from '../../lib/navigation';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { useChatNotifications } from '../../contexts/ChatNotificationsContext';
@@ -36,9 +36,10 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
   const { workspaces, tasks, createSpace } = useWorkspaces();
   const { user } = useAuth();
   const { unreadCount, contactNotificationCount } = useChatNotifications();
-  const { t } = useT();
+  const { t, lang } = useT();
   const location = useLocation();
   const [createOpen, setCreateOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(() => { try { return localStorage.getItem('ms-nav-more') === '1'; } catch { return false; } });
   const activeMark = useActiveSpaceMark();
   // The list of spaces under "Spaces" starts hidden; the chevron shows/hides it (remembered).
   const [spacesOpen, setSpacesOpen] = useState(() => {
@@ -178,8 +179,13 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
     </div>
   );
 
-  const workspaceNav = MAIN_NAV.filter((item) => !item.hidden && item.group !== 'tools');
-  const toolsNav = [...MAIN_NAV.filter((item) => !item.hidden && item.group === 'tools'), ...SECONDARY_NAV];
+  const workspaceNav = MAIN_NAV.filter((item) => !item.hidden && !item.more && item.group !== 'tools');
+  const toolsNav = MAIN_NAV.filter((item) => !item.hidden && !item.more && item.group === 'tools');
+  // Less-used pages sit under "More" so the menu stays short; it opens by itself on one of them.
+  const moreNav = MAIN_NAV.filter((item) => !item.hidden && item.more);
+  const onMorePage = moreNav.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
+  const moreShown = moreOpen || onMorePage;
+  const moreLabel = lang === 'ar' ? 'المزيد' : 'More';
 
   return (
     // The scrollbar is hidden (wheel/touch/keyboard still scroll) so the icon column stays centred.
@@ -204,6 +210,20 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           <span className={cn('min-w-0 flex-1 truncate', fade)}>{t('nav.mia')}</span>
         </NavLink>
         {toolsNav.map(renderNavItem)}
+        <button
+          type="button"
+          onClick={() => setMoreOpen((open) => { try { localStorage.setItem('ms-nav-more', open ? '0' : '1'); } catch { /* ignore */ } return !open; })}
+          aria-expanded={moreShown}
+          disabled={onMorePage}
+          className={cn('w-full transition-colors duration-150 disabled:cursor-default', ITEM, IDLE)}
+          {...tip(moreLabel)}
+        >
+          <DotsThree className="ms-nav-icon size-5 shrink-0" weight="regular" aria-hidden="true" />
+          <span className={cn('min-w-0 flex-1 truncate text-start', fade)}>{moreLabel}</span>
+          {!onMorePage && <CaretDown className={cn('size-3.5 shrink-0 transition-transform', moreShown && 'rotate-180', fade)} aria-hidden="true" />}
+        </button>
+        {moreShown && moreNav.map(renderNavItem)}
+        {SECONDARY_NAV.map(renderNavItem)}
       </nav>
 
       {/* Collapse toggle: a quiet row at the bottom, styled like the other nav items. */}

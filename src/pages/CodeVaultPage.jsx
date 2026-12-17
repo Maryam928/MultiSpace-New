@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Plus, Braces, GitBranch, ExternalLink, Upload, Lock, Pencil, Sparkles, Layers, FolderGit2, Trash2 } from 'lucide-react';
 import Modal from '../components/ui/Modal';
@@ -403,10 +404,7 @@ export default function CodeVaultPage() {
       )}
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
-          <Spinner className="size-6 text-brand-500" />
-          <span className="ms-2 text-sm text-ink-500">{t('vault.loading')}</span>
-        </div>
+        <Skeleton variant="list" rows={5} label={t('vault.loading')} />
       ) : !project ? (
         <EmptyState
           icon={Braces}

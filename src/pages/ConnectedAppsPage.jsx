@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { Plus, Info, Plug, RefreshCw, Sparkles, ShieldCheck, Link2 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import SearchInput from '../components/ui/SearchInput';
 import EmptyState from '../components/ui/EmptyState';
-import Spinner from '../components/ui/Spinner';
 import Alert from '../components/ui/Alert';
 import ShortcutCard from '../features/shortcuts/components/ShortcutCard';
 import WorkspaceIcon from '../features/workspaces/components/WorkspaceIcon';
@@ -306,10 +306,7 @@ export default function ConnectedAppsPage() {
       </div>
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
-          <Spinner className="size-6 text-brand-500" />
-          <span className="ms-2 text-sm text-ink-500">{t('apps.loading')}</span>
-        </div>
+        <Skeleton variant="cards" count={6} label={t('apps.loading')} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Plug}

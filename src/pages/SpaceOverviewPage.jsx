@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, ArrowRight, Braces, Plus, Plug, CalendarDays } from 'lucide-react';
 import { getAccent } from '../lib/constants';
 import { cn } from '../utils/cn';
 import CountUp from '../components/ui/CountUp';
 import Card, { CardHeader } from '../components/ui/Card';
-import Spinner from '../components/ui/Spinner';
 import SpaceScene from '../features/workspaces/components/SpaceScene';
 import Button from '../components/ui/Button';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
@@ -304,10 +304,7 @@ export default function SpaceOverviewPage() {
       </section>}
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-xl border border-ink-200 bg-white p-8 dark:border-ink-800 dark:bg-ink-900">
-          <Spinner className="size-6 text-brand-500" />
-          <span className="ms-2 text-sm text-ink-500">{t('ui.loading_space_overview')}</span>
-        </div>
+        <Skeleton variant="page" label={t('ui.loading_space_overview')} />
       ) : (
         <>
           {canViewTasks && <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">

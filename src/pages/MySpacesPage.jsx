@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Layers, Sparkles, RefreshCw, Trash2, ChevronRight } from 'lucide-react';
 import CountUp from '../components/ui/CountUp';
@@ -8,7 +9,6 @@ import SearchInput from '../components/ui/SearchInput';
 import SegmentedControl from '../components/ui/SegmentedControl';
 import EmptyState from '../components/ui/EmptyState';
 import Alert from '../components/ui/Alert';
-import Spinner from '../components/ui/Spinner';
 import WorkspaceCard from '../features/workspaces/components/WorkspaceCard';
 import SpaceModal from '../features/workspaces/components/SpaceModal';
 import SpacePeopleModal from '../features/workspaces/components/SpacePeopleModal';
@@ -271,10 +271,7 @@ export default function MySpacesPage() {
 
       {/* Loading State */}
       {loading && workspaces.length === 0 ? (
-        <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-ink-100 bg-white/50 p-12 text-ink-500 dark:border-ink-800 dark:bg-ink-900/50">
-          <Spinner className="size-8 text-brand-500" />
-          <p className="text-sm font-medium">{t('ui.loading_your_spaces')}</p>
-        </div>
+        <Skeleton variant="cards" count={6} label={t('ui.loading_your_spaces')} />
       ) : workspaces.length === 0 ? (
         /* Empty State: No spaces created yet */
         <EmptyState

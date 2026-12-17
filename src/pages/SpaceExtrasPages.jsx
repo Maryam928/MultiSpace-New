@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { CalendarClock, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Clock, Plus, Pin, PinOff, Pencil, StickyNote, Smile } from 'lucide-react';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -103,9 +104,7 @@ export function SpaceSchedulerPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
-        <Spinner className="size-6 text-brand-500" />
-      </div>
+      <Skeleton variant="list" rows={5} />
     );
   }
 
@@ -685,9 +684,7 @@ export function SpaceDeadlinesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
-        <Spinner className="size-6 text-brand-500" />
-      </div>
+      <Skeleton variant="list" rows={5} />
     );
   }
 

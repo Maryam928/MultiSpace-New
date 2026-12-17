@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { Upload, LayoutGrid, List, FolderOpen, FolderPlus, RefreshCw, Trash2, Folder, ChevronRight, HardDrive, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getAccent } from '../lib/constants';
@@ -11,7 +12,6 @@ import SearchInput from '../components/ui/SearchInput';
 import SegmentedControl from '../components/ui/SegmentedControl';
 import EmptyState from '../components/ui/EmptyState';
 import ProgressBar from '../components/ui/ProgressBar';
-import Spinner from '../components/ui/Spinner';
 import Alert from '../components/ui/Alert';
 import { Select } from '../components/ui/FormControls';
 import { FileGrid, FileTable, FileDropzone } from '../features/files/components/FileViews';
@@ -634,10 +634,7 @@ export default function FilesPage() {
 
           {/* Content / Empty / Loading */}
           {loading ? (
-            <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
-              <Spinner className="size-6 text-brand-500" />
-              <span className="ms-2 text-sm text-ink-500">{t('ui.loading_documents')}</span>
-            </div>
+            <Skeleton variant="list" rows={7} label={t('ui.loading_documents')} />
           ) : visible.length === 0 && inFolderView && currentFolderId ? (
             <p className="rounded-2xl border border-dashed border-ink-200 p-8 text-center text-sm text-ink-500 dark:border-ink-700 dark:text-ink-400">
               {t('folders.emptyFolder')}

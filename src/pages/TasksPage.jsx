@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
+import Skeleton from '../components/ui/Skeleton';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, ListTodo, RefreshCw, Sparkles, Trash2, CheckCircle2 } from 'lucide-react';
 import CountUp from '../components/ui/CountUp';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
-import Spinner from '../components/ui/Spinner';
 import Alert from '../components/ui/Alert';
 import SegmentedControl from '../components/ui/SegmentedControl';
 import TaskFilters from '../features/tasks/components/TaskFilters';
@@ -464,10 +464,7 @@ export default function TasksPage() {
           </div>
 
           {loading ? (
-            <div className="flex min-h-48 items-center justify-center rounded-2xl border border-ink-100 bg-white/50 p-8 dark:border-ink-800 dark:bg-ink-900/50">
-              <Spinner className="size-6 text-brand-500" />
-              <span className="ms-2 text-sm text-ink-500">{t('ui.loading_tasks')}</span>
-            </div>
+            <Skeleton variant="list" rows={7} label={t('ui.loading_tasks')} />
           ) : visible.length === 0 ? (
             <EmptyState
               icon={ListTodo}
