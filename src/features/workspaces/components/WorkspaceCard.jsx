@@ -99,7 +99,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
       onClick={handleCardClick}
       padded={false}
       className={cn(
-        'group ms-lift relative block cursor-pointer overflow-hidden p-4 text-start hover:border-brand-200 dark:hover:border-brand-500/40',
+        'group ms-lift relative flex cursor-pointer flex-col overflow-hidden p-4 text-start hover:border-brand-200 dark:hover:border-brand-500/40',
         isSuspended && 'opacity-70 grayscale-[25%] border-dashed border-amber-300/80 dark:border-amber-500/30',
       )}
     >
@@ -230,7 +230,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
         </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-3">
+      <div className="mt-auto flex items-center gap-3 pt-3">
         {/* Always the Space's own colour (the old map knew only 6 colours and fell back to the theme). */}
         <ProgressBar value={pct} hex={accent.hex} size="sm" label={`${workspace.name} progress`} className="flex-1" />
         <span className="text-[11px] font-medium text-ink-500 dark:text-ink-400">{usage.done}/{active}</span>

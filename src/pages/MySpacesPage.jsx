@@ -240,20 +240,20 @@ export default function MySpacesPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
+      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+        <div className="shrink-0">
           <h2 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{ar ? 'مساحاتك' : 'Your spaces'}</h2>
           <p className="mt-0.5 text-[13px] text-ink-500 dark:text-ink-400">{ar ? 'كل مساحاتك، ونظرة واضحة على اللي بيتحرك.' : 'Every space, one clear view of what’s moving.'}</p>
         </div>
-        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center">
         <SearchInput
           value={query}
           onChange={setQuery}
           placeholder={t('spaces.search')}
-          className="md:w-72"
+          className="md:w-72 md:shrink-0"
           aria-label={t('spaces.search')}
         />
-        <div className="overflow-x-auto">
+        <div className="min-w-0 overflow-x-auto">
           <SegmentedControl
             label={t('ui.filter_by_type')}
             size="sm"
@@ -326,7 +326,7 @@ export default function MySpacesPage() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:text-ink-400 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
+            className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:text-ink-400 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
           >
             <span className="grid size-11 place-items-center rounded-xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
               <Plus className="size-6" />
