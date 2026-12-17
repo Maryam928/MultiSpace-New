@@ -48,7 +48,7 @@ export default function ChangelogCompare({ versions = [] }) {
             className="rounded-2xl border border-ink-100 bg-ink-50/70 p-4 dark:border-ink-800 dark:bg-ink-850"
           >
             <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold tracking-wider text-ink-400 uppercase">
+              <span className="text-xs font-bold text-ink-400">
                 {label}
               </span>
               <Select

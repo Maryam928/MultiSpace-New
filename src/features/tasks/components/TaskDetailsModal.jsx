@@ -210,7 +210,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
           <AssigneeProgress task={task} currentUserId={user?.id} />
           {sessions.length > 0 && (
             <div className="pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400">
+              <p className="mb-2 text-xs font-semibold text-ink-500 dark:text-ink-400">
                 {isAr ? `جلسات التركيز (${sessions.length})` : `Focus Session History (${sessions.length})`}
               </p>
               <ul className="max-h-36 space-y-1.5 overflow-y-auto pe-1 text-xs">

@@ -212,7 +212,7 @@ const GH_TYPE_ICON = { PullRequest: GitPullRequest, Issue: CircleDot, Release: T
 function GitHubView({ view, isAr }) {
   return (
     <>
-      <div className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-ink-400">
+      <div className="px-4 pt-3 pb-1 text-xs font-bold text-ink-400">
         {isAr ? 'التنبيهات' : 'Notifications'} · {view.unreadCount}
       </div>
       {view.notifications.length === 0 ? (
@@ -236,7 +236,7 @@ function GitHubView({ view, isAr }) {
         </ul>
       )}
 
-      <div className="px-4 pt-5 pb-1 text-xs font-bold uppercase tracking-wide text-ink-400">
+      <div className="px-4 pt-5 pb-1 text-xs font-bold text-ink-400">
         {isAr ? 'آخر المستودعات' : 'Recent repositories'}
       </div>
       {view.repos.length === 0 ? (
@@ -269,7 +269,7 @@ function GitHubView({ view, isAr }) {
 function DriveView({ view, isAr }) {
   return (
     <>
-      <div className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-ink-400">
+      <div className="px-4 pt-3 pb-1 text-xs font-bold text-ink-400">
         {isAr ? 'آخر الملفات المعدّلة' : 'Recently modified'}
       </div>
       {view.files.length === 0 ? (
@@ -342,7 +342,7 @@ function YouTubeView({ view, isAr }) {
 
   return (
     <>
-      <div className="px-4 pt-3 pb-2 text-xs font-bold uppercase tracking-wide text-ink-400">
+      <div className="px-4 pt-3 pb-2 text-xs font-bold text-ink-400">
         {isAr ? 'جديد من اشتراكاتك' : 'New from your subscriptions'} · {view.subscriptionCount}{' '}
         {isAr ? 'قناة' : 'channels'}
       </div>
@@ -401,7 +401,7 @@ function CalendarView({ view, isAr }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-ink-400">
+      <div className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-bold text-ink-400">
         <CalendarDays className="size-3.5" /> {isAr ? 'مواعيدك في الأسبوعين الجايين' : 'Next two weeks'}
       </div>
       {groups.length === 0 ? (

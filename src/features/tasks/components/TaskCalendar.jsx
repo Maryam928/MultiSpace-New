@@ -114,7 +114,7 @@ export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, 
       </div>
 
       {/* Weekday headers */}
-      <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold tracking-wider text-ink-400 uppercase">
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-ink-400">
         {weekDays.map((w) => (
           <div key={w} className="py-1.5">{w}</div>
         ))}

@@ -56,7 +56,7 @@ export default function AssigneeProgress({ task, currentUserId }) {
 
   return (
     <section className="space-y-2 pt-3" aria-label={t('tasks.assignees.progressTitle')}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400">
+      <p className="text-xs font-semibold text-ink-500 dark:text-ink-400">
         {t('tasks.assignees.progressTitle')}
       </p>
       <p className="text-xs text-ink-600 dark:text-ink-300">

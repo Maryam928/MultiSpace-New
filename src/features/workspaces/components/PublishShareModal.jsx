@@ -141,7 +141,7 @@ export default function PublishShareModal({ open, workspace, onClose, onPublishe
           <>
             {KINDS.map((kind) => grouped[kind].length > 0 && (
               <section key={kind}>
-                <h3 className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t(`share.publish.kind.${kind}`)}</h3>
+                <h3 className="mb-2 text-xs font-bold text-ink-400">{t(`share.publish.kind.${kind}`)}</h3>
                 <ul className="space-y-1.5">
                   {grouped[kind].map((item) => {
                     const Icon = KIND_ICONS[kind];
@@ -177,7 +177,7 @@ export default function PublishShareModal({ open, workspace, onClose, onPublishe
 
             {removable.length > 0 && (
               <section>
-                <h3 className="mb-1 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('share.publish.removed')}</h3>
+                <h3 className="mb-1 text-xs font-bold text-ink-400">{t('share.publish.removed')}</h3>
                 <p className="mb-2 text-xs text-ink-500 dark:text-ink-400">{t('share.publish.removedHint')}</p>
                 <ul className="space-y-1.5">
                   {removable.map((row) => {

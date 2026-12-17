@@ -90,7 +90,7 @@ export default function KeyboardShortcuts() {
       <div className="grid gap-6 sm:grid-cols-2">
         {groups.map((g) => (
           <section key={g.title}>
-            <h3 className="text-xs font-semibold tracking-[0.08em] text-ink-500 uppercase dark:text-ink-400">{g.title}</h3>
+            <h3 className="text-xs font-semibold text-ink-500 dark:text-ink-400">{g.title}</h3>
             <ul className="mt-2 divide-y divide-ink-100 dark:divide-ink-800">
               {g.rows.map(([keys, label]) => (
                 <li key={label} className="flex items-center justify-between gap-3 py-2 text-sm text-ink-700 dark:text-ink-200">

@@ -140,7 +140,7 @@ function ConversationList({ conversations: allConversations, selectedId, loading
       <div className="space-y-3 px-4 pt-4 pb-2">
         <h2 className="text-lg font-bold tracking-tight text-ink-900 dark:text-white">{t('chat.inbox')}</h2>
         <SearchInput value={filter} onChange={setFilter} placeholder={t('chat.searchPlaceholder')} aria-label={t('chat.searchPlaceholder')} />
-        <p className="pt-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{t('chat.directMessages')}</p>
+        <p className="pt-2 text-[11px] font-semibold text-ink-500">{t('chat.directMessages')}</p>
       </div>
       {error ? (
         <div className="p-4"><Alert tone="error">{t('chat.listError')}</Alert></div>

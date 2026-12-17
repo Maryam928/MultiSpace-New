@@ -34,7 +34,7 @@ export function MiaAvatar({ size = 'md' }) {
       )}
       aria-hidden="true"
     >
-      <Brain weight="duotone" className={size === 'sm' ? 'size-4' : 'size-5'} />
+      <Brain weight="regular" className={size === 'sm' ? 'size-4' : 'size-5'} />
     </span>
   );
 }
@@ -474,7 +474,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
   const history = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2 lg:px-4">
-        <p className="text-xs font-bold uppercase tracking-wide text-ink-400">{t('mia.history')}</p>
+        <p className="text-xs font-bold text-ink-400">{t('mia.history')}</p>
         <button
           type="button"
           onClick={() => setHistoryOpen(false)}

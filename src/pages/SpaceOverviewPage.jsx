@@ -314,7 +314,7 @@ export default function SpaceOverviewPage() {
             {/* Featured progress card */}
             <section className="flex flex-col gap-5 rounded-xl border border-brand-100 bg-brand-50 p-5 sm:flex-row dark:border-brand-500/20 dark:bg-brand-500/10">
               <div className="min-w-0 flex-1">
-                <span className="inline-block rounded-md bg-white/70 px-2 py-1 text-[10px] font-semibold tracking-wide text-brand-700 uppercase dark:bg-ink-900/50 dark:text-brand-200">{t('ui.space_progress')}</span>
+                <span className="inline-block rounded-md bg-white/70 px-2 py-1 text-[11px] font-semibold text-brand-700 dark:bg-ink-900/50 dark:text-brand-200">{t('ui.space_progress')}</span>
                 <h2 className="mt-3 text-[26px] leading-tight font-bold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h2>
                 <p className="mt-1 line-clamp-2 text-[13px] text-ink-600 dark:text-ink-300">{workspace.description || t('overview.descFallback')}</p>
                 <div className="mt-6 flex justify-between text-xs text-ink-700 dark:text-ink-300">

@@ -227,7 +227,7 @@ export default function GlobalSearch({ compact = false }) {
               {results.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-500">{ar ? `مفيش نتايج لـ "${query}".` : `No results for “${query}”.`}</p>}
               {Object.entries(groups).map(([group, items]) => (
                 <div key={group} className="mb-1">
-                  <p className="px-3 pt-2 pb-1 text-[11px] font-bold tracking-wider text-ink-400 uppercase">{group}</p>
+                  <p className="px-3 pt-2 pb-1 text-[11px] font-bold text-ink-400">{group}</p>
                   {items.map((item) => {
                     flat += 1;
                     const i = flat;

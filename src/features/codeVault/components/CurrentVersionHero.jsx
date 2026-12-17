@@ -223,7 +223,7 @@ export default function CurrentVersionHero({
 
       {/* Version Notes / Changelog */}
       <div className="mt-4 rounded-2xl border border-ink-100 bg-white/70 p-4 dark:border-ink-800 dark:bg-ink-850/60">
-        <h4 className="text-xs font-bold tracking-wider uppercase text-ink-400">
+        <h4 className="text-xs font-bold text-ink-400">
           {t('ui.release_notes_changelog')}
         </h4>
         <p className="mt-1 text-sm leading-relaxed text-ink-700 dark:text-ink-200 whitespace-pre-line">

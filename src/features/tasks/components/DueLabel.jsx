@@ -18,7 +18,7 @@ export default function DueLabel({ date, done = false }) {
   return (
     <span className={cn('inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap', TONES[urgency])}>
       <CalendarClock className="size-3.5" />
-      {urgency === 'overdue' ? `Overdue · ${formatRelative(date)}` : formatRelative(date)}
+      {urgency === 'overdue' ? `${t('tasks.overdue')} · ${formatRelative(date)}` : formatRelative(date)}
     </span>
   );
 }

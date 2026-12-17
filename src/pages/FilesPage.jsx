@@ -504,7 +504,7 @@ export default function FilesPage() {
       <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         {/* Left rail: browse, space folders, storage (Figma) */}
         <aside className="flex flex-col rounded-xl border border-ink-200 bg-white p-2.5 dark:border-ink-800 dark:bg-ink-900 lg:min-h-[640px]">
-          <p className="px-2 pt-2 pb-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{lang === 'ar' ? 'تصفح' : 'Browse'}</p>
+          <p className="px-2 pt-2 pb-2 text-[11px] font-semibold text-ink-500">{lang === 'ar' ? 'تصفح' : 'Browse'}</p>
           <button
             type="button"
             onClick={() => { if (!scoped) openSpace(null); setKind('All'); setCategoryFilter('All'); setQuery(''); }}
@@ -520,16 +520,16 @@ export default function FilesPage() {
           {!scoped && workspaces.length > 0 && (
             <>
               <div className="mx-2 my-3 border-t border-ink-200 dark:border-ink-800" />
-              <p className="px-2 pb-2 text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{lang === 'ar' ? 'مجلدات المساحات' : 'Space folders'}</p>
+              <p className="px-2 pb-2 text-[11px] font-semibold text-ink-500">{lang === 'ar' ? 'مجلدات المساحات' : 'Space folders'}</p>
               {ownedSpaces.map(renderSpaceFolderLink)}
               {editorSpaces.length > 0 && (
-                <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[9px] font-semibold tracking-[0.14em] text-ink-400 uppercase dark:border-ink-800 dark:text-ink-500">
+                <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[11px] font-semibold text-ink-400 dark:border-ink-800 dark:text-ink-500">
                   {t('nav.spaces.editorGroup')}
                 </p>
               )}
               {editorSpaces.map(renderSpaceFolderLink)}
               {viewerSpaces.length > 0 && (
-                <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[9px] font-semibold tracking-[0.14em] text-ink-400 uppercase dark:border-ink-800 dark:text-ink-500">
+                <p className="mt-2 border-t border-ink-200 px-2 pt-2 text-[11px] font-semibold text-ink-400 dark:border-ink-800 dark:text-ink-500">
                   {/* Suspended Spaces are read-only for everyone, owners included: don't call that group "Viewer". */}
                   {viewerSpaces.every((space) => space.my_role === 'viewer') ? t('nav.spaces.viewerGroup') : (lang === 'ar' ? 'للقراءة فقط' : 'Read only')}
                 </p>

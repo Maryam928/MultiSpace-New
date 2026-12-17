@@ -1,10 +1,11 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Languages, Pause, Play, Timer, Plus } from 'lucide-react';
+import { Pause, Play, Timer, Plus } from 'lucide-react';
 import IconButton from '../ui/IconButton';
 import GlobalSearch from './GlobalSearch';
 import NotificationsMenu from './NotificationsMenu';
-import UserMenu from './UserMenu';
 import ThemeToggle from './ThemeToggle';
+import UserMenu from './UserMenu';
 import { useT } from '../../contexts/LanguageContext';
 import { useFocus } from '../../contexts/FocusContext';
 import { cn } from '../../utils/cn';
@@ -21,7 +22,7 @@ function fmtMini(sec) {
 }
 
 export default function Topbar() {
-  const { t, lang, setLang } = useT();
+  const { t, lang } = useT();
   const activeMark = useActiveSpaceMark();
   const location = useLocation();
   const navigate = useNavigate();
@@ -39,6 +40,12 @@ export default function Topbar() {
     .sort((x, y) => y.to.length - x.to.length)[0];
   // An unknown address under /app shows the not-found page, so the title must not say Dashboard.
   const pageTitle = path[1] === 'mia' ? t('nav.mia') : page ? t(page.key) : path[1] === 'w' ? workspace?.name || t('nav.spaces') : path.length > 1 ? t('ui.page_not_found') : t('nav.dashboard');
+
+  // The browser tab names the page ("Tasks · MultiSpace"), so open tabs are easy to tell apart.
+  useEffect(() => {
+    document.title = pageTitle ? `${pageTitle} · MultiSpace` : 'MultiSpace';
+    return () => { document.title = 'MultiSpace'; };
+  }, [pageTitle]);
 
   return (
     <header className="app-shell__toolbar sticky top-0 z-30 border-b border-ink-200 bg-white transition-colors duration-200 dark:border-ink-800 dark:bg-ink-900">
@@ -79,18 +86,8 @@ export default function Topbar() {
               </button>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            aria-label={lang === 'ar' ? t('auth.language.english') : t('auth.language.arabic')}
-            title={lang === 'ar' ? t('auth.language.english') : t('auth.language.arabic')}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-ink-600 transition hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white"
-          >
-            <Languages className="size-4" aria-hidden="true" />
-            {/* Icon only on phones so the bar fits; the label is in aria-label/title. */}
-            <span className="hidden sm:inline">{lang === 'ar' ? 'EN' : 'عربي'}</span>
-          </button>
-          <ThemeToggle />
+          {/* Light/dark is switched often, so it stays one click away. */}
+          <ThemeToggle compact />
           <NotificationsMenu />
           <button
             type="button"

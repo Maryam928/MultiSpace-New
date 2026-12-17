@@ -18,7 +18,7 @@ export default function ShareOnlyDistribution({ distribution, loading, error, on
   return (
     <section className="rounded-2xl border border-ink-100 p-4 dark:border-ink-800">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-xs font-bold tracking-wide text-ink-400 uppercase">
+        <h3 className="flex items-center gap-2 text-xs font-bold text-ink-400">
           <Copy className="size-3.5" />
           {t('share.section.title')}
         </h3>

@@ -180,7 +180,7 @@ export default function GitHubRepoCard({ repoUrl }) {
             {commitData && (
               <div className="rounded-2xl border border-ink-100 bg-ink-50/70 p-3.5 dark:border-ink-800 dark:bg-ink-850/60">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-ink-400">
+                  <span className="flex items-center gap-1 text-[11px] font-bold text-ink-400">
                     <GitCommit className="size-3.5 text-brand-500" /> Latest commit
                   </span>
                   <a

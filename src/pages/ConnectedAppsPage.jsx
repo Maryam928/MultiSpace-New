@@ -259,7 +259,7 @@ export default function ConnectedAppsPage() {
             <Link2 className="size-6" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">{lang === 'ar' ? 'أدواتك' : 'Your toolkit'}</p>
+            <p className="text-[11px] font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'أدواتك' : 'Your toolkit'}</p>
             <h2 className="mt-1 text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'كل الأدوات، في مساحة عمل واحدة.' : 'Everything you need, in one workspace.'}</h2>
             <p className="mt-1 text-xs text-ink-600 dark:text-ink-400">{lang === 'ar' ? 'ربط واحد، مع تحكم مستقل في الوصول لكل مساحة.' : 'Connect once, then control access independently for each Space.'}</p>
           </div>

@@ -129,7 +129,7 @@ export default function AddAppModal({
 
         {/* Quick Suggestion Chips */}
         <div>
-          <label className="block text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2">
+          <label className="block text-xs font-semibold text-ink-500 mb-2">
             {t('ui.quick_presets')}
           </label>
           <div className="flex flex-wrap gap-1.5">

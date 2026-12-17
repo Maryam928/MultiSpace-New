@@ -142,7 +142,7 @@ export function OnboardingWelcome({ userId, firstName }) {
                     <button key={u.id} type="button" onClick={() => pickUse(u)} aria-pressed={on}
                       className={cn('group flex items-start gap-3 rounded-xl border p-3.5 text-start transition', on ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10 dark:bg-brand-500/10' : 'border-ink-200 hover:border-ink-300 hover:bg-ink-50 dark:border-ink-700 dark:hover:bg-ink-800')}>
                       <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg transition', on ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300')}>
-                        <u.icon className="size-[18px]" weight="duotone" />
+                        <u.icon className="size-[18px]" weight="regular" />
                       </span>
                       <span>
                         <span className="block text-sm font-semibold">{title}</span>
@@ -216,7 +216,7 @@ export function OnboardingWelcome({ userId, firstName }) {
 }
 
 /** Dashboard checklist: fills in from real activity. */
-export function GettingStarted({ userId, hasSpace, hasTask, hasDone, hasFocus }) {
+export function GettingStarted({ userId, hasSpace, hasTask, hasDone, hasFocus, ready = true }) {
   const { lang } = useLanguage();
   const ar = lang === 'ar';
   const [hidden, setHidden] = useState(() => readFlag(checklistKey(userId)));
@@ -229,7 +229,7 @@ export function GettingStarted({ userId, hasSpace, hasTask, hasDone, hasFocus })
     { done: hasFocus, to: '/app/focus', icon: HourglassMedium, en: 'Finish a focus session', ar: 'جلسة تركيز كاملة' },
   ], [hasSpace, hasTask, hasDone, hasFocus]);
   const count = items.filter((i) => i.done).length;
-  if (!userId || hidden || count === items.length) return null;
+  if (!ready || !userId || hidden || count === items.length) return null;
   const pct = Math.round((count / items.length) * 100);
 
   return (

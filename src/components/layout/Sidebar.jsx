@@ -20,7 +20,7 @@ import { cn } from '../../utils/cn';
  * Collapse keeps every icon in the same column; text only fades.
  */
 const ITEM = 'nav-item relative flex h-9 items-center gap-3 rounded-lg px-[11px] text-[13.5px] font-medium';
-const SECTION_LABEL = 'px-[11px] text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase dark:text-ink-400';
+const SECTION_LABEL = 'px-[11px] text-[11px] font-semibold text-ink-500 dark:text-ink-400';
 const ACTIVE = 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200';
 const IDLE = 'text-ink-800 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white';
 
@@ -77,7 +77,7 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           : undefined}
       >
         <span className="relative grid size-5 shrink-0 place-items-center">
-          <Icon className="ms-nav-icon size-5" weight="duotone" aria-hidden="true" />
+          <Icon className="ms-nav-icon size-5" weight="regular" aria-hidden="true" />
           {notificationCount > 0 && collapsed && (
             <span className="ms-badge absolute -end-2 -top-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] leading-none font-bold text-white" aria-hidden="true">
               {countLabel}
@@ -159,7 +159,7 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           {ownedSpaces.map(renderSpaceLink)}
           {editorSpaces.length > 0 && (
             <li className="mt-2 border-t border-ink-200 px-2 pt-2 dark:border-ink-800">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400 dark:text-ink-500">
+              <span className="text-[11px] font-semibold text-ink-400 dark:text-ink-500">
                 {t('nav.spaces.editorGroup')}
               </span>
             </li>
@@ -167,7 +167,7 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           {editorSpaces.map(renderSpaceLink)}
           {viewerSpaces.length > 0 && (
             <li className="mt-2 border-t border-ink-200 px-2 pt-2 dark:border-ink-800">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400 dark:text-ink-500">
+              <span className="text-[11px] font-semibold text-ink-400 dark:text-ink-500">
                 {t('nav.spaces.viewerGroup')}
               </span>
             </li>
@@ -200,7 +200,7 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
           aria-current={miaActive ? 'page' : undefined}
           {...tip(t('nav.mia'))}
         >
-          <Brain className="ms-nav-icon size-5 shrink-0" weight="duotone" aria-hidden="true" />
+          <Brain className="ms-nav-icon size-5 shrink-0" weight="regular" aria-hidden="true" />
           <span className={cn('min-w-0 flex-1 truncate', fade)}>{t('nav.mia')}</span>
         </NavLink>
         {toolsNav.map(renderNavItem)}

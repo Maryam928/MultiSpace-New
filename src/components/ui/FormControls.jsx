@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 const fieldBase =
-  'h-10 w-full rounded-[10px] border border-ink-200 bg-white px-3 text-[13px] text-ink-800 placeholder:text-ink-400 transition-[border-color,box-shadow,background-color] duration-200 focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-ink-700 dark:bg-ink-850 dark:text-ink-100 ' +
+  'h-9 w-full rounded-lg border border-ink-200 bg-white px-3 text-[13px] text-ink-800 placeholder:text-ink-400 transition-[border-color,box-shadow,background-color] duration-200 focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-ink-700 dark:bg-ink-850 dark:text-ink-100 ' +
   'aria-invalid:border-rose-400 aria-invalid:focus:border-rose-500 aria-invalid:focus:ring-rose-500/15 dark:aria-invalid:border-rose-500';
 
 /**

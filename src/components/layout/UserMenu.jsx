@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ellipsis, LogOut, Settings, User, Gauge, Moon, Sun, Keyboard, MonitorDown } from 'lucide-react';
+import { Ellipsis, LogOut, Settings, User, Gauge, Keyboard, MonitorDown, Palette, Languages } from 'lucide-react';
+import ThemeSelectorModal from './ThemeSelectorModal';
 import { canInstall, isInstalled, onInstallAvailability, promptInstall } from '../../lib/pwa';
 import { OPEN_SHORTCUTS_EVENT } from './KeyboardShortcuts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown';
@@ -19,11 +20,13 @@ import { friendlyAuthError } from '../../lib/authErrors';
  */
 export default function UserMenu({ variant = 'topbar', compact = false }) {
   const navigate = useNavigate();
-  const { resolved, toggleTheme } = useTheme();
+  const { preset, presets } = useTheme();
+  const currentPreset = presets.find((p) => p.id === preset);
+  const [themesOpen, setThemesOpen] = useState(false);
   const { toast } = useToast();
   const { user, displayName, avatarUrl, signOut } = useAuth();
   const { prepareSignOut } = useFocus();
-  const { t, lang } = useT();
+  const { t, lang, setLang } = useT();
   // "Install app" appears only when the browser offers installation (and it isn't installed yet).
   const [installable, setInstallable] = useState(() => canInstall() && !isInstalled());
   useEffect(() => onInstallAvailability((ok) => setInstallable(ok && !isInstalled())), []);
@@ -50,6 +53,7 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
   }
 
   return (
+    <>
     <Dropdown
       width="w-64"
       side={variant === 'sidebar' ? 'top' : 'bottom'}
@@ -105,9 +109,23 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
               <DropdownItem icon={Settings} onClick={() => go('/app/settings')}>
                 {t('menu.settings')}
               </DropdownItem>
-              <DropdownItem icon={resolved === 'dark' ? Sun : Moon} onClick={toggleTheme}>
-                {resolved === 'dark' ? t('menu.lightMode') : t('menu.darkMode')}
+            </div>
+            {/* Look & language live here, so the top bar keeps only what is used every day. */}
+            <div className="border-t border-ink-100 py-1 dark:border-ink-800">
+              <DropdownItem icon={Palette} onClick={() => { close(); setThemesOpen(true); }}>
+                <span className="flex flex-1 items-center justify-between gap-3">
+                  {t('theme.styles')}
+                  {currentPreset && <span className="size-3 rounded-full ring-1 ring-black/10 dark:ring-white/20" style={{ backgroundColor: currentPreset.primaryColor }} />}
+                </span>
               </DropdownItem>
+              <DropdownItem icon={Languages} onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>
+                <span className="flex flex-1 items-center justify-between gap-3">
+                  {lang === 'ar' ? 'اللغة' : 'Language'}
+                  <span className="text-xs text-ink-400">{lang === 'ar' ? 'English' : 'عربي'}</span>
+                </span>
+              </DropdownItem>
+            </div>
+            <div className="border-t border-ink-100 py-1 dark:border-ink-800">
               <DropdownItem icon={Keyboard} onClick={() => { close(); window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT)); }}>
                 <span className="flex flex-1 items-center justify-between gap-3">{lang === 'ar' ? 'اختصارات الكيبورد' : 'Keyboard shortcuts'}<kbd className="ms-kbd">?</kbd></span>
               </DropdownItem>
@@ -131,5 +149,7 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
         );
       }}
     </Dropdown>
+    <ThemeSelectorModal open={themesOpen} onClose={() => setThemesOpen(false)} />
+    </>
   );
 }

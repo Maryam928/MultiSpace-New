@@ -96,7 +96,7 @@ export default function MiaForYou({ onAsk, disabled, inline = false }) {
   if (!state.enabled) {
     return (
       <div className={inline ? 'space-y-2 text-start' : 'space-y-2 px-4 pt-4'}>
-        <p className="text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{tr('For you', 'اقتراحات مخصصة')}</p>
+        <p className="text-[11px] font-semibold text-ink-500">{tr('For you', 'اقتراحات مخصصة')}</p>
         <Link
           to="/app/settings?tab=memory"
           className="flex items-start gap-2 rounded-lg border border-dashed border-ink-300 px-2.5 py-2 text-xs text-ink-600 hover:border-brand-300 hover:text-brand-700 dark:border-ink-700 dark:text-ink-300"
@@ -120,7 +120,7 @@ export default function MiaForYou({ onAsk, disabled, inline = false }) {
   return (
     <div className={inline ? 'space-y-2 text-start' : 'space-y-2 px-4 pt-4'}>
       <div className="flex items-center justify-between">
-        <p className="text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">{tr('For you', 'اقتراحات مخصصة')}</p>
+        <p className="text-[11px] font-semibold text-ink-500">{tr('For you', 'اقتراحات مخصصة')}</p>
         <button type="button" onClick={() => setOpen(true)} className="flex items-center text-[11px] font-semibold text-brand-600 dark:text-brand-300">
           {tr('See all', 'الكل')} <ChevronRight className="size-3 rtl:rotate-180" />
         </button>

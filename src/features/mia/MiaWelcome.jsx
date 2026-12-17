@@ -26,7 +26,7 @@ export function MiaOrb({ size = 56, thinking = false }) {
       <span className={cn('absolute inset-0 scale-[1.28] rounded-full bg-brand-500/10', thinking && 'animate-ping [animation-duration:2.4s]')} />
       <span className="absolute inset-0 scale-[1.1] rounded-full bg-brand-500/20" />
       <span className="relative grid size-full place-items-center rounded-full bg-brand-600 text-white shadow-soft dark:bg-brand-500">
-        <Brain weight="duotone" style={{ width: size * 0.46, height: size * 0.46 }} />
+        <Brain weight="regular" style={{ width: size * 0.46, height: size * 0.46 }} />
       </span>
     </span>
   );
@@ -82,7 +82,7 @@ function useDayStats(workspaceId, allMode) {
 function Chip({ icon: Icon, tone, children }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-800 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-100">
-      <Icon weight="duotone" className={cn('size-4 shrink-0', tone)} aria-hidden="true" />
+      <Icon weight="regular" className={cn('size-4 shrink-0', tone)} aria-hidden="true" />
       {children}
     </span>
   );
@@ -150,7 +150,7 @@ export default function MiaWelcome({
               className="ms-lift group flex items-center gap-3 rounded-2xl border border-ink-200 bg-white p-3 text-start transition hover:border-brand-300 disabled:opacity-50 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/50"
             >
               <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', look.tint)}>
-                <Icon weight="duotone" className="size-5" aria-hidden="true" />
+                <Icon weight="regular" className="size-5" aria-hidden="true" />
               </span>
               <span dir="auto" className="text-sm font-medium text-ink-800 group-hover:text-brand-700 dark:text-ink-100 dark:group-hover:text-brand-200">{p}</span>
             </button>
@@ -162,7 +162,7 @@ export default function MiaWelcome({
 
       {conversations.length > 0 && (
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold tracking-wide text-ink-500 uppercase">{t('mia.welcome.recent')}</span>
+          <span className="text-[11px] font-semibold text-ink-500">{t('mia.welcome.recent')}</span>
           {recent.map((c) => (
             <button
               key={c.id}
@@ -170,7 +170,7 @@ export default function MiaWelcome({
               onClick={() => onOpenConversation(c.id)}
               className="inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border border-dashed border-ink-300 bg-white px-3 py-1.5 text-xs text-ink-700 transition hover:border-brand-400 hover:text-brand-700 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-300 dark:hover:text-brand-200"
             >
-              <ClockCounterClockwise weight="duotone" className="ms-nav-icon size-3.5 shrink-0" aria-hidden="true" />
+              <ClockCounterClockwise weight="regular" className="ms-nav-icon size-3.5 shrink-0" aria-hidden="true" />
               <span dir="auto" className="truncate">{c.title}</span>
               <span className="shrink-0 text-ink-400">· {timeLabel(c.last_message_at)}</span>
             </button>

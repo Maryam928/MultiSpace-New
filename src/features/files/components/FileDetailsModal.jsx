@@ -227,7 +227,7 @@ export default function FileDetailsModal({
           {/* Personal Note */}
           {file.personal_note && (
             <div className="rounded-2xl border border-ink-200/60 bg-ink-50/60 p-3 dark:border-ink-800 dark:bg-ink-850">
-              <span className="text-[11px] font-semibold text-ink-500 uppercase tracking-wider block mb-1">
+              <span className="text-[11px] font-semibold text-ink-500 block mb-1">
                 {t('ui.personal_note')}
               </span>
               <p className="text-xs text-ink-700 dark:text-ink-200 whitespace-pre-wrap">

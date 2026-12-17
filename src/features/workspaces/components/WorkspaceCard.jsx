@@ -48,14 +48,14 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
   const isAr = lang === 'ar';
   const processState = isSuspended
     ? {
-        label: isAr ? 'معلّق' : 'SUSPENDED',
+        label: isAr ? 'معلّق' : 'Suspended',
         tip: t('spacePrefs.suspendedCardTip'),
         cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
         dot: 'bg-amber-500 animate-pulse',
       }
     : usage.overdue > 0
     ? {
-        label: isAr ? 'فيه متأخرات' : 'BLOCKED',
+        label: isAr ? 'فيه متأخرات' : 'Blocked',
         tip: isAr
           ? `فيه ${usage.overdue} مهمة فات ميعادها ولسه ماخلصتش. إنهاؤها أو تغيير ميعادها بيغيّر الحالة.`
           : `${usage.overdue} task(s) are past their deadline and not done. Finish them or move the deadline to clear this.`,
@@ -64,20 +64,20 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
       }
     : usage.in_progress > 0
       ? {
-          label: isAr ? 'شغّالة' : 'RUNNING',
+          label: isAr ? 'شغّالة' : 'Running',
           tip: isAr ? 'فيه مهام قيد التنفيذ ومفيش حاجة متأخرة.' : 'Tasks are in progress and nothing is overdue.',
           cls: 'bg-mint-500/10 text-mint-600 dark:text-mint-400',
           dot: 'bg-mint-500 animate-pulse',
         }
       : usage.todo > 0
         ? {
-            label: isAr ? 'جاهزة' : 'READY',
+            label: isAr ? 'جاهزة' : 'Ready',
             tip: isAr ? 'فيه مهام مستنية تبدأها، ومفيش حاجة متأخرة.' : 'Tasks are waiting to be started and nothing is overdue.',
             cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
             dot: 'bg-sky-500',
           }
         : {
-            label: isAr ? 'هادية' : 'IDLE',
+            label: isAr ? 'هادية' : 'Idle',
             tip: isAr ? 'مفيش مهام مفتوحة في المساحة دي.' : 'No open tasks in this space.',
             cls: 'bg-ink-100 text-ink-500 dark:bg-ink-800 dark:text-ink-400',
             dot: 'bg-ink-400',
@@ -110,7 +110,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
         <WorkspaceIcon workspace={workspace} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="truncate text-xl font-semibold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h3>
+            <h3 className="truncate text-base font-semibold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h3>
             {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
             {workspace.my_role === 'editor' && <Badge tone="neutral">{t('invites.role.editor')}</Badge>}
             {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
@@ -204,7 +204,7 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
       </div>
 
       {/* Status: what is happening in this Space right now. */}
-      <div className="mt-4 flex items-center gap-3 border-t border-ink-100 pt-3 dark:border-ink-800">
+      <div className="mt-3 flex items-center gap-3 border-t border-ink-100 pt-2.5 dark:border-ink-800">
         <span
           title={processState.tip}
           aria-label={`${processState.label}: ${processState.tip}`}
@@ -215,20 +215,20 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
         </span>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-2.5 grid grid-cols-3 gap-2">
         <div className="cursor-help" title={isAr ? 'المهام المفتوحة (لسه ماخلصتش)' : 'Open tasks (not done yet)'}>
-          <p className="text-lg leading-tight font-semibold text-ink-900 dark:text-white">{openCount}</p>
+          <p className="text-base leading-tight font-semibold text-ink-900 dark:text-white">{openCount}</p>
           <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'مهام مفتوحة' : 'open tasks'}</p>
         </div>
         <div className="cursor-help" title={isAr ? 'عدد الملفات' : 'Files'}>
-          <p className="text-lg leading-tight font-semibold text-ink-900 dark:text-white">{usage.files_count}</p>
+          <p className="text-base leading-tight font-semibold text-ink-900 dark:text-white">{usage.files_count}</p>
           <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'ملفات' : 'files'}</p>
         </div>
         <div
           className="cursor-help"
           title={isAr ? 'صحة المساحة (من 100): بتعلى كل ما تخلّص مهام، وبتقل 20 عن كل مهمة متأخرة.' : 'Space health (out of 100): rises as tasks get done, drops 20 for each overdue task.'}
         >
-          <p className="flex items-center gap-1.5 text-lg leading-tight font-semibold text-ink-900 dark:text-white">
+          <p className="flex items-center gap-1.5 text-base leading-tight font-semibold text-ink-900 dark:text-white">
             {healthScore}%
             {usage.overdue > 0 && (
               <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-rose-600 dark:text-rose-300" title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}>

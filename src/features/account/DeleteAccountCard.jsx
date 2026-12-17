@@ -77,7 +77,7 @@ export default function DeleteAccountCard() {
           title={ar ? 'مسح الحساب' : 'Delete account'}
           subtitle={ar ? 'مسح الحساب وكل بياناته نهائيًا. مفيش رجوع بعد كده.' : 'Permanently delete your account and everything in it. This cannot be undone.'}
         />
-        <Button variant="danger" icon={UserX} className="w-full" onClick={() => setOpen(true)}>
+        <Button variant="danger" icon={UserX} onClick={() => setOpen(true)}>
           {ar ? 'مسح الحساب نهائيًا' : 'Delete my account'}
         </Button>
       </Card>

@@ -339,14 +339,34 @@ export const THEME_PRESETS = [
 ];
 
 const THEME_GALLERY_IDS = [
-  // Ordered as a color wheel so neighbouring themes look alike:
-  // purples → pinks & reds → peach → greens → teals → blues → neutral.
-  'lavender-haze', 'cyber-midnight', 'plum', 'mauve',
-  'sakura-bloom', 'burgundy', 'peach-glow',
-  'mint-breeze', 'graphite-mint', 'aurora', 'petrol',
-  'ocean-breeze', 'dusty-blue', 'navy',
+  // Eight clearly different themes, from cool to warm, then neutral.
+  'lavender-haze', 'plum', 'burgundy', 'navy', 'petrol', 'graphite-mint',
   'monochrome-luxury', 'black',
 ];
+// Themes that were removed from the picker → the closest theme that stayed.
+const RETIRED_PRESETS = {
+  'cyber-midnight': 'lavender-haze', 'lavender-haze': 'lavender-haze', 'minimal-light': 'lavender-haze', 'dracula-tech': 'lavender-haze',
+  mauve: 'plum', 'sakura-bloom': 'burgundy', 'peach-glow': 'burgundy', 'sunset-aura': 'burgundy', 'ember-night': 'burgundy', 'solar-amber': 'burgundy',
+  'dusty-blue': 'navy', 'royal-navy': 'navy', 'nordic-frost': 'navy', 'sky-cloud': 'navy',
+  'ocean-breeze': 'petrol', 'ocean-abyss': 'petrol', 'aurora': 'petrol', 'midnight-lagoon': 'petrol',
+  'mint-breeze': 'graphite-mint', 'emerald-matrix': 'graphite-mint', 'forest-moss': 'graphite-mint', 'matcha-latte': 'graphite-mint',
+  'nordic-paper': 'monochrome-luxury',
+};
+const GALLERY_SET = new Set(THEME_GALLERY_IDS);
+
+/** Moves a saved theme that is no longer offered to its closest remaining theme (once). */
+function migrateStoredPreset() {
+  try {
+    const saved = localStorage.getItem('ms-theme-preset');
+    if (!saved || GALLERY_SET.has(saved)) return;
+    const next = RETIRED_PRESETS[saved] || 'lavender-haze';
+    const target = THEME_PRESETS.find((p) => p.id === next);
+    localStorage.setItem('ms-theme-preset', next);
+    if (target?.accent) localStorage.setItem('ms-accent', target.accent);
+  } catch { /* storage unavailable */ }
+}
+migrateStoredPreset();
+
 export const THEME_GALLERY_PRESETS = THEME_GALLERY_IDS.map((id) => THEME_PRESETS.find((preset) => preset.id === id)).filter(Boolean);
 
 const ThemeContext = createContext(null);
@@ -389,9 +409,9 @@ function readStoredAccent() {
 function readStoredPreset() {
   try {
     const val = localStorage.getItem(PRESET_KEY);
-    return val && THEME_PRESETS.some((p) => p.id === val) ? val : 'lavender-haze';
+    return val && GALLERY_SET.has(val) ? val : 'lavender-haze';
   } catch {
-    return 'cyber-midnight';
+    return 'lavender-haze';
   }
 }
 

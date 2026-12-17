@@ -425,7 +425,7 @@ export default function CodeVaultPage() {
           {/* Projects Sidebar List */}
           <aside className="space-y-3" aria-label={t('vault.projects')}>
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold uppercase tracking-wider text-ink-400">
+              <span className="text-xs font-bold text-ink-400">
                 {t('vault.projectsCount', { n: projects.length })}
               </span>
               {canCreateProject && (

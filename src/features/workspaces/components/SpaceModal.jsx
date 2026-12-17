@@ -202,7 +202,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
 
         {/* Live Preview Card */}
         <div className="rounded-2xl border border-ink-200/80 bg-ink-50/50 p-4 transition-all dark:border-ink-800 dark:bg-ink-850/50">
-          <p className="mb-2 text-xs font-bold tracking-wider text-ink-400 uppercase">{t('ui.live_preview')}</p>
+          <p className="mb-2 text-xs font-bold text-ink-400">{t('ui.live_preview')}</p>
           <div className="relative overflow-hidden rounded-2xl border border-ink-200 bg-white p-4 shadow-soft dark:border-ink-800 dark:bg-ink-900">
             <div className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', selectedAccent.gradient)} />
             <div className="flex items-center gap-3.5">

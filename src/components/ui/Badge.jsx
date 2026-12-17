@@ -1,5 +1,9 @@
 import { cn } from '../../utils/cn';
 import { PRIORITIES, TASK_STATUSES } from '../../lib/constants';
+import { useT } from '../../contexts/LanguageContext';
+
+// Arabic words for priority 1–5 (1 = highest).
+const PRIORITY_AR = { 1: 'حرجة', 2: 'عالية', 3: 'متوسطة', 4: 'منخفضة', 5: 'بسيطة' };
 
 const TONES = {
   neutral: 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300',
@@ -32,7 +36,8 @@ const PRIORITY_TONES = { 1: 'rose', 2: 'peach', 3: 'sky', 4: 'mint', 5: 'neutral
 
 /** Colored badge for task priority 1–5 (1 = highest). */
 export function PriorityBadge({ priority, compact = false }) {
-  const label = PRIORITIES.find((p) => p.value === priority)?.label || 'Medium';
+  const { lang } = useT();
+  const label = lang === 'ar' ? PRIORITY_AR[priority] || 'متوسطة' : PRIORITIES.find((p) => p.value === priority)?.label || 'Medium';
   return (
     <Badge tone={PRIORITY_TONES[priority]} dot>
       {compact ? `P${priority}` : `P${priority} · ${label}`}
@@ -43,6 +48,7 @@ export function PriorityBadge({ priority, compact = false }) {
 const STATUS_TONES = { todo: 'neutral', in_progress: 'sky', done: 'mint', cancelled: 'rose' };
 
 export function StatusBadge({ status }) {
-  const label = TASK_STATUSES.find((s) => s.value === status)?.label || status;
+  const { t, lang } = useT();
+  const label = lang === 'ar' && TASK_STATUSES.some((s) => s.value === status) ? t(`tasks.status.${status}`) : TASK_STATUSES.find((s) => s.value === status)?.label || status;
   return <Badge tone={STATUS_TONES[status]}>{label}</Badge>;
 }

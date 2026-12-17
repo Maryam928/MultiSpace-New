@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sun, Moon, Monitor, Save, Trash2, Languages, User, Palette, Bell, Check, Download, RefreshCw, Upload, AlertTriangle } from 'lucide-react';
+import { Sun, Moon, Monitor, Save, Trash2, Languages, User, Palette, Bell, Check, Download, RefreshCw, Upload, AlertTriangle, ShieldCheck, Brain } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -55,7 +55,7 @@ export default function SettingsPage() {
   /* ── Notification prefs (persisted in localStorage) ── */
   const [notifPrefs, setNotifPrefs] = useState(readNotifPrefs);
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState(() => (searchParams.get('tab') === 'memory' ? 'memory' : 'appearance'));
+  const [tab, setTab] = useState(() => (['account', 'appearance', 'notifications', 'privacy', 'memory'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'account'));
 
   /* ── Data export & delete ────────────────────────── */
   const [exporting, setExporting] = useState(false);
@@ -199,23 +199,26 @@ export default function SettingsPage() {
   ];
 
   const SETTINGS_TABS = [
-    { id: 'account', label: lang === 'ar' ? 'الحساب' : 'Account' },
-    { id: 'appearance', label: lang === 'ar' ? 'المظهر' : 'Appearance' },
-    { id: 'notifications', label: lang === 'ar' ? 'الإشعارات' : 'Notifications' },
-    { id: 'privacy', label: lang === 'ar' ? 'الخصوصية والبيانات' : 'Privacy & data' },
-    { id: 'memory', label: lang === 'ar' ? 'ذاكرة MIA' : 'MIA memory' },
+    { id: 'account', icon: User, label: lang === 'ar' ? 'الحساب' : 'Account' },
+    { id: 'appearance', icon: Palette, label: lang === 'ar' ? 'المظهر' : 'Appearance' },
+    { id: 'notifications', icon: Bell, label: lang === 'ar' ? 'الإشعارات' : 'Notifications' },
+    { id: 'privacy', icon: ShieldCheck, label: lang === 'ar' ? 'الخصوصية والبيانات' : 'Privacy & data' },
+    { id: 'memory', icon: Brain, label: lang === 'ar' ? 'ذاكرة MIA' : 'MIA memory' },
   ];
   const currentPreset = presets.find((p) => p.id === preset);
 
   return (
-    <div className="space-y-6">
+    // Wide screens: section menu on the side + a readable form column, centred as one block.
+    // Small screens: the menu becomes a row of tabs above the form.
+    <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
         eyebrow={t('settings.eyebrow')}
         title={t('settings.title')}
         description={t('settings.description')}
       />
 
-      <div role="tablist" aria-label={t('settings.title')} className="-mt-1 flex gap-8 overflow-x-auto border-b border-ink-200 [scrollbar-width:none] dark:border-ink-800">
+      <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
+      <div role="tablist" aria-orientation="vertical" aria-label={t('settings.title')} className="settings-nav -mt-1 flex gap-8 overflow-x-auto border-b border-ink-200 [scrollbar-width:none] lg:sticky lg:top-24 lg:mt-0 lg:flex-col lg:gap-0.5 lg:self-start lg:border-b-0 dark:border-ink-800">
         {SETTINGS_TABS.map((item) => (
           <button
             key={item.id}
@@ -224,16 +227,17 @@ export default function SettingsPage() {
             aria-selected={tab === item.id}
             onClick={() => setTab(item.id)}
             className={cn(
-              'ms-tab pb-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-200',
-              tab === item.id ? 'text-brand-700 dark:text-brand-200' : 'text-ink-700 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white',
+              'ms-tab flex items-center gap-2.5 pb-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-200 lg:rounded-lg lg:px-3 lg:py-2 lg:text-start',
+              tab === item.id ? 'text-brand-700 lg:bg-brand-50 dark:text-brand-200 lg:dark:bg-brand-500/15' : 'text-ink-700 hover:text-ink-900 lg:hover:bg-ink-100 dark:text-ink-400 dark:hover:text-white lg:dark:hover:bg-ink-800',
             )}
           >
+            <item.icon className="hidden size-4 shrink-0 lg:block" aria-hidden="true" />
             {item.label}
           </button>
         ))}
       </div>
 
-      <div key={tab} className="ms-page space-y-5">
+      <div key={tab} className="ms-page flex min-w-0 max-w-3xl flex-col gap-5">
 
           {/* ── Profile ─────────────────────────── */}
           {tab === 'account' && <Card>
@@ -375,9 +379,9 @@ export default function SettingsPage() {
                   <h4 className="text-[22px] font-bold tracking-tight text-ink-900 dark:text-white">{lang === 'ar' ? 'معرض الثيمات' : 'Theme library'}</h4>
                   <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{lang === 'ar' ? `${presets.length} ثيم، وكل ثيم متاح بالوضعين الفاتح والداكن.` : `${presets.length} palettes, each available in Light and Dark.`}</p>
                 </div>
-                <span className="shrink-0 text-[10px] font-bold tracking-wider text-ink-400 uppercase">{presets.length} {lang === 'ar' ? 'ثيم' : 'PALETTES'}</span>
+                <span className="shrink-0 text-[11px] font-medium text-ink-400">{presets.length} {lang === 'ar' ? 'ثيم' : 'palettes'}</span>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {presets.map((p) => {
                   const active = preset === p.id;
                   return (
@@ -408,7 +412,7 @@ export default function SettingsPage() {
                               <span className={cn('h-6 rounded-sm', dark ? 'bg-[#302b39]' : 'bg-white')} />
                               <span className="h-6 rounded-sm" style={{ backgroundColor: `${p.primaryColor}35` }} />
                             </div>
-                            <p className={cn('mt-1 text-[7px] font-bold uppercase tracking-wider', dark ? 'text-[#b9b3c5]' : 'text-ink-400')}>{lang === 'ar' ? (dark ? 'داكن' : 'فاتح') : modeLabel}</p>
+                            <p className={cn('mt-1 text-[7px] font-bold', dark ? 'text-[#b9b3c5]' : 'text-ink-400')}>{lang === 'ar' ? (dark ? 'داكن' : 'فاتح') : modeLabel}</p>
                           </div>
                         ))}
                       </div>
@@ -420,7 +424,7 @@ export default function SettingsPage() {
           </section>
           <section className="flex flex-col gap-3 rounded-xl bg-brand-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-brand-500/10">
             <div>
-              <p className="text-[10px] font-semibold tracking-[0.14em] text-brand-600 uppercase dark:text-brand-300">{lang === 'ar' ? 'المظهر الحالي' : 'Current appearance'}</p>
+              <p className="text-[11px] font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'المظهر الحالي' : 'Current appearance'}</p>
               <p className="mt-1 text-lg font-semibold text-ink-900 dark:text-white">{currentPreset ? (lang === 'ar' ? currentPreset.nameAr : currentPreset.name) : '—'} · {THEMES.find((x) => x.value === theme)?.label}</p>
               <p className="mt-0.5 text-xs text-ink-600 dark:text-ink-400">{lang === 'ar' ? 'المظهر بيتطبق على حسابك في الكمبيوتر والموبايل.' : 'Appearance follows your account across desktop and mobile.'}</p>
             </div>
@@ -501,11 +505,10 @@ export default function SettingsPage() {
               title={t('settings.danger.title')}
               subtitle={t('settings.danger.subtitle')}
             />
-            <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="secondary"
                 icon={Download}
-                className="w-full"
                 loading={exporting}
                 onClick={handleExportData}
               >
@@ -514,7 +517,6 @@ export default function SettingsPage() {
               <Button
                 variant="danger"
                 icon={Trash2}
-                className="w-full"
                 disabled={workspaces.length === 0}
                 onClick={() => setDeleteConfirmOpen(true)}
               >
@@ -525,6 +527,7 @@ export default function SettingsPage() {
           {tab === 'privacy' && <DeleteAccountCard />}
 
         </div>
+      </div>
       </div>
 
       {/* Delete All Data Confirmation Modal */}

@@ -65,7 +65,7 @@ export default function DashboardPage() {
   const [quickApps, setQuickApps] = useState([]);
   const { user, displayName } = useAuth();
   // globalTasks leaves out this person's isolated Spaces (they stay usable inside the Space).
-  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, refreshWorkspaces } = useWorkspaces();
+  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, refreshWorkspaces, loading: spacesLoading, dataUserId } = useWorkspaces();
   // Isolated Spaces stay out of this person's Dashboard (files too).
   const realFiles = useMemo(
     () => allFiles.filter((file) => !file.workspace_id || !isolatedIds.has(String(file.workspace_id))),
@@ -298,9 +298,9 @@ export default function DashboardPage() {
       <section className="dashboard-hero relative isolate min-h-[244px] overflow-hidden rounded-2xl px-7 py-8 text-white sm:px-8">
         <img src={`${import.meta.env.BASE_URL}multispace-orbit.svg`} alt="" className="dashboard-orbit pointer-events-none absolute end-0 top-0 h-[180px] w-[315px] max-w-none opacity-55 sm:h-[250px] sm:w-[530px] sm:opacity-100" />
         <div className="ms-stagger relative z-10 max-w-2xl">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#dfcffa]">{dateLabel}</p>
+          <p className="text-[11px] font-semibold text-[#dfcffa]">{dateLabel}</p>
           <h1 className="mt-4 flex flex-wrap items-baseline gap-x-4 text-4xl font-bold leading-[1.05] tracking-[-0.045em] sm:text-[50px]">
-            {greeting(t)}, <span className="dashboard-hero-name text-[1.02em] font-normal tracking-[-0.02em]">{firstName}.</span>
+            {greeting(t)}, <span className="dashboard-hero-name">{firstName}</span>
           </h1>
           <p className="mt-3 max-w-xl text-[15px] text-[#f0e9fa]">
             {ar ? 'نظرة واضحة على المساحات، ومساحة صغيرة لأفضل شغل.' : 'A clear view of your spaces, and a little room to do your best work.'}
@@ -319,6 +319,9 @@ export default function DashboardPage() {
       <OnboardingWelcome userId={user?.id} firstName={firstName} />
       <GettingStarted
         userId={user?.id}
+        // Wait for this person's Spaces, tasks and focus history; otherwise the list
+        // flashes on every load (everything looks "not done yet" for a moment).
+        ready={!spacesLoading && dataUserId === user?.id && focusHistory != null}
         hasSpace={workspaces.some((w) => w.my_role === 'owner')}
         hasTask={realTasks.length > 0}
         hasDone={realTasks.some((task) => task.status === 'done')}
@@ -415,7 +418,7 @@ export default function DashboardPage() {
         <section className="rounded-xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-300">{ar ? 'إيقاع الإنجاز' : 'Weekly rhythm'}</p>
+              <p className="text-[11px] font-semibold text-brand-600 dark:text-brand-300">{ar ? 'إيقاع الإنجاز' : 'Weekly rhythm'}</p>
               <p className="mt-2 text-[26px] font-bold leading-none tracking-tight text-ink-900 dark:text-white">{completedThisWeek} <span className="text-sm font-medium text-ink-500">{ar ? 'مهام منجزة' : 'tasks done'}</span></p>
             </div>
             <span className="text-xs font-medium text-ink-600 dark:text-ink-400">{ar ? 'آخر 7 أيام' : 'Last 7 days'}</span>

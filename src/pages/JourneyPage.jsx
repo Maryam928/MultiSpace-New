@@ -347,7 +347,7 @@ export default function JourneyPage(){
       </div>
       {progressDetails.missingEstimates>0&&<p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">{tr(`${progressDetails.missingEstimates} linked task(s) need an estimate before weighted progress can be calculated.`,`تحتاج ${progressDetails.missingEstimates} مهام مرتبطة إلى مدة مقدّرة لحساب التقدم الموزون.`)}</p>}
       <div className="mt-6 flex items-end justify-between">
-       <p className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{tr('Check-ins · last 8 weeks','التحديثات · آخر ٨ أسابيع')}</p>
+       <p className="text-xs font-semibold text-ink-500">{tr('Check-ins · last 8 weeks','التحديثات · آخر ٨ أسابيع')}</p>
        <p className="text-xs text-ink-500">{journey.checkins.length} {tr('total','إجمالي')}</p>
       </div>
       <div className="ms-stagger mt-3 flex h-24 items-end gap-2" dir="ltr">
@@ -450,7 +450,7 @@ function ProgressRing({value,label}){
    <circle cx="60" cy="60" r={r} fill="none" strokeWidth="10" className="stroke-white/80 dark:stroke-ink-800"/>
    <circle cx="60" cy="60" r={r} fill="none" strokeWidth="10" strokeLinecap="round" className="journey-ring stroke-brand-500 transition-[stroke-dashoffset] duration-700" style={{strokeDasharray:c,strokeDashoffset:c*(1-numericValue/100),'--ring-c':c}}/>
   </svg>
-  <div className="absolute text-center"><p className="text-4xl font-bold tracking-tight text-ink-900 tabular-nums dark:text-white">{value===null?'—':<><CountUp value={value}/><span className="text-xl">%</span></>}</p><p className="text-[11px] font-medium tracking-wide text-ink-500 uppercase">{label}</p></div>
+  <div className="absolute text-center"><p className="text-4xl font-bold tracking-tight text-ink-900 tabular-nums dark:text-white">{value===null?'—':<><CountUp value={value}/><span className="text-xl">%</span></>}</p><p className="text-[11px] font-medium text-ink-500">{label}</p></div>
  </div>;
 }
 

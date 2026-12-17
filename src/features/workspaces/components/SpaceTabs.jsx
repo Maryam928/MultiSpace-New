@@ -47,7 +47,7 @@ export default function SpaceTabs({ tabs, workspaceId, label, onSoon }) {
   const labelOf = (tab) => t(tab.key) || tab.label;
   const iconOf = (tab, active) => {
     const Icon = tab.icon;
-    return Icon ? <Icon className={cn('size-[18px] shrink-0', !active && 'ms-nav-icon')} weight="duotone" aria-hidden="true" /> : null;
+    return Icon ? <Icon className={cn('size-[18px] shrink-0', !active && 'ms-nav-icon')} weight="regular" aria-hidden="true" /> : null;
   };
 
   return (

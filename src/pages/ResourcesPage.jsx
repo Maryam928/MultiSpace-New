@@ -153,7 +153,7 @@ export default function ResourcesPage() {
       {/* Filter Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink-200/80 bg-white p-3.5 shadow-2xs dark:border-ink-800 dark:bg-ink-900">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-400">
+          <span className="flex items-center gap-1.5 text-xs font-bold text-ink-400">
             <Filter className="size-3.5" /> {t('resources.filterSpace')}
           </span>
           <select
@@ -171,7 +171,7 @@ export default function ResourcesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-400">
+          <span className="flex items-center gap-1.5 text-xs font-bold text-ink-400">
             <Calendar className="size-3.5" /> {t('resources.period')}
           </span>
           <select

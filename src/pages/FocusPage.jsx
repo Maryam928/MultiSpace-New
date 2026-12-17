@@ -175,7 +175,7 @@ export default function FocusPage() {
         {/* Main Timer Card */}
         <section className="focus-timer-card relative overflow-hidden rounded-2xl border p-6">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[10.5px] font-semibold tracking-[0.14em] text-brand-100 uppercase">
+            <p className="text-[11px] font-semibold text-brand-100">
               {isAr ? `الجلسة ${stats.sessions + 1} · اليوم` : `Session ${stats.sessions + 1} · Today`}
             </p>
             <span className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-white">
@@ -249,7 +249,7 @@ export default function FocusPage() {
                 {progress > 0 && <circle cx={knob.x} cy={knob.y} r="5" className={phase === 'focus' ? 'fill-brand-300' : 'fill-mint-300'} />}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[11px] font-medium tracking-wide text-brand-50 uppercase">{phase === 'focus' ? (isAr ? 'وقت التركيز المتبقي' : 'Focus time left') : (isAr ? 'وقت الاستراحة' : 'Break time left')}</span>
+                <span className="text-[11px] font-medium text-brand-50">{phase === 'focus' ? (isAr ? 'وقت التركيز المتبقي' : 'Focus time left') : (isAr ? 'وقت الاستراحة' : 'Break time left')}</span>
                 <span className="mt-1 text-6xl font-bold tracking-tight text-white tabular-nums" dir="ltr" aria-label={formatClock(secondsLeft)}>{formatClock(secondsLeft).split('').map((ch, i) => (<span key={`${i}-${ch}`} className="ms-digit" aria-hidden="true">{ch}</span>))}</span>
                 <span className="mt-1 text-xs text-brand-100" dir="ltr">{isAr ? `من ${totalLabel} دقيقة` : `of ${totalLabel} minutes`}</span>
               </div>
@@ -293,7 +293,7 @@ export default function FocusPage() {
             <div className="mt-5 space-y-3 rounded-xl border border-white/12 bg-white/5 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold tracking-wide text-brand-100 uppercase">{isAr ? 'المهمة المرتبطة' : 'Linked Task'}</span>
+                  <span className="text-[11px] font-semibold text-brand-100">{isAr ? 'المهمة المرتبطة' : 'Linked Task'}</span>
                   <StatusBadge status={activeTask.status || 'todo'} />
                   {activeTaskSpace && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white">

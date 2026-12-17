@@ -342,12 +342,12 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
       ) : (
         <div className="space-y-5">
           <section>
-            <h3 className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('invites.owner')}</h3>
+            <h3 className="mb-2 text-xs font-bold text-ink-400">{t('invites.owner')}</h3>
             <PersonRow name={ownerName} avatarUrl={people?.owner?.avatar_url || ''} role={t('invites.owner')} />
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('invites.members')}</h3>
+            <h3 className="mb-2 text-xs font-bold text-ink-400">{t('invites.members')}</h3>
             {members.length === 0 ? (
               <p className="text-sm text-ink-500 dark:text-ink-400">{t('invites.empty')}</p>
             ) : (
@@ -446,7 +446,7 @@ export default function SpacePeopleModal({ open, workspace, isOwner, onClose, on
 
           {isOwner && invites.length > 0 && (
             <section>
-              <h3 className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('invites.pending')}</h3>
+              <h3 className="mb-2 text-xs font-bold text-ink-400">{t('invites.pending')}</h3>
               <ul className="space-y-2">
                 {invites.map((invite) => (
                   <li key={invite.id}>

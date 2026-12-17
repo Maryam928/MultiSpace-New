@@ -98,7 +98,7 @@ export default function LandingPage() {
                 <span>{ar ? 'جلسة تركيز' : 'Focus session'}<small className="tabular-nums">18:42 {ar ? 'متبقي' : 'left'}</small></span>
               </div>
               <div className="lp-chip lp-chip--c end-[30%] bottom-[10%]">
-                <Brain className="size-5 text-[#dff9a8]" weight="duotone" />
+                <Brain className="size-5 text-[#dff9a8]" weight="regular" />
                 <span>MIA<small>{ar ? 'مهمتين محتاجين اهتمام النهارده' : '2 tasks need attention today'}</small></span>
               </div>
             </div>
@@ -150,7 +150,7 @@ export default function LandingPage() {
               return (
                 <article key={en[0]} data-delay={(i % 3) + 1} className="lp-reveal lp-card rounded-xl border border-ink-200 bg-white p-6 dark:border-ink-800 dark:bg-ink-900">
                   <span className="lp-icon grid size-10 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
-                    <Icon className="size-5" weight="duotone" />
+                    <Icon className="size-5" weight="regular" />
                   </span>
                   <h3 className="mt-5 text-base font-semibold">{title}</h3>
                   <p className="mt-2 text-sm leading-6 text-ink-500 dark:text-ink-400">{body}</p>
@@ -190,7 +190,7 @@ export default function LandingPage() {
               const [title, body] = ar ? arText : en;
               return (
                 <div key={en[0]} className="lp-reveal flex gap-4 rounded-xl p-2">
-                  <Icon className="mt-0.5 size-6 shrink-0 text-brand-600 dark:text-brand-300" weight="duotone" />
+                  <Icon className="mt-0.5 size-6 shrink-0 text-brand-600 dark:text-brand-300" weight="regular" />
                   <div>
                     <h3 className="font-semibold">{title}</h3>
                     <p className="mt-1 text-sm leading-6 text-ink-500 dark:text-ink-400">{body}</p>

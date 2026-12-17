@@ -172,7 +172,7 @@ export default function MySpacesPage() {
         }
       />
 
-      <section className="mb-7 grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-4 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
+      <section className="mb-5 grid grid-cols-2 rounded-xl border border-ink-200 bg-white px-1 py-3 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-900">
         {summary.map((item, i) => (
           <div key={item.label} className={`px-4 py-1 ${i > 0 ? 'md:border-s md:border-ink-200 md:dark:border-ink-800' : ''}`}>
             <p className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={item.value} /></p>
@@ -312,7 +312,7 @@ export default function MySpacesPage() {
         />
       ) : (
         /* Spaces Grid */
-        <div className="ms-stagger grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="ms-stagger grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
           {visible.map((w) => (
             <WorkspaceCard
               key={w.id}
