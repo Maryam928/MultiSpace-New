@@ -32,6 +32,7 @@ import AuthCallbackPage from '../pages/AuthCallbackPage';
 const LandingPage = lazy(() => import('../pages/LandingPage'));
 const PrivacyPage = lazy(() => import('../pages/LegalPages').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('../pages/LegalPages').then((m) => ({ default: m.TermsPage })));
+const ContactPage = lazy(() => import('../pages/ContactPage'));
 import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from '../features/auth/components/routeGuards';
 
 /**
@@ -45,7 +46,7 @@ import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from '../features/auth/
  *  - /app/**            → signed-in users only (ProtectedRoute), otherwise → /login
  *  - /login, /register, /forgot-password → signed-out users only, otherwise → Dashboard
  *  - /reset-password, /auth/callback     → reachable in any state (they finish e-mail links)
- *  - /welcome, /privacy, /terms          → public pages, any state ("/" opens /welcome on a first visit)
+ *  - /welcome, /privacy, /terms, /contact → public pages, any state ("/" opens /welcome on a first visit)
  */
 export default function AppRoutes() {
   return (
@@ -64,6 +65,7 @@ export default function AppRoutes() {
       <Route path="/welcome" element={<LandingPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
+      <Route path="/contact" element={<ContactPage />} />
 
       <Route element={<ProtectedRoute />}>
       <Route path="/app" element={<AppShell />}>

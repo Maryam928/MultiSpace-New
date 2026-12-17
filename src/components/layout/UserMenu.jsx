@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ellipsis, LogOut, Settings, User, Gauge, Keyboard, MonitorDown, Palette, Languages, ShieldCheck, FileText } from 'lucide-react';
+import { Ellipsis, LogOut, Settings, User, Keyboard, MonitorDown, Palette, Languages, ShieldCheck, FileText, Mail } from 'lucide-react';
 import ThemeSelectorModal from './ThemeSelectorModal';
 import { canInstall, isInstalled, onInstallAvailability, promptInstall } from '../../lib/pwa';
 import { OPEN_SHORTCUTS_EVENT } from './KeyboardShortcuts';
@@ -103,15 +103,13 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
               <DropdownItem icon={User} onClick={() => go('/app/settings')}>
                 {t('menu.profile')}
               </DropdownItem>
-              <DropdownItem icon={Gauge} onClick={() => go('/app/resources')}>
-                {t('menu.usage')}
-              </DropdownItem>
               <DropdownItem icon={Settings} onClick={() => go('/app/settings')}>
                 {t('menu.settings')}
               </DropdownItem>
             </div>
             {/* Look & language live here, so the top bar keeps only what is used every day. */}
-            <div className="border-t border-ink-100 py-1 dark:border-ink-800">
+            {/* Phones only: on wider screens the top bar already has language and colours. */}
+            <div className="border-t border-ink-100 py-1 md:hidden dark:border-ink-800">
               <DropdownItem icon={Palette} onClick={() => { close(); setThemesOpen(true); }}>
                 <span className="flex flex-1 items-center justify-between gap-3">
                   {t('theme.styles')}
@@ -134,6 +132,9 @@ export default function UserMenu({ variant = 'topbar', compact = false }) {
               </DropdownItem>
               <DropdownItem icon={FileText} onClick={() => go('/terms')}>
                 {lang === 'ar' ? 'شروط الاستخدام' : 'Terms of Use'}
+              </DropdownItem>
+              <DropdownItem icon={Mail} onClick={() => go('/contact')}>
+                {lang === 'ar' ? 'التواصل معنا' : 'Contact us'}
               </DropdownItem>
               {installable && (
                 <DropdownItem icon={MonitorDown} onClick={() => { close(); promptInstall(); }}>

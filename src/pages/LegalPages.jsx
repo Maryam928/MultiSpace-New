@@ -213,6 +213,9 @@ function LegalDocument({ doc, otherLink }) {
                 ? <>{ar ? 'لأي سؤال، تواصلوا معنا على:' : 'Questions? Contact us at:'} <a className="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></>
                 : (ar ? 'لأي سؤال عن الصفحة دي، يتم التواصل مع فريق MultiSpace.' : 'For questions about this page, contact the MultiSpace team.')}
             </p>
+            <p className="mt-2 text-[15px]">
+              <Link to="/contact" className="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">{ar ? 'أو إرسال رسالة من صفحة التواصل' : 'Or send a message from the contact page'}</Link>
+            </p>
           </section>
         </div>
 

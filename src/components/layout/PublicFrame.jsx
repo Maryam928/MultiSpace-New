@@ -37,6 +37,7 @@ export default function PublicFrame({ children, sectionLinks = false }) {
               <Link to="/welcome" className="transition hover:text-ink-950 dark:hover:text-white">{ar ? 'عن MultiSpace' : 'About MultiSpace'}</Link>
             )}
             <Link to="/privacy" className="transition hover:text-ink-950 dark:hover:text-white">{ar ? 'الخصوصية' : 'Privacy'}</Link>
+            <Link to="/contact" className="transition hover:text-ink-950 dark:hover:text-white">{ar ? 'التواصل' : 'Contact'}</Link>
           </nav>
           <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
             <div className="hidden sm:block"><LanguageSwitch /></div>
@@ -65,6 +66,7 @@ export default function PublicFrame({ children, sectionLinks = false }) {
           <nav className="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label={ar ? 'روابط قانونية' : 'Legal links'}>
             <Link to="/privacy" className="transition hover:text-ink-900 dark:hover:text-white">{ar ? 'سياسة الخصوصية' : 'Privacy Policy'}</Link>
             <Link to="/terms" className="transition hover:text-ink-900 dark:hover:text-white">{ar ? 'شروط الاستخدام' : 'Terms of Use'}</Link>
+            <Link to="/contact" className="transition hover:text-ink-900 dark:hover:text-white">{ar ? 'التواصل معنا' : 'Contact us'}</Link>
             <span>© {new Date().getFullYear()} MultiSpace</span>
           </nav>
         </div>
