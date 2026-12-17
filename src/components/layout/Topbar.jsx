@@ -10,6 +10,7 @@ import { useT } from '../../contexts/LanguageContext';
 import { useFocus } from '../../contexts/FocusContext';
 import { cn } from '../../utils/cn';
 import { Logo } from './Logo';
+import { LanguageSwitch } from '../../features/auth/components/AuthLayout';
 import useActiveSpaceMark from './useActiveSpaceMark';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
@@ -86,8 +87,11 @@ export default function Topbar() {
               </button>
             </div>
           )}
-          {/* Light/dark is switched often, so it stays one click away. */}
-          <ThemeToggle compact />
+          {/* Language, theme colours and light/dark stay one click away on wider
+              screens; on phones the language and colours live in the account menu. */}
+          <div className="me-1 hidden md:block"><LanguageSwitch /></div>
+          <div className="hidden sm:block"><ThemeToggle /></div>
+          <div className="sm:hidden"><ThemeToggle compact /></div>
           <NotificationsMenu />
           <button
             type="button"

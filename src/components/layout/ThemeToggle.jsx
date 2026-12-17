@@ -23,7 +23,6 @@ export default function ThemeToggle({ compact = false }) {
             icon={Palette}
             label={t('theme.styles')}
             onClick={() => setModalOpen(true)}
-            className="text-brand-600 hover:bg-brand-50 hover:text-brand-700 dark:text-brand-400 dark:hover:bg-brand-500/15"
           />
           {currentPreset && (
             <span
