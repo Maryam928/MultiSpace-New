@@ -9,7 +9,7 @@ import { useLanguage } from '../contexts/LanguageContext';
  */
 const LAST_UPDATED = { en: 'December 17, 2026', ar: '17 ديسمبر 2026' };
 // Shown in the "Contact" section of both pages when set, e.g. 'privacy@your-domain.com'.
-export const CONTACT_EMAIL = '';
+export const CONTACT_EMAIL = 'multispace.app2026@gmail.com';
 
 const PRIVACY = {
   en: {
@@ -210,7 +210,7 @@ function LegalDocument({ doc, otherLink }) {
             <h2 id="legal-contact" className="text-lg font-semibold">{ar ? 'التواصل' : 'Contact'}</h2>
             <p className="mt-3 text-[15px] leading-7 text-ink-600 dark:text-ink-300">
               {CONTACT_EMAIL
-                ? <>{ar ? 'لأي سؤال عن الصفحة دي:' : 'Questions about this page:'} <a className="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></>
+                ? <>{ar ? 'لأي سؤال، تواصلوا معنا على:' : 'Questions? Contact us at:'} <a className="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></>
                 : (ar ? 'لأي سؤال عن الصفحة دي، يتم التواصل مع فريق MultiSpace.' : 'For questions about this page, contact the MultiSpace team.')}
             </p>
           </section>
