@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailCheck, UserPlus } from 'lucide-react';
 import AuthLayout from '../features/auth/components/AuthLayout';
@@ -20,15 +20,49 @@ import {
 
 const FIELDS = ['displayName', 'email', 'password', 'confirm', 'agree'];
 
+// Keeps what was typed when the person opens the Terms or Privacy page and comes
+// back (on phones and the installed app those links replace this page). Name,
+// e-mail and the checkbox survive in sessionStorage (this tab only); passwords
+// are kept only in memory, never written to storage.
+const DRAFT_KEY = 'ms-register-draft';
+let passwordDraft = { password: '', confirm: '' };
+function readDraft() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+    return d && typeof d === 'object' ? d : null;
+  } catch {
+    return null;
+  }
+}
+function clearDraft() {
+  passwordDraft = { password: '', confirm: '' };
+  try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }
+}
+
 export default function RegisterPage() {
   const { signUp } = useAuth();
   const { t, lang } = useT();
-  const [values, setValues] = useState({ displayName: '', email: '', password: '', confirm: '' });
+  const [values, setValues] = useState(() => {
+    const d = readDraft();
+    return {
+      displayName: typeof d?.displayName === 'string' ? d.displayName : '',
+      email: typeof d?.email === 'string' ? d.email : '',
+      ...passwordDraft,
+    };
+  });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [agreed, setAgreed] = useState(false); // Terms of Use + Privacy Policy accepted
+  const [agreed, setAgreed] = useState(() => readDraft()?.agreed === true); // Terms of Use + Privacy Policy accepted
   const [sentTo, setSentTo] = useState(''); // set when we're waiting for the person to confirm their email
+
+  useEffect(() => {
+    if (sentTo) return;
+    passwordDraft = { password: values.password, confirm: values.confirm };
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ displayName: values.displayName, email: values.email, agreed }));
+    } catch { /* storage unavailable */ }
+  }, [values, agreed, sentTo]);
 
   const set = (field) => (e) => {
     setValues((v) => ({ ...v, [field]: e.target.value }));
@@ -73,6 +107,7 @@ export default function RegisterPage() {
     // yet, so ask the person to check their inbox. (Supabase deliberately answers
     // the same way for an e-mail that already has an account, to avoid revealing
     // who is registered, so we show the same message in that case too.)
+    clearDraft();
     if (!data?.session) setSentTo(values.email.trim());
   }
 
