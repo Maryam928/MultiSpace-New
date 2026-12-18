@@ -1510,10 +1510,10 @@ html[lang="ar"] { font-feature-settings: normal; }
    big screens are untouched.
    --------------------------------------------------------------------------- */
 @media (min-width: 1024px) and (max-width: 1535px) {
-  html { zoom: 0.9; }
+  html { zoom: 0.95; }
 }
 @media (min-width: 1024px) and (max-width: 1535px) and (max-height: 760px) {
-  html { zoom: 0.85; }
+  html { zoom: 0.92; }
 }
 
 /* Shorter welcome box on laptop-sized screens. */
