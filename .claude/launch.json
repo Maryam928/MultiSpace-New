@@ -9,6 +9,15 @@
         "dev"
       ],
       "port": 5173
+    },
+    {
+      "name": "built",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": [
+        "/c",
+        "set CF_PAGES=1&& npx.cmd vite preview --port 4173 --strictPort"
+      ],
+      "port": 4173
     }
   ]
 }
