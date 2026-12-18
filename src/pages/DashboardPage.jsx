@@ -464,6 +464,24 @@ export default function DashboardPage() {
               </div>
             </div>
           </section>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Card className="dashboard-support-card">
+            <CardHeader title={lang === 'ar' ? 'الملفات الأخيرة' : t('dashboard.recentFiles.title')} icon={FolderOpen} action={<Link to="/app/files" className="text-xs font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'عرض الكل' : t('dashboard.recentFiles.viewAll')}</Link>} />
+            <ul className="space-y-1">
+              {recentFiles.length === 0 && <li className="py-4 text-center text-xs text-ink-400">{lang === 'ar' ? 'لا توجد ملفات حديثة.' : 'No recent files.'}</li>}
+              {recentFiles.map((file) => {
+                const spaceName = workspaces.find((w) => w.id === file.workspace_id)?.name || (lang === 'ar' ? 'مساحة' : 'Space');
+                return <li key={file.id}><Link to={`/app/w/${file.workspace_id}/files`} className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-ink-50 dark:hover:bg-ink-800"><FileTypeIcon mime={file.mime_type} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-ink-900 dark:text-white">{file.file_name || file.title || file.name}</span><span className="block text-[10px] text-ink-500 dark:text-ink-400">{spaceName} · {formatBytes(file.file_size || file.size_bytes || 0)}</span></span><span className="text-[10px] text-ink-400">{formatRelative(file.created_at)}</span></Link></li>;
+              })}
+            </ul>
+          </Card>
+          <Card className="dashboard-support-card">
+            <CardHeader title={lang === 'ar' ? 'التشغيل السريع' : 'Quick launch'} subtitle={lang === 'ar' ? 'فتح التطبيقات المتصلة' : 'Your connected apps'} icon={Plug} action={<Link to="/app/apps" className="text-xs font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'إدارة' : 'Manage'}</Link>} />
+            <div className="grid grid-cols-2 gap-3">
+              {quickApps.length === 0 ? <p className="col-span-2 py-4 text-center text-xs text-ink-400">{lang === 'ar' ? 'لا توجد تطبيقات مضافة.' : 'No apps added yet. Add one from a space.'}</p> : quickApps.map((app) => <ShortcutCard key={app.id} shortcut={{ id: app.id, name: app.app_name || app.name, url: app.app_url || app.url, icon: app.icon, color: app.color, workspace_id: app.workspace_id }} onOpenViewer={(selectedApp) => setViewerApp(selectedApp)} />)}
+            </div>
+          </Card>
+        </div>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <section className="rounded-xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
@@ -549,24 +567,6 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Card className="dashboard-support-card">
-          <CardHeader title={lang === 'ar' ? 'الملفات الأخيرة' : t('dashboard.recentFiles.title')} icon={FolderOpen} action={<Link to="/app/files" className="text-xs font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'عرض الكل' : t('dashboard.recentFiles.viewAll')}</Link>} />
-          <ul className="space-y-1">
-            {recentFiles.length === 0 && <li className="py-4 text-center text-xs text-ink-400">{lang === 'ar' ? 'لا توجد ملفات حديثة.' : 'No recent files.'}</li>}
-            {recentFiles.map((file) => {
-              const spaceName = workspaces.find((w) => w.id === file.workspace_id)?.name || (lang === 'ar' ? 'مساحة' : 'Space');
-              return <li key={file.id}><Link to={`/app/w/${file.workspace_id}/files`} className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-ink-50 dark:hover:bg-ink-800"><FileTypeIcon mime={file.mime_type} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-ink-900 dark:text-white">{file.file_name || file.title || file.name}</span><span className="block text-[10px] text-ink-500 dark:text-ink-400">{spaceName} · {formatBytes(file.file_size || file.size_bytes || 0)}</span></span><span className="text-[10px] text-ink-400">{formatRelative(file.created_at)}</span></Link></li>;
-            })}
-          </ul>
-        </Card>
-        <Card className="dashboard-support-card">
-          <CardHeader title={lang === 'ar' ? 'التشغيل السريع' : 'Quick launch'} subtitle={lang === 'ar' ? 'فتح التطبيقات المتصلة' : 'Your connected apps'} icon={Plug} action={<Link to="/app/apps" className="text-xs font-semibold text-brand-600 dark:text-brand-300">{lang === 'ar' ? 'إدارة' : 'Manage'}</Link>} />
-          <div className="grid grid-cols-2 gap-3">
-            {quickApps.length === 0 ? <p className="col-span-2 py-4 text-center text-xs text-ink-400">{lang === 'ar' ? 'لا توجد تطبيقات مضافة.' : 'No apps added yet. Add one from a space.'}</p> : quickApps.map((app) => <ShortcutCard key={app.id} shortcut={{ id: app.id, name: app.app_name || app.name, url: app.app_url || app.url, icon: app.icon, color: app.color, workspace_id: app.workspace_id }} onOpenViewer={(selectedApp) => setViewerApp(selectedApp)} />)}
-          </div>
-        </Card>
-      </div>
 
       <TaskDetailsModal
         task={selected}
