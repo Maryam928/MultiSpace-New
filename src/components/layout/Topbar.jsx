@@ -49,7 +49,10 @@ export default function Topbar() {
   }, [pageTitle]);
 
   return (
-    <header className="app-shell__toolbar sticky top-0 z-30 border-b border-ink-200 bg-white transition-colors duration-200 dark:border-ink-800 dark:bg-ink-900">
+    // The wrapper is the sticky part and has the page colour, so content scrolling
+    // underneath never shows above or beside the floating bar.
+    <div className="app-shell__toolbar-wrap sticky top-0 z-30">
+    <header className="app-shell__toolbar relative border-b border-ink-200 bg-white transition-colors duration-200 dark:border-ink-800 dark:bg-ink-900">
       <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:h-16 lg:px-5">
         <div className="mobile-brand lg:hidden"><Logo tight active={activeMark} /></div>
         <div className="hidden min-w-0 flex-1 items-center gap-2.5 text-[13px] text-ink-500 lg:flex">
@@ -105,5 +108,6 @@ export default function Topbar() {
         </div>
       </div>
     </header>
+    </div>
   );
 }

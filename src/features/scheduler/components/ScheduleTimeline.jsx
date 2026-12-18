@@ -285,7 +285,7 @@ function SpaceTeamTasksColumn({ teamTasks = [], tasksById, assigneeNames, onSele
         'space-y-2 p-2',
         dayView
           ? 'border-s border-b border-ink-100 dark:border-ink-800'
-          : 'min-h-[32rem] border-s border-ink-200 bg-ink-50/40 dark:border-ink-800 dark:bg-ink-900/30',
+          : 'min-h-[18rem] border-s border-ink-200 bg-ink-50/40 dark:border-ink-800 dark:bg-ink-900/30',
       )}>
         {teamTasks.map((item) => {
           const task = tasksById.get(String(item.taskId));
@@ -401,7 +401,7 @@ function WeekBoard(props) {
         {columns.map(({ day, items, collapsed }, d) => (
           <ol
             key={`col-${day.startMs}`}
-            className={cn('min-h-[32rem] space-y-2 border-ink-200 p-2 dark:border-ink-800', d > 0 && 'border-s', d === todayIndex && 'bg-violet-50/40 dark:bg-brand-500/5')}
+            className={cn('min-h-[18rem] space-y-2 border-ink-200 p-2 dark:border-ink-800', d > 0 && 'border-s', d === todayIndex && 'bg-violet-50/40 dark:bg-brand-500/5')}
             style={collapsed ? { backgroundImage: HATCH } : undefined}
           >
             {items.map((it) => {

@@ -328,7 +328,7 @@ export default function DashboardPage() {
         hasFocus={(focusHistory || []).length > 0 || focusStats.sessions > 0}
       />
 
-      <section aria-label={ar ? 'ملخص اليوم' : 'Today at a glance'} className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+      <section aria-label={ar ? 'ملخص اليوم' : 'Today at a glance'} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard className="dashboard-stat" icon={ListTodo} label={ar ? 'مهام مستحقة' : 'Tasks due'} value={String(dueToday.length)} hint={ar ? `${open.length} مفتوحة · ${overdue.length} متأخرة` : `${open.length} open · ${overdue.length} overdue`} tone="brand" />
         <StatCard className="dashboard-stat" icon={Clock} label={ar ? 'وقت التركيز' : 'Focus time'} value={formatMinutes(focusStats.minutes)} hint={ar ? `جلسات اليوم: ${focusStats.sessions}` : `${focusStats.sessions} ${focusStats.sessions === 1 ? 'session' : 'sessions'} today`} tone="brand" />
         <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length)} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
@@ -391,14 +391,14 @@ export default function DashboardPage() {
               <Link to="/app/spaces" className="mt-3 text-sm font-semibold text-brand-600 dark:text-brand-300">{ar ? 'إنشاء مساحة' : 'Create a space'} <ArrowRight className="inline size-4 rtl:rotate-180" /></Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {activeWorkspaces.slice(0, 4).map((space) => {
                 const spaceTasks = tasks.filter((task) => task.workspace_id === space.id);
                 const spaceOpen = spaceTasks.filter((task) => task.status === 'todo' || task.status === 'in_progress');
                 const spaceDue = spaceOpen.filter((task) => (task.deadline || task.due_at) && new Date(task.deadline || task.due_at).toDateString() === today);
                 const progress = spaceTasks.length ? Math.round((spaceTasks.filter((task) => task.status === 'done').length / spaceTasks.length) * 100) : 0;
                 return (
-                  <Link key={space.id} to={`/app/w/${space.id}`} className="dashboard-space-card group ms-lift rounded-xl border border-ink-200 bg-white px-3 pt-3.5 pb-4 hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40">
+                  <Link key={space.id} to={`/app/w/${space.id}`} className="dashboard-space-card group ms-lift rounded-xl border border-ink-200 bg-white px-3 pt-3 pb-3 hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40">
                     <div className="flex items-start gap-3">
                       <WorkspaceIcon workspace={space} size="sm" className="ms-icon rounded-lg! shadow-none!" />
                       <div className="min-w-0 flex-1">
@@ -407,7 +407,7 @@ export default function DashboardPage() {
                       </div>
                       <ArrowUpRight className="size-4 shrink-0 text-ink-500 transition group-hover:text-brand-600 rtl:-scale-x-100" />
                     </div>
-                    <div className="mt-6 h-[3px] rounded-full bg-ink-100 dark:bg-ink-800"><div className={`ms-fill h-[3px] rounded-full ${getAccent(space.color).solid}`} style={{ width: `${Math.max(progress, 4)}%` }} /></div>
+                    <div className="mt-3 h-[3px] rounded-full bg-ink-100 dark:bg-ink-800"><div className={`ms-fill h-[3px] rounded-full ${getAccent(space.color).solid}`} style={{ width: `${Math.max(progress, 4)}%` }} /></div>
                   </Link>
                 );
               })}
