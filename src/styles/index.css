@@ -1541,3 +1541,11 @@ html[lang="ar"] { font-feature-settings: normal; }
 }
 .ms-stat-strip .dashboard-stat:hover { background: color-mix(in srgb, var(--color-brand-500) 3%, var(--color-ink-25, #fff)); }
 .dark .ms-stat-strip .dashboard-stat:hover { background: color-mix(in srgb, var(--color-brand-500) 6%, var(--color-ink-900)); }
+
+/* Dashboard: header links and centred stats cells. */
+.ms-dash-link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--color-brand-600); white-space: nowrap; }
+.ms-dash-link:hover { color: var(--color-brand-700); }
+.dark .ms-dash-link { color: var(--color-brand-300); }
+.ms-stat-strip .dashboard-stat { justify-content: center; }
+.ms-stat-strip .dashboard-stat > div { flex: 0 1 auto; }
+.ms-stat-strip form .dashboard-stat { padding-inline-end: 40px; }
