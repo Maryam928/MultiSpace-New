@@ -328,11 +328,9 @@ export default function DashboardPage() {
         hasFocus={(focusHistory || []).length > 0 || focusStats.sessions > 0}
       />
 
-      <section aria-label={ar ? 'ملخص اليوم' : 'Today at a glance'} className="ms-stat-strip grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 md:grid-cols-3 xl:grid-cols-6 dark:border-ink-800 dark:bg-ink-800">
+      <section aria-label={ar ? 'ملخص اليوم' : 'Today at a glance'} className="ms-stat-strip grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 md:grid-cols-4 dark:border-ink-800 dark:bg-ink-800">
         <StatCard className="dashboard-stat" icon={ListTodo} label={ar ? 'مهام مستحقة' : 'Tasks due'} value={String(dueToday.length)} hint={ar ? `${open.length} مفتوحة · ${overdue.length} متأخرة` : `${open.length} open · ${overdue.length} overdue`} tone="brand" />
         <StatCard className="dashboard-stat" icon={Clock} label={ar ? 'وقت التركيز' : 'Focus time'} value={formatMinutes(focusStats.minutes)} hint={ar ? `جلسات اليوم: ${focusStats.sessions}` : `${focusStats.sessions} ${focusStats.sessions === 1 ? 'session' : 'sessions'} today`} tone="brand" />
-        <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length)} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
-        <StatCard className="dashboard-stat dashboard-stat--positive" icon={TrendingUp} label={ar ? 'مكتملة' : 'Completed'} value={String(completedThisWeek)} hint={ar ? `هذا الأسبوع · ${done.length} إجمالاً` : `This week · ${done.length} overall`} tone="brand" />
         <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streakCount)} hint={ar ? (streakCount === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streakCount === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
         {/* The goal is edited in place: the number itself becomes the field and the
             pencil turns into a tick. Enter or the tick saves, Escape cancels. */}
