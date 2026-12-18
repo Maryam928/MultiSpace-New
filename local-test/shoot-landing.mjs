@@ -1,4 +1,5 @@
-// Product shots for the public landing page (public/landing/*.jpg).
+// Product shots for the public landing page (public/landing/*.jpg):
+// one per language x theme x light/dark, named dashboard-<lang>-<theme>-<mode>.jpg.
 // Uses ONLY the isolated local test stack and its fictional account.
 //   node local-test/shoot-landing.mjs
 import path from 'node:path';
@@ -8,6 +9,11 @@ import { TEST_PASSWORD } from './fixtures/fixtures.mjs';
 import { DEMO } from './seed-demo-data.mjs';
 
 const OUT = path.join(path.dirname(LT_DIR), 'public', 'landing');
+// The themes offered in the picker (THEME_GALLERY_IDS) and their accents (THEME_PRESETS).
+const THEMES = {
+  'lavender-haze': 'violet', plum: 'violet', burgundy: 'coral', navy: 'indigo',
+  petrol: 'teal', 'graphite-mint': 'emerald', 'monochrome-luxury': 'slate', black: 'slate',
+};
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 for (const lang of ['en', 'ar']) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, locale: lang === 'ar' ? 'ar-EG' : 'en-US', timezoneId: 'Africa/Cairo' });
@@ -18,16 +24,15 @@ for (const lang of ['en', 'ar']) {
   await page.locator('#login-password').fill(TEST_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(/\/app(\/|$|\?)/, { timeout: 30000 });
-  for (const mode of ['light', 'dark']) {
-    await page.evaluate((m) => { localStorage.setItem('ms-theme-preset', 'lavender-haze'); localStorage.setItem('ms-accent', 'violet'); localStorage.setItem('ms-theme', m); localStorage.setItem('ms-sidebar-spaces-open', '1'); }, mode);
+  for (const [theme, accent] of Object.entries(THEMES)) for (const mode of ['light', 'dark']) {
+    await page.evaluate(([t, a, m]) => { localStorage.setItem('ms-theme-preset', t); localStorage.setItem('ms-accent', a); localStorage.setItem('ms-theme', m); localStorage.setItem('ms-sidebar-spaces-open', '1'); }, [theme, accent, mode]);
     await page.goto(APP_URL + 'app');
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation-delay:0s!important;animation-duration:0s!important}' });
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(2000);
-    const suffix = lang === 'ar' ? '-ar' : '';
-    await page.screenshot({ path: path.join(OUT, `dashboard${suffix}-${mode}.jpg`), type: 'jpeg', quality: 86 });
-    console.log('✔', lang, mode);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: path.join(OUT, `dashboard-${lang}-${theme}-${mode}.jpg`), type: 'jpeg', quality: 82 });
+    console.log('✔', lang, theme, mode);
   }
   await ctx.close();
 }
