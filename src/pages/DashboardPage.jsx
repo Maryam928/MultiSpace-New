@@ -407,23 +407,28 @@ export default function DashboardPage() {
                 <Link to="/app/spaces" className="mt-3 text-sm font-semibold text-brand-600 dark:text-brand-300">{ar ? 'إنشاء مساحة' : 'Create a space'} <ArrowRight className="inline size-4 rtl:rotate-180" /></Link>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {activeWorkspaces.slice(0, 4).map((space) => {
                   const spaceTasks = tasks.filter((task) => task.workspace_id === space.id);
                   const spaceOpen = spaceTasks.filter((task) => task.status === 'todo' || task.status === 'in_progress');
                   const spaceDue = spaceOpen.filter((task) => (task.deadline || task.due_at) && new Date(task.deadline || task.due_at).toDateString() === today);
                   const progress = spaceTasks.length ? Math.round((spaceTasks.filter((task) => task.status === 'done').length / spaceTasks.length) * 100) : 0;
                   return (
-                    <Link key={space.id} to={`/app/w/${space.id}`} className="dashboard-space-card group ms-lift rounded-xl border border-ink-200 bg-white px-3 pt-3 pb-3 hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40">
-                      <div className="flex items-start gap-3">
+                    /* A compact tile: icon, name, one status line, progress with its percent. */
+                    <Link key={space.id} to={`/app/w/${space.id}`} className="dashboard-space-card group ms-lift flex flex-col rounded-xl border border-ink-200 bg-white p-3.5 hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40">
+                      <div className="flex items-start justify-between gap-2">
                         <WorkspaceIcon workspace={space} size="sm" className="ms-icon rounded-lg! shadow-none!" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[15px] font-semibold text-ink-900 dark:text-white">{space.name}</p>
-                          <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{ar ? `${spaceOpen.length} مفتوحة · ${spaceDue.length ? `${spaceDue.length} مستحقة اليوم` : 'لا شيء مستحق'}` : `${spaceOpen.length} open · ${spaceDue.length ? `${spaceDue.length} due today` : 'none due'}`}</p>
-                        </div>
-                        <ArrowUpRight className="size-4 shrink-0 text-ink-500 transition group-hover:text-brand-600 rtl:-scale-x-100" />
+                        <ArrowUpRight className="size-4 shrink-0 text-ink-400 transition group-hover:text-brand-600 rtl:-scale-x-100" />
                       </div>
-                      <div className="mt-3 h-[3px] rounded-full bg-ink-100 dark:bg-ink-800"><div className={`ms-fill h-[3px] rounded-full ${getAccent(space.color).solid}`} style={{ width: `${Math.max(progress, 4)}%` }} /></div>
+                      <p className="mt-3 truncate text-sm font-semibold text-ink-900 dark:text-white" title={space.name}>{space.name}</p>
+                      <p className="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">
+                        {ar ? `${spaceOpen.length} مفتوحة` : `${spaceOpen.length} open`}
+                        {spaceDue.length > 0 && <span className="text-brand-600 dark:text-brand-300">{ar ? ` · ${spaceDue.length} مستحقة اليوم` : ` · ${spaceDue.length} due today`}</span>}
+                      </p>
+                      <div className="mt-3 flex items-center gap-2">
+                        <div className="h-1 flex-1 rounded-full bg-ink-100 dark:bg-ink-800"><div className={`ms-fill h-1 rounded-full ${getAccent(space.color).solid}`} style={{ width: `${Math.max(progress, 3)}%` }} /></div>
+                        <span className="text-[11px] tabular-nums text-ink-400">{progress}%</span>
+                      </div>
                     </Link>
                   );
                 })}
