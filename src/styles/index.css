@@ -1489,3 +1489,25 @@ html[lang="ar"] { font-feature-settings: normal; }
 .ms-gs-ring { background: conic-gradient(var(--color-brand-600) var(--gs), var(--color-ink-100) 0); color: var(--color-ink-800); }
 .dark .ms-gs-ring { background: conic-gradient(var(--color-brand-400) var(--gs), var(--color-ink-800) 0); color: var(--color-ink-100); }
 @media (prefers-reduced-motion: reduce) { .ms-onb, .ms-onb__panel, .ms-onb__body { animation: none; } }
+
+/* ---------------------------------------------------------------------------
+   Small laptops (e.g. a 13" screen with Windows at 150%: ~1280px wide in the
+   browser). Everything is drawn about 10% smaller, like the browser at 90%,
+   so the page fits without the person changing anything. Phones, tablets and
+   big screens are untouched.
+   --------------------------------------------------------------------------- */
+@media (min-width: 1024px) and (max-width: 1535px) {
+  html { zoom: 0.9; }
+}
+@media (min-width: 1024px) and (max-width: 1535px) and (max-height: 760px) {
+  html { zoom: 0.85; }
+}
+
+/* Shorter welcome box on laptop-sized screens. */
+@media (min-width: 1024px) and (max-width: 1535px) {
+  .dashboard-page .dashboard-hero { min-height: 0; padding-block: 1.25rem 1.4rem; }
+  .dashboard-page .dashboard-hero h1 { font-size: 38px; margin-top: .6rem; }
+  .dashboard-page .dashboard-hero h1 + p { margin-top: .4rem; font-size: 14px; }
+  .dashboard-page .dashboard-hero .mt-7 { margin-top: 1rem; }
+  .dashboard-page .dashboard-orbit { height: 190px; width: 400px; }
+}

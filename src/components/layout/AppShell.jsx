@@ -63,7 +63,7 @@ export default function AppShell() {
       <aside
         className={cn(
           'app-shell__sidebar ms-night fixed inset-y-0 start-0 z-40 hidden border-e border-ink-200/70 bg-white transition-[width] duration-300 ease-in-out lg:block dark:border-ink-800 dark:bg-ink-900',
-          collapsed ? 'w-[4.5rem]' : 'w-60',
+          collapsed ? 'w-[4.5rem]' : 'w-56 2xl:w-60',
         )}
       >
         <Sidebar
@@ -91,7 +91,7 @@ export default function AppShell() {
         </div>
       )}
 
-      <div className={cn('min-h-screen transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[96px]' : 'lg:ps-[264px]')}>
+      <div className={cn('min-h-screen transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[96px]' : 'lg:ps-[248px] 2xl:ps-[264px]')}>
         <Topbar onOpenMenu={() => setDrawerOpen(true)} />
         <KeyboardShortcuts />
         <main className="mx-auto w-full max-w-[1600px] px-4 py-4 pb-24 sm:px-6 sm:py-5 sm:pb-24 lg:px-7 lg:py-6 lg:pb-10">

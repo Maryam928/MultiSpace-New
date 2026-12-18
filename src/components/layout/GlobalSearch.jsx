@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Search, ListTodo, FileText, Braces, Plug, CornerDownLeft, Layers, Plus, Hourglass, FolderPlus, SunMoon, Languages, Keyboard, MonitorDown, Zap, Settings, Upload } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -206,7 +207,7 @@ export default function GlobalSearch({ compact = false }) {
         </kbd>
       </button>
 
-      {open && (
+      {open && createPortal(
         <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]" role="dialog" aria-modal="true" aria-label={t('ui.search')}>
           <div className="absolute inset-0 animate-fade-in bg-ink-950/40 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div ref={panelRef} className="relative w-full max-w-xl animate-pop-in overflow-hidden rounded-3xl border border-ink-200 bg-white shadow-lift dark:border-ink-700 dark:bg-ink-900">
@@ -259,7 +260,8 @@ export default function GlobalSearch({ compact = false }) {
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
