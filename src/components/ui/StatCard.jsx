@@ -14,10 +14,10 @@ export default function StatCard({ icon: Icon, label, value, hint, tone = 'brand
       <span className={cn('ms-icon grid size-8 shrink-0 place-items-center rounded-lg', TONES[tone])}>
         <Icon className="size-4" />
       </span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-ink-500 dark:text-ink-400">{label}</p>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-medium text-ink-500 dark:text-ink-400" title={label}>{label}</p>
         <p className="mt-0.5 text-2xl font-semibold tracking-tight text-ink-900 dark:text-white"><CountUp value={value} /></p>
-        {hint && <p className="mt-1 text-[11px] text-ink-500 dark:text-ink-400">{hint}</p>}
+        {hint && <p className="mt-1 truncate text-[11px] text-ink-500 dark:text-ink-400" title={typeof hint === 'string' ? hint : undefined}>{hint}</p>}
       </div>
     </Card>
   );
