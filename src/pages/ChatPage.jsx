@@ -741,7 +741,7 @@ export default function ChatPage() {
       />
       {contactsView ? <ContactsPage embedded /> : (
       <Card padded={false} className="overflow-hidden">
-        <div className="grid h-[min(74vh,760px)] min-h-[420px] grid-cols-1 lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_15rem]">
+        <div className="grid h-[min(calc(74vh*var(--zoom-fix,1)),760px)] min-h-[420px] grid-cols-1 lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_15rem]">
           <aside className={cn('flex min-h-0 flex-col border-e border-ink-200 dark:border-ink-800', showChat && 'hidden lg:flex')}>
             <ConversationList
               conversations={conversations}

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, CircleCheck, Clock, Flame, FolderOpen, Layers, LayoutGrid, ListTodo, Pencil, Pin, Play, Plug, Plus, Sparkles, Star, Target, TrendingUp, Upload } from 'lucide-react';
 import { getAccent } from '../lib/constants';
 import Card, { CardHeader } from '../components/ui/Card';
@@ -11,7 +11,7 @@ import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
 import FileTypeIcon from '../features/files/components/FileTypeIcon';
-import ShortcutCard from '../features/shortcuts/components/ShortcutCard';
+import { ShortcutChip } from '../features/shortcuts/components/ShortcutCard';
 import InAppMiniWindow from '../features/shortcuts/components/InAppMiniWindow';
 import { buildRealActivitySeries } from '../services/resources.service';
 import { getAllAppsForUser } from '../services/connectedApps.service';
@@ -74,7 +74,8 @@ export default function DashboardPage() {
   );
   const { toast } = useToast();
   const { lang, t } = useT();
-  const { stats: focusStats, focusHistory } = useFocus();
+  const { stats: focusStats, focusHistory, setActiveTask } = useFocus();
+  const navigate = useNavigate();
   const firstName = displayName.split(' ')[0];
   const canManageTask = (task) => {
     const space = workspaces.find((item) => item.id === task?.workspace_id);
@@ -130,12 +131,17 @@ export default function DashboardPage() {
     }
     let cancelled = false;
     getAllAppsForUser(user.id).then(({ data }) => {
-      if (!cancelled && data) setQuickApps(uniqueAppsByUrl(data).slice(0, 4));
+      if (!cancelled && data) setQuickApps(data);
     });
     return () => {
       cancelled = true;
     };
   }, [user?.id]);
+  // Apps of this person's isolated Spaces stay inside those Spaces, like their files.
+  const launchApps = useMemo(
+    () => uniqueAppsByUrl(quickApps.filter((app) => !app.workspace_id || !isolatedIds.has(String(app.workspace_id)))).slice(0, 4),
+    [quickApps, isolatedIds],
+  );
 
   const handleSaveTask = async (data, initialTask) => {
     if (!user?.id) return { error: new Error(t('ui.not_signed_in')) };
@@ -160,7 +166,7 @@ export default function DashboardPage() {
         return { error: friendly, reported: true };
       }
       await refreshWorkspaces(true);
-      toast({ title: t('ui.task_updated'), description: `“${updated.title}” was updated.`, type: 'success' });
+      toast({ title: t('ui.task_updated'), description: t('tasks.toast.updatedHint', { title: updated.title }), type: 'success' });
       return { data: updated, error: null };
     }
 
@@ -191,7 +197,7 @@ export default function DashboardPage() {
       return { error: friendly, reported: true };
     }
     await refreshWorkspaces(true);
-    toast({ title: t('ui.task_created'), description: `“${created.title}” was added.`, type: 'success' });
+    toast({ title: t('ui.task_created'), description: t('tasks.toast.createdHint', { title: created.title }), type: 'success' });
     return { data: created, error: null };
   };
 
@@ -208,7 +214,7 @@ export default function DashboardPage() {
     }
     setSelected(null);
     await refreshWorkspaces(true);
-    toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+    toast({ title: t(nextStatus === 'done' ? 'tasks.toast.completed' : 'tasks.toast.reopened'), type: 'success' });
   };
 
   const handleConfirmDelete = async (task) => {
@@ -223,8 +229,8 @@ export default function DashboardPage() {
     toast({
       title: t('ui.task_moved_to_trash'),
       description: shared
-        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
-        : `“${task.title}” is hidden for you. Other members can still see it.`,
+        ? t('tasks.toast.trashedShared', { title: task.title })
+        : t('tasks.toast.trashedPersonal', { title: task.title }),
       type: 'info',
       action: {
         label: t('ui.undo'),
@@ -296,7 +302,7 @@ export default function DashboardPage() {
 
   // ---- Smart previews: each list is capped, ordered by importance, and when it is
   // short the spare room gets one useful action instead of empty space.
-  const TASK_CAP = 5;
+  const TASK_CAP = 4;
   const tomorrow = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + 1);
   const dueAt = (task) => (task.deadline || task.due_at ? new Date(task.deadline || task.due_at) : null);
   const shortDay = (date) => (date.toDateString() === tomorrow.toDateString()
@@ -314,7 +320,6 @@ export default function DashboardPage() {
     return rows;
   })();
   const scheduleItems = agenda.slice(0, 4);
-  const recentDone = [...done].sort((x, y) => new Date(y.completed_at || y.updated_at || 0) - new Date(x.completed_at || x.updated_at || 0)).slice(0, 4);
   const spacesShown = [...activeWorkspaces]
     .map((space) => {
       const spaceTasks = tasks.filter((task) => task.workspace_id === space.id);
@@ -328,7 +333,7 @@ export default function DashboardPage() {
     })
     .sort((x, y) => y.due - x.due || y.open - x.open)
     .slice(0, 4);
-  const bestDay = rhythm.reduce((best, d) => (d.completed > (best?.completed ?? 0) ? d : best), null);
+  const recentDone = [...done].sort((x, y) => new Date(y.completed_at || y.updated_at || 0) - new Date(x.completed_at || x.updated_at || 0)).slice(0, 3);
 
   return (
     <div className="dashboard-page">
@@ -452,14 +457,70 @@ export default function DashboardPage() {
               action={<Button icon={Plus} onClick={() => setCreateOpen(true)}>{ar ? 'إضافة مهمة' : 'Add task'}</Button>}
             />
           ) : (
-            <ul className="divide-y divide-ink-100 dark:divide-ink-800">
-              {planRows.map(({ task, kind, when }, index) => {
+            <div className="flex flex-1 flex-col">
+            {/* The most important task gets a large "up next" card with its details and
+                focus progress; when the list is short, recent wins fill the rest. */}
+            {(() => {
+              const { task, kind, when } = planRows[0];
+              const space = workspaces.find((item) => item.id === task.workspace_id);
+              const canAct = canManageTask(task) && isTaskAssignee(task, user?.id);
+              const estimate = task.estimated_minutes || 0;
+              const spent = Math.round((task.focus_seconds || 0) / 60);
+              const spentPct = estimate ? Math.min(100, Math.round((spent / estimate) * 100)) : 0;
+              const chip = 'inline-flex items-center gap-1.5 rounded-md bg-white/80 px-2 py-1 text-[11.5px] font-medium text-ink-600 ring-1 ring-ink-200/70 dark:bg-white/5 dark:text-ink-300 dark:ring-white/10';
+              return (
+                <div className="dashboard-next-task m-4 mb-3 flex flex-col rounded-xl bg-brand-50/70 p-5 ring-1 ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-500/20">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand-700 dark:text-brand-200"><Target className="size-3.5" />{ar ? 'المهمة التالية' : 'Up next'}</span>
+                    {when && (
+                      <span className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium tabular-nums ${kind === 'overdue' ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-white/80 text-brand-700 dark:bg-white/10 dark:text-brand-200'}`} dir="auto">
+                        {kind === 'overdue' ? (ar ? `متأخرة · ${when}` : `Overdue · ${when}`) : kind === 'today' ? (ar ? `اليوم · ${when}` : `Today · ${when}`) : when}
+                      </span>
+                    )}
+                  </div>
+                  <button type="button" onClick={() => setSelected(task)} className="mt-2.5 block max-w-full truncate text-start text-xl font-semibold tracking-tight text-ink-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300">{task.title}</button>
+                  {task.description && <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-ink-600 dark:text-ink-300" dir="auto">{task.description}</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {space && <span className={chip}><span className={`size-1.5 shrink-0 rounded-full ${getAccent(space.color).solid}`} /><span className="max-w-[160px] truncate">{space.name}</span></span>}
+                    {estimate > 0 && <span className={chip}><Clock className="size-3" />{formatMinutes(estimate)}</span>}
+                    {(task.priority || 3) <= 2 && <span className={`${chip} text-amber-700! dark:text-amber-300!`}><Flame className="size-3" />{ar ? 'أولوية عالية' : 'High priority'}</span>}
+                    {task.status === 'in_progress' && <span className={chip}><TrendingUp className="size-3" />{ar ? 'قيد التنفيذ' : 'In progress'}</span>}
+                  </div>
+                  {estimate > 0 && (
+                    <div className="mt-4">
+                      <div className="flex items-center justify-between text-[11px] text-ink-500 dark:text-ink-400">
+                        <span>{ar ? 'وقت التركيز عليها' : 'Focus on this task'}</span>
+                        <span className="tabular-nums" dir="auto">{ar ? `${formatMinutes(spent)} من ${formatMinutes(estimate)}` : `${formatMinutes(spent)} of ${formatMinutes(estimate)}`}</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 rounded-full bg-white dark:bg-white/10"><div className="ms-fill h-1.5 rounded-full bg-brand-600 dark:bg-brand-400" style={{ width: `${Math.max(spentPct, 2)}%` }} /></div>
+                    </div>
+                  )}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { if (canAct) setActiveTask(task); navigate('/app/focus'); }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-[12.5px] font-semibold text-white transition hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400"
+                    >
+                      <Play className="size-3 fill-current rtl:rotate-180" />{ar ? 'بدء التركيز عليها' : 'Focus on it'}
+                    </button>
+                    {canAct && (
+                      <button type="button" onClick={() => handleToggleDone(task)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold text-brand-700 ring-1 ring-brand-200 transition hover:bg-white dark:text-brand-200 dark:ring-brand-500/30 dark:hover:bg-white/5">
+                        <Check className="size-3.5" />{ar ? 'تم الإنجاز' : 'Mark done'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+            <ul className="divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800">
+              {planRows.slice(1).map(({ task, kind, when }, i) => {
+                const index = i + 1;
                 const space = workspaces.find((item) => item.id === task.workspace_id);
-                const firstOfKind = index === 0 || planRows[index - 1].kind !== kind;
+                const firstOfKind = planRows[index - 1].kind !== kind;
                 const groupLabel = kind === 'upcoming' ? (ar ? 'القادم' : 'Coming up') : kind === 'anytime' ? (ar ? 'بدون موعد' : 'No date') : null;
                 return (
                   <li key={task.id}>
-                    {firstOfKind && groupLabel && index > 0 && <p className="bg-ink-50/70 px-5 py-1.5 text-[10.5px] font-semibold text-ink-500 dark:bg-ink-800/40 dark:text-ink-400">{groupLabel}</p>}
+                    {firstOfKind && groupLabel && <p className="bg-ink-50/70 px-5 py-1.5 text-[10.5px] font-semibold text-ink-500 dark:bg-ink-800/40 dark:text-ink-400">{groupLabel}</p>}
                     <div className="group flex min-w-0 items-center gap-3 px-5 py-3 transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
                       <button type="button" onClick={() => handleToggleDone(task)} disabled={!canManageTask(task) || !isTaskAssignee(task, user?.id)} aria-label={ar ? `إكمال ${task.title}` : `Complete ${task.title}`} className="grid size-[18px] shrink-0 place-items-center rounded-md border border-ink-300 text-transparent transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-ink-600 dark:hover:bg-brand-500/10"><Check className="size-3" /></button>
                       <div className="min-w-0 flex-1">
@@ -479,17 +540,6 @@ export default function DashboardPage() {
                   </li>
                 );
               })}
-              {planRows.length < 3 && recentDone.length > 0 && (
-                <>
-                  <li><p className="bg-ink-50/70 px-5 py-1.5 text-[10.5px] font-semibold text-ink-500 dark:bg-ink-800/40 dark:text-ink-400">{ar ? 'تم مؤخرًا' : 'Recently done'}</p></li>
-                  {recentDone.slice(0, Math.max(1, TASK_CAP - 1 - planRows.length)).map((task) => (
-                    <li key={`done:${task.id}`} className="flex min-w-0 items-center gap-3 px-5 py-3">
-                      <span className="grid size-[18px] shrink-0 place-items-center rounded-md bg-brand-600 text-white"><Check className="size-3" /></span>
-                      <button type="button" onClick={() => setSelected(task)} className="min-w-0 flex-1 truncate text-start text-[13.5px] text-ink-400 line-through decoration-ink-300 dark:text-ink-500">{task.title}</button>
-                    </li>
-                  ))}
-                </>
-              )}
               {planRows.length < TASK_CAP && (
                 <li>
                   <button type="button" onClick={() => setCreateOpen(true)} className="flex w-full items-center gap-3 px-5 py-3 text-start text-[13px] font-medium text-ink-500 transition hover:bg-ink-50/60 hover:text-brand-700 dark:text-ink-400 dark:hover:bg-ink-800/30 dark:hover:text-brand-300">
@@ -499,6 +549,32 @@ export default function DashboardPage() {
                 </li>
               )}
             </ul>
+            {planRows.length < 3 && (
+              <div className="flex flex-1 flex-col border-t border-ink-100 dark:border-ink-800">
+                <p className="flex items-center justify-between px-5 pt-3 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">
+                  <span>{ar ? 'أُنجز مؤخرًا' : 'Recently done'}</span>
+                  {completedThisWeek > 0 && <span className="font-medium tabular-nums">{ar ? `${completedThisWeek} هذا الأسبوع` : `${completedThisWeek} this week`}</span>}
+                </p>
+                {recentDone.length === 0 ? (
+                  <p className="flex flex-1 items-center gap-2 px-5 py-3 text-[12.5px] text-ink-400 dark:text-ink-500">
+                    <CircleCheck className="size-4 shrink-0" />{ar ? 'المهام المنجزة ستظهر هنا.' : 'Finished tasks will show up here.'}
+                  </p>
+                ) : (
+                  <ul className="pb-2">
+                    {recentDone.slice(0, 4 - planRows.length).map((task) => (
+                      <li key={`done:${task.id}`}>
+                        <button type="button" onClick={() => setSelected(task)} className="flex w-full min-w-0 items-center gap-3 px-5 py-2 text-start transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
+                          <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"><Check className="size-3" /></span>
+                          <span className="min-w-0 flex-1 truncate text-[13px] text-ink-500 line-through decoration-ink-300 dark:text-ink-400 dark:decoration-ink-600">{task.title}</span>
+                          {(task.completed_at || task.updated_at) && <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(task.completed_at || task.updated_at)}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            </div>
           )}
         </DashCard>
 
@@ -506,6 +582,7 @@ export default function DashboardPage() {
         <DashCard
           title={ar ? 'جدول اليوم' : 'Today’s schedule'}
           subtitle={dateLabel}
+          grow
           action={<Link to="/app/tasks?view=schedule" className="ms-dash-link">{ar ? 'الجدول' : 'Schedule'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
           footer={miaSpace ? (
             <Link to="/app/mia?space=all" className="flex items-center gap-2 px-5 py-3 text-xs font-medium text-brand-700 transition hover:bg-brand-50/60 dark:text-brand-200 dark:hover:bg-brand-500/10">
@@ -556,110 +633,136 @@ export default function DashboardPage() {
             )}
           </ul>
         </DashCard>
-          <DashCard
-            title={ar ? 'إيقاع الأسبوع' : 'This week'}
-            subtitle={ar ? `اليوم ${goal.done} من ${goal.goal}` : `Today ${goal.done} of ${goal.goal}`}
-            action={<span className="text-[22px] font-semibold leading-none tracking-tight text-ink-900 dark:text-white">{completedThisWeek}<span className="ms-1 text-[11px] font-medium text-ink-500">{ar ? 'منجزة' : 'done'}</span></span>}
-            grow
-          >
-            <div className="mt-auto px-5 pt-4 pb-4" dir="ltr">
-              <div className="flex h-[72px] items-end justify-between gap-2 border-b border-ink-200 dark:border-ink-800">
-                {rhythm.map((d, i) => (
-                  <div key={d.dateStr} title={`${d.label}: ${d.completed}`} className={`flex-1 rounded-t-[4px] ${i === rhythm.length - 1 ? 'bg-brand-600' : 'bg-brand-100 dark:bg-brand-500/25'}`} style={{ height: `${Math.max(6, (d.completed / rhythmMax) * 100)}%` }} />
-                ))}
-              </div>
-              <div className="mt-1.5 flex justify-between gap-2 text-[10.5px] text-ink-500">
-                {rhythm.map((d) => <span key={d.dateStr} className="flex-1 text-center">{weekdayLabel(d)}</span>)}
+          {/* Weekly rhythm: total for the last 7 days, one bar per day, busiest day highlighted. */}
+          <section className="ms-dash-card rounded-xl border border-ink-200 bg-white px-5 pt-3.5 pb-3 dark:border-ink-800 dark:bg-ink-900">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-[13px] font-semibold text-brand-700 dark:text-brand-300">{ar ? 'إيقاع الأسبوع' : 'Weekly rhythm'}</h2>
+              <span className="text-xs text-ink-500 dark:text-ink-400">{ar ? 'آخر 7 أيام' : 'Last 7 days'}</span>
+            </div>
+            <p className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="text-[28px] font-bold leading-none tracking-tight text-ink-900 dark:text-white">{completedThisWeek}</span>
+              <span className="text-sm text-ink-500 dark:text-ink-400">{ar ? (completedThisWeek === 1 ? 'مهمة منجزة' : 'مهام منجزة') : (completedThisWeek === 1 ? 'task done' : 'tasks done')}</span>
+            </p>
+            <div className="relative mt-3 h-[72px]" dir="ltr">
+              {[0, 0.5, 1].map((level) => (
+                <span key={level} aria-hidden="true" className={`absolute inset-x-0 border-t ${level === 0 ? 'border-ink-200 dark:border-ink-700' : 'border-ink-100 dark:border-ink-800'}`} style={{ bottom: `${level * 100}%` }} />
+              ))}
+              <div className="relative flex h-full items-end gap-2">
+                {rhythm.map((d, i) => {
+                  const peak = i === rhythmPeak && d.completed > 0;
+                  return (
+                    <div key={d.dateStr} className="flex h-full flex-1 items-end justify-center" title={`${d.label}: ${d.completed}`}>
+                      <div className={`w-full max-w-[30px] rounded-t-[4px] ${peak ? 'bg-brand-600' : 'bg-brand-100 dark:bg-brand-500/25'}`} style={{ height: `${Math.max(12, (d.completed / rhythmMax) * 100)}%` }} />
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          </DashCard>
+            <div className="mt-2 flex gap-2 text-xs text-ink-500 dark:text-ink-400" dir="ltr">
+              {rhythm.map((d) => <span key={d.dateStr} className="flex-1 text-center">{weekdayLabel(d)}</span>)}
+            </div>
+            <p className="mt-2.5 flex items-center gap-1.5 border-t border-ink-100 pt-2.5 text-[13px] font-medium text-emerald-700 dark:border-ink-800 dark:text-emerald-300">
+              <TrendingUp className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+              {ar ? `${goal.done} منجزة اليوم · الهدف ${goal.goal}` : `${goal.done} done today · goal ${goal.goal}`}
+            </p>
+          </section>
         </div>
       </div>
 
-      {/* 2. Spaces: small tiles, the busiest first; spare slots offer one "new space". */}
-      <section>
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink-900 dark:text-white">{ar ? 'مساحاتك' : 'Your spaces'}</h2>
-            <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{ar ? `${activeWorkspaces.length} مساحات نشطة` : `${activeWorkspaces.length} active ${activeWorkspaces.length === 1 ? 'space' : 'spaces'}`}</p>
-          </div>
-          <Link to="/app/spaces" className="ms-dash-link">{ar ? 'كل المساحات' : 'All spaces'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>
-        </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {spacesShown.map(({ space, open: spaceOpen, due, progress }) => (
-            <Link key={space.id} to={`/app/w/${space.id}`} className="dashboard-space-card group flex flex-col rounded-xl border border-ink-200 bg-white p-4 transition hover:border-brand-200 hover:shadow-sm dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40">
-              <div className="flex items-start justify-between gap-2">
-                <WorkspaceIcon workspace={space} size="sm" className="ms-icon rounded-lg! shadow-none!" />
-                <ArrowUpRight className="size-4 shrink-0 text-ink-300 transition group-hover:text-brand-600 rtl:-scale-x-100 dark:text-ink-600" />
-              </div>
-              <p className="mt-3 truncate text-sm font-semibold text-ink-900 dark:text-white" title={space.name}>{space.name}</p>
-              <p className="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">
-                {ar ? `${spaceOpen} مفتوحة` : `${spaceOpen} open`}
-                {due > 0 && <span className="text-brand-600 dark:text-brand-300">{ar ? ` · ${due} اليوم` : ` · ${due} today`}</span>}
-              </p>
-              <div className="mt-3.5 flex items-center gap-2">
-                <div className="h-1 flex-1 rounded-full bg-ink-100 dark:bg-ink-800"><div className={`ms-fill h-1 rounded-full ${getAccent(space.color).solid}`} style={{ width: `${Math.max(progress, 3)}%` }} /></div>
-                <span className="text-[11px] tabular-nums text-ink-400">{progress}%</span>
-              </div>
-            </Link>
-          ))}
-          {spacesShown.length < 4 && (
-            <Link to="/app/spaces" className="flex min-h-[132px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-ink-300 text-center text-xs font-medium text-ink-500 transition hover:border-brand-300 hover:text-brand-700 dark:border-ink-700 dark:text-ink-400 dark:hover:text-brand-300">
-              <span className="grid size-8 place-items-center rounded-lg bg-ink-100 dark:bg-ink-800"><Plus className="size-4" /></span>
-              {ar ? 'مساحة جديدة' : 'New space'}
-            </Link>
-          )}
-        </div>
-      </section>
+      {/* 2. Spaces and recent files: two boxes side by side, four rows each. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <DashCard
+          title={ar ? 'مساحاتك' : 'Your spaces'}
+          subtitle={ar ? `${activeWorkspaces.length} مساحات نشطة` : `${activeWorkspaces.length} active ${activeWorkspaces.length === 1 ? 'space' : 'spaces'}`}
+          action={<Link to="/app/spaces" className="ms-dash-link">{ar ? 'كل المساحات' : 'All spaces'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
+        >
+          <ul className="divide-y divide-ink-100 dark:divide-ink-800">
+            {spacesShown.map(({ space, open: spaceOpen, due, progress }) => (
+              <li key={space.id}>
+                <Link to={`/app/w/${space.id}`} className="dashboard-space-card group flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
+                  <WorkspaceIcon workspace={space} size="sm" className="ms-icon rounded-lg! shadow-none!" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-semibold text-ink-900 dark:text-white" title={space.name}>{space.name}</span>
+                    <span className="block truncate text-[11.5px] text-ink-500 dark:text-ink-400">
+                      {ar ? `${spaceOpen} مفتوحة` : `${spaceOpen} open`}
+                      {due > 0 && <span className="text-brand-600 dark:text-brand-300">{ar ? ` · ${due} اليوم` : ` · ${due} today`}</span>}
+                    </span>
+                  </span>
+                  <span className="flex w-28 shrink-0 items-center gap-2">
+                    <span className="h-1 flex-1 rounded-full bg-ink-100 dark:bg-ink-800"><span className={`ms-fill block h-1 rounded-full ${getAccent(space.color).solid}`} style={{ width: `${Math.max(progress, 3)}%` }} /></span>
+                    <span className="w-8 text-end text-[11px] tabular-nums text-ink-400">{progress}%</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+            {spacesShown.length < 4 && (
+              <li>
+                <Link to="/app/spaces" className="flex items-center gap-3 px-5 py-3 text-[13px] font-medium text-ink-500 transition hover:bg-ink-50/60 hover:text-brand-700 dark:text-ink-400 dark:hover:bg-ink-800/30 dark:hover:text-brand-300">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-dashed border-ink-300 dark:border-ink-600"><Plus className="size-4" /></span>
+                  {ar ? 'مساحة جديدة' : 'New space'}
+                </Link>
+              </li>
+            )}
+          </ul>
+        </DashCard>
 
-      {/* 3. Recent files: up to four tiles; a spare slot offers an upload. */}
-      <section>
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink-900 dark:text-white">{ar ? 'آخر الملفات' : 'Recent files'}</h2>
-            <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{ar ? 'آخر ما تمت إضافته' : 'Latest uploads'}</p>
-          </div>
-          <Link to="/app/files" className="ms-dash-link">{ar ? 'كل الملفات' : 'All files'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {recentFiles.map((file) => {
-            const spaceName = workspaces.find((w) => w.id === file.workspace_id)?.name || (ar ? 'مساحة' : 'Space');
-            const name = file.file_name || file.title || file.name;
-            return (
-              <Link key={file.id} to={`/app/w/${file.workspace_id}/files`} title={name} className="flex min-w-0 items-center gap-3 rounded-xl border border-ink-200 bg-white p-3.5 transition hover:border-brand-200 hover:shadow-sm dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40">
-                <FileTypeIcon mime={file.mime_type} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-ink-900 dark:text-white">{name}</span>
-                  <span className="block truncate text-[11px] text-ink-500 dark:text-ink-400">{spaceName} · {formatRelative(file.created_at)}</span>
-                </span>
-              </Link>
-            );
-          })}
-          {recentFiles.length < 4 && (
-            <Link to="/app/files" className={`flex items-center justify-center gap-2 rounded-xl border border-dashed border-ink-300 p-3.5 text-xs font-medium text-ink-500 transition hover:border-brand-300 hover:text-brand-700 dark:border-ink-700 dark:text-ink-400 dark:hover:text-brand-300 ${recentFiles.length === 0 ? 'sm:col-span-2 xl:col-span-4' : ''}`}>
-              <Upload className="size-4" />{recentFiles.length === 0 ? (ar ? 'رفع أول ملف ليظهر هنا' : 'Upload your first file to see it here') : (ar ? 'رفع ملف' : 'Upload a file')}
-            </Link>
+        <DashCard
+          title={ar ? 'آخر الملفات' : 'Recent files'}
+          subtitle={ar ? 'آخر ما تمت إضافته' : 'Latest uploads'}
+          action={<Link to="/app/files" className="ms-dash-link">{ar ? 'كل الملفات' : 'All files'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
+        >
+          {recentFiles.length === 0 ? (
+            <EmptyState
+              icon={FolderOpen}
+              className="flex-1 rounded-none border-0 py-8"
+              title={ar ? 'لا توجد ملفات بعد' : 'No files yet'}
+              action={<Link to="/app/files" className="ms-dash-link">{ar ? 'رفع أول ملف' : 'Upload your first file'}</Link>}
+            />
+          ) : (
+            <ul className="divide-y divide-ink-100 dark:divide-ink-800">
+              {recentFiles.map((file) => {
+                const spaceName = workspaces.find((w) => w.id === file.workspace_id)?.name || (ar ? 'مساحة' : 'Space');
+                const name = file.file_name || file.title || file.name;
+                return (
+                  <li key={file.id}>
+                    <Link to={`/app/w/${file.workspace_id}/files`} title={name} className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
+                      <FileTypeIcon mime={file.mime_type} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-medium text-ink-900 dark:text-white">{name}</span>
+                        <span className="block truncate text-[11.5px] text-ink-500 dark:text-ink-400">{spaceName} · {formatBytes(file.file_size || file.size_bytes || 0)}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(file.created_at)}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+              {recentFiles.length < 4 && (
+                <li>
+                  <Link to="/app/files" className="flex items-center gap-3 px-5 py-3 text-[13px] font-medium text-ink-500 transition hover:bg-ink-50/60 hover:text-brand-700 dark:text-ink-400 dark:hover:bg-ink-800/30 dark:hover:text-brand-300">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-dashed border-ink-300 dark:border-ink-600"><Upload className="size-4" /></span>
+                    {ar ? 'رفع ملف' : 'Upload a file'}
+                  </Link>
+                </li>
+              )}
+            </ul>
           )}
-        </div>
-      </section>
+        </DashCard>
+      </div>
 
-      {/* 4. Connected apps: the original app cards, four per row. */}
+      {/* 4. Connected apps: four small tiles side by side, no frame and no scrolling. */}
       <section>
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink-900 dark:text-white">{ar ? 'التشغيل السريع' : 'Quick launch'}</h2>
-            <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{ar ? 'التطبيقات المتصلة' : 'Your connected apps'}</p>
-          </div>
-          <Link to="/app/apps" className="ms-dash-link">{ar ? 'إدارة' : 'Manage'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-[15px] font-semibold tracking-tight text-ink-900 dark:text-white">{ar ? 'التشغيل السريع' : 'Quick launch'}</h2>
+          <Link to="/app/apps" className="ms-dash-link">{ar ? 'عرض الكل' : 'View all'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {quickApps.slice(0, 4).map((app) => (
-            <ShortcutCard key={app.id} shortcut={{ id: app.id, name: app.app_name || app.name, url: app.app_url || app.url, icon: app.icon, color: app.color, workspace_id: app.workspace_id }} onOpenViewer={(selectedApp) => setViewerApp(selectedApp)} />
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {launchApps.map((app) => (
+            <ShortcutChip key={app.id} shortcut={{ id: app.id, name: app.app_name || app.name, url: app.app_url || app.url, icon: app.icon, color: app.color, workspace_id: app.workspace_id }} onOpenViewer={(selectedApp) => setViewerApp(selectedApp)} />
           ))}
-          {quickApps.length < 4 && (
-            <Link to="/app/apps" className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-ink-300 text-center text-xs font-medium text-ink-500 transition hover:border-brand-300 hover:text-brand-700 dark:border-ink-700 dark:text-ink-400 dark:hover:text-brand-300 ${quickApps.length === 0 ? 'p-3.5 sm:col-span-2 sm:flex-row xl:col-span-4' : 'min-h-[140px]'}`}>
-              <span className="grid size-8 place-items-center rounded-lg bg-ink-100 dark:bg-ink-800"><Plus className="size-4" /></span>
-              {quickApps.length === 0 ? (ar ? 'إضافة أول تطبيق لفتحه بسرعة من هنا' : 'Add your first app to launch it from here') : (ar ? 'إضافة تطبيق' : 'Add app')}
+          {launchApps.length < 4 && (
+            <Link to="/app/apps" className="flex h-14 items-center justify-center gap-1.5 rounded-xl border border-dashed border-ink-300 px-3 text-xs font-medium text-ink-500 transition hover:border-brand-300 hover:text-brand-700 dark:border-ink-700 dark:text-ink-400 dark:hover:text-brand-300">
+              <Plus className="size-3.5" />
+              {launchApps.length === 0 ? (ar ? 'إضافة أول تطبيق' : 'Add your first app') : (ar ? 'إضافة تطبيق' : 'Add app')}
             </Link>
           )}
         </div>

@@ -23,7 +23,7 @@ export default function PublicFrame({ children, sectionLinks = false }) {
   const ar = lang === 'ar';
 
   return (
-    <div dir={isRTL ? 'rtl' : 'ltr'} className="flex min-h-[100svh] flex-col bg-[color-mix(in_srgb,var(--color-brand-500)_4%,var(--color-ink-50))] text-ink-900 dark:bg-ink-950 dark:text-white">
+    <div dir={isRTL ? 'rtl' : 'ltr'} className="flex min-h-[calc(100svh*var(--zoom-fix,1))] flex-col bg-[color-mix(in_srgb,var(--color-brand-500)_4%,var(--color-ink-50))] text-ink-900 dark:bg-ink-950 dark:text-white">
       <header className="sticky top-0 z-30 border-b border-ink-200/70 bg-white/85 backdrop-blur-lg dark:border-ink-800 dark:bg-ink-950/85">
         <div className="mx-auto flex h-16 max-w-[1160px] items-center gap-2 px-4 sm:gap-3 sm:px-8">
           <Logo to="/welcome" />

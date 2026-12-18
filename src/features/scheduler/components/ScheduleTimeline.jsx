@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, CalendarClock, Flag, MapPin, Pin, Target } from 'lucide-react';
+import { CalendarClock, Flag, MapPin, Pin, Target } from 'lucide-react';
 import Avatar from '../../../components/ui/Avatar';
 import { MINUTE_MS, toMs, zonedParts } from '../../../lib/planning';
 import { getAccent } from '../../../lib/constants';
@@ -98,42 +98,40 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
   const range = `${timeFmt.format(it.start)} – ${timeFmt.format(it.end)}`;
   const label = sessionLabel(b);
 
+  // A red dot (not a red frame) marks a task at risk; its reason is in the tooltip
+  // and in the plan's warning banner.
+  const riskDot = risk ? <span className="size-2 shrink-0 rounded-full bg-rose-500" title={t('schedule.attention.title')} aria-label={t('schedule.attention.title')} /> : null;
+  // Faces only help when the task is shared with someone else.
+  const othersAssigned = assignedPeople.some((person) => person.id !== String(ctx.currentUserId));
+
   if (showSpace) {
     return (
       <button
         type="button"
         onClick={() => onSelectTask(String(b.taskId))}
-        className={cn(
-          'group w-full overflow-hidden rounded-xl border border-ink-200 p-2.5 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-ink-700 dark:shadow-none',
-          accent.soft,
-          risk && 'ring-1 ring-rose-400 dark:ring-rose-500/70',
-        )}
-        style={{ ...style, borderColor: `${accent.hex}55` }}
+        className="group w-full overflow-hidden rounded-xl border px-2.5 py-2 text-start transition hover:-translate-y-px hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500"
+        style={{ ...style, backgroundColor: `${accent.hex}1a`, borderColor: `${accent.hex}40` }}
         aria-label={t('schedule.timeline.block', { task: task?.title || '', time: range })}
         title={`${task?.title || ''}\n${range}${assigneeLabel ? `\n${assigneeLabel}` : ''}${label ? `\n${label}` : ''}${b.pinned ? `\n${t('planner.pin.pinned')}` : ''}`}
       >
-        <span className="flex items-center justify-between gap-1.5">
-          <span className={cn('max-w-[65%] truncate rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold', accent.soft, accent.text)}>
-            {lane.label}
-          </span>
-          <span className="flex shrink-0 items-center gap-1.5">
-            {task?.status === 'in_progress' && <span className="size-2 rounded-full bg-sky-500" aria-hidden="true" />}
-            {risk && <AlertTriangle className="size-3.5 text-rose-500" aria-hidden="true" />}
-            {b.pinned && <Pin className="size-3.5 text-ink-500 dark:text-ink-300" aria-hidden="true" />}
-            {prepTaskIds.has(String(b.taskId)) && <Target className="size-3.5 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
-            <span className="font-mono text-[10px] tabular-nums text-ink-500 dark:text-ink-300">{dur(b.minutes)}</span>
-          </span>
+        <span className="flex items-center gap-1.5 text-[11px] text-ink-600 dark:text-ink-300">
+          <span className="min-w-0 flex-1 truncate font-medium" style={{ color: accent.hex }}>{lane.label}</span>
+          {task?.status === 'in_progress' && <span className="size-2 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />}
+          {b.pinned && <Pin className="size-3 shrink-0" aria-hidden="true" />}
+          {prepTaskIds.has(String(b.taskId)) && <Target className="size-3 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
+          {riskDot}
         </span>
-        <span className="mt-1.5 block line-clamp-2 text-xs font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
-        <span className="mt-1 block font-mono text-[10px] tabular-nums text-ink-500 dark:text-ink-400" dir="ltr">{range}</span>
-        <span className="mt-2 flex items-center border-t border-ink-100 pt-1.5 dark:border-ink-700">
-          {assignedPeople.length > 0 ? (
+        <span className="mt-0.5 block line-clamp-2 text-[13px] font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
+        <span className="mt-0.5 block text-[11px] leading-snug tabular-nums text-ink-500 dark:text-ink-400" dir="ltr">{compactTimeRange(timeFmt, it.start, it.end)} · {dur(b.minutes)}</span>
+        {othersAssigned && (
+          <span className="mt-1.5 flex items-center gap-1.5 border-t pt-1.5" style={{ borderColor: `${accent.hex}33` }}>
             <AvatarStack people={assignedPeople} />
-          ) : (
-            <span className="text-[10px] text-ink-500 dark:text-ink-400">{t('tasks.assignees.unassigned')}</span>
-          )}
-        </span>
-        {label && <span className="mt-1 block truncate text-[10px] text-ink-500 dark:text-ink-400">{label}</span>}
+            <span className="min-w-0 truncate text-[11px] text-ink-600 dark:text-ink-300">
+              {t('schedule.timeline.sharedWith', { name: assignedPeople.filter((p) => p.id !== String(ctx.currentUserId)).map((p) => p.name.split(' ')[0]).join('، ') })}
+            </span>
+          </span>
+        )}
+        {label && <span className="mt-0.5 block truncate text-[10px] text-ink-500 dark:text-ink-400">{label}</span>}
       </button>
     );
   }
@@ -146,7 +144,6 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
         className={cn(
           'group h-full w-full overflow-hidden rounded-xl border p-2 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:shadow-none',
           accent.soft,
-          risk && 'ring-1 ring-rose-400 dark:ring-rose-500/70',
         )}
         style={{ ...style, borderColor: `${accent.hex}66` }}
         aria-label={t('schedule.timeline.block', { task: task?.title || '', time: range })}
@@ -156,12 +153,12 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
           <span className="line-clamp-2 min-w-0 flex-1 text-xs font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
           <span className="flex shrink-0 items-center gap-1 text-ink-500 dark:text-ink-300">
             {task?.status === 'in_progress' && <span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />}
-            {risk && <AlertTriangle className="size-3 text-rose-500" aria-hidden="true" />}
+            {riskDot}
             {b.pinned && <Pin className="size-3" aria-hidden="true" />}
             {prepTaskIds.has(String(b.taskId)) && <Target className="size-3 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
           </span>
         </span>
-        <span className="mt-1 block truncate font-mono text-[9px] tabular-nums text-ink-600 dark:text-ink-300" dir="ltr">
+        <span className="mt-1 block truncate text-[9px] tabular-nums text-ink-600 dark:text-ink-300" dir="ltr">
           {compactTimeRange(timeFmt, it.start, it.end)} · {dur(b.minutes)}
         </span>
       </button>
@@ -174,7 +171,6 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
       onClick={() => onSelectTask(String(b.taskId))}
       className={cn(
         'group w-full overflow-hidden rounded-lg border border-ink-100 border-s-4 bg-white px-2.5 py-1.5 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-ink-700/60 dark:bg-ink-800/80 dark:shadow-none',
-        risk && 'ring-1 ring-rose-400 dark:ring-rose-500/70',
         compact && 'h-full',
       )}
       style={{ ...style, borderInlineStartColor: accent.hex, backgroundImage: `linear-gradient(${accent.hex}1f, ${accent.hex}1f)` }}
@@ -185,7 +181,7 @@ function TaskCard({ it, lane, ctx, compact = false, showSpace = false, style }) 
         <span className="line-clamp-2 min-w-0 flex-1 text-[13px] font-semibold leading-snug text-ink-900 dark:text-ink-100">{task?.title}</span>
         <span className="mt-0.5 flex shrink-0 items-center gap-1 text-ink-500 dark:text-ink-300">
           {task?.status === 'in_progress' && <span className="size-2 rounded-full bg-sky-500" aria-hidden="true" />}
-          {risk && <AlertTriangle className="size-3.5 text-rose-500" aria-hidden="true" />}
+          {riskDot}
           {b.pinned && <Pin className="size-3.5" aria-hidden="true" />}
           {prepTaskIds.has(String(b.taskId)) && <Target className="size-3.5" aria-hidden="true" />}
         </span>
@@ -364,8 +360,8 @@ function WeekBoard(props) {
     return { day, items, collapsed: !working && items.length === 0 };
   });
   const hasOtherTasks = tasksWithoutVisibleDate.length > 0;
-  const template = Array.from({ length: columns.length + Number(hasOtherTasks) }, () => 'minmax(11rem,1fr)').join(' ');
-  const minWidth = (columns.length + Number(hasOtherTasks)) * 176;
+  const template = Array.from({ length: columns.length + Number(hasOtherTasks) }, () => 'minmax(8.5rem,1fr)').join(' ');
+  const minWidth = (columns.length + Number(hasOtherTasks)) * 136;
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900" role="region" aria-label={t('schedule.timeline.label')} tabIndex={0}>
@@ -385,7 +381,7 @@ function WeekBoard(props) {
               )}
               aria-current={today ? 'date' : undefined}
             >
-              <span className={cn('rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold', today ? 'bg-brand-900 text-white' : collapsed ? 'text-ink-400 dark:text-ink-500' : 'text-ink-700 dark:text-ink-200')}>
+              <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', today ? 'bg-brand-900 text-white' : collapsed ? 'text-ink-400 dark:text-ink-500' : 'text-ink-700 dark:text-ink-200')}>
                 {dayFmt.format(day.startMs + 12 * 60 * MINUTE_MS)}
               </span>
               {collapsed && <span className="text-[10px] text-ink-400 dark:text-ink-500">{t('schedule.timeline.dayOff')}</span>}

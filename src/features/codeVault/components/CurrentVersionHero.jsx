@@ -19,7 +19,7 @@ export default function CurrentVersionHero({
   onUploadClick,
   readOnly = false,
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
@@ -67,7 +67,7 @@ export default function CurrentVersionHero({
 
       toast({
         title: t('ui.download_started'),
-        description: `Downloading ${fileName}`,
+        description: fileName,
         type: 'success',
       });
     } catch (err) {
@@ -237,7 +237,7 @@ export default function CurrentVersionHero({
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
             <span className="flex items-center gap-1.5 font-mono text-xs text-ink-400">
               <FileCode className="size-3.5 text-brand-400" />
-              Snippet ({currentVersion.snippet_language || 'code'})
+              {lang === 'ar' ? 'مقتطف' : 'Snippet'} ({currentVersion.snippet_language || 'code'})
             </span>
             <button
               type="button"
@@ -245,7 +245,7 @@ export default function CurrentVersionHero({
               className="inline-flex items-center gap-1 text-xs text-ink-300 transition hover:text-white"
             >
               {copiedSnippet ? <Check className="size-3 text-mint-400" /> : <Copy className="size-3" />}
-              {copiedSnippet ? 'Copied' : 'Copy'}
+              {copiedSnippet ? (lang === 'ar' ? 'تم النسخ' : 'Copied') : (lang === 'ar' ? 'نسخ' : 'Copy')}
             </button>
           </div>
           <pre className="overflow-x-auto p-4 font-mono text-xs text-lavender-200" dir="ltr">

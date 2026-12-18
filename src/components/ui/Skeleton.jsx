@@ -1,4 +1,5 @@
 import { cn } from '../../utils/cn';
+import { useT } from '../../contexts/LanguageContext';
 
 /** One grey placeholder bar that gently pulses. */
 export function Bone({ className }) {
@@ -38,7 +39,9 @@ function RowBones({ rows }) {
  * - `list`: rows (tasks, files, notes)
  * - `page`: a whole page (header, a stats strip, then cards), used while a page's code loads
  */
-export default function Skeleton({ variant = 'list', rows = 6, count = 6, label = 'Loading', className }) {
+export default function Skeleton({ variant = 'list', rows = 6, count = 6, label, className }) {
+  const { lang } = useT();
+  if (!label) label = lang === 'ar' ? 'جارٍ التحميل' : 'Loading';
   return (
     <div role="status" aria-live="polite" className={className}>
       <span className="sr-only">{label}</span>

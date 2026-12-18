@@ -77,7 +77,7 @@ export default function AppRoutes() {
             key={path}
             path={path}
             element={(
-              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
+              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label={document.documentElement.lang === 'ar' ? 'جارٍ التحميل…' : 'Loading…'} /></div>}>
                 <ChatPage />
               </Suspense>
             )}
@@ -94,7 +94,7 @@ export default function AppRoutes() {
         <Route
           path="mia"
           element={
-            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
+            <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label={document.documentElement.lang === 'ar' ? 'جارٍ التحميل…' : 'Loading…'} /></div>}>
               <MiaPage />
             </Suspense>
           }
@@ -104,7 +104,7 @@ export default function AppRoutes() {
           <Route
             path="mia"
             element={
-              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label="Loading…" /></div>}>
+              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><AnimatedLogo mode="loop" size={48} label={document.documentElement.lang === 'ar' ? 'جارٍ التحميل…' : 'Loading…'} /></div>}>
                 <SpaceMiaPage />
               </Suspense>
             }

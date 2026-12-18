@@ -78,6 +78,16 @@ export default function MySpacesPage() {
     );
   }, [workspaces, query, type]);
 
+  const spaceGroups = useMemo(() => {
+    const isIsolated = (w) => Boolean(w.is_isolated) || Boolean(isolatedIds?.has(String(w.id)));
+    return [
+      { key: 'mine', title: ar ? 'مساحاتك الخاصة' : 'Your own', items: visible.filter((w) => !isIsolated(w) && (!w.my_role || w.my_role === 'owner')) },
+      { key: 'shared', title: ar ? 'مشتركة معك' : 'Shared with you', items: visible.filter((w) => !isIsolated(w) && w.my_role && w.my_role !== 'owner') },
+      { key: 'isolated', title: ar ? 'معزولة' : 'Isolated', hint: ar ? 'لا تظهر في لوحة التحكم ولا في المهام العامة' : 'Kept out of the Dashboard and global tasks', items: visible.filter(isIsolated) },
+    ];
+  }, [visible, isolatedIds, ar]);
+  const showGroupHeadings = spaceGroups.filter((group) => group.items.length > 0).length > 1;
+
   useEffect(() => {
     const spacesToLoad = visible.filter((space) => (
       !spacePeopleById[space.id] && !requestedPeopleIds.current.has(space.id)
@@ -308,31 +318,44 @@ export default function MySpacesPage() {
           }
         />
       ) : (
-        /* Spaces Grid */
-        <div className="ms-stagger grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
-          {visible.map((w) => (
-            <WorkspaceCard
-              key={w.id}
-              workspace={w}
-              usage={usageForSpace(w)}
-              people={spacePeopleById[w.id]}
-              onPeople={setPeopleSpace}
-              onEdit={w.my_role === 'owner' ? (space) => setEditingSpace(space) : undefined}
-              onDelete={w.my_role === 'owner' ? (space) => setDeletingSpace(space) : undefined}
-            />
+        /* Spaces in three groups: own, shared with this person, isolated. */
+        <div className="flex flex-col gap-7">
+          {spaceGroups.filter((group) => group.key === 'mine' || group.items.length > 0).map((group) => (
+            <section key={group.key} aria-label={group.title}>
+              {showGroupHeadings && (
+                <div className="mb-3 flex items-baseline gap-2">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-ink-900 dark:text-white">{group.title}</h3>
+                  <span className="text-xs tabular-nums text-ink-400">{group.items.length}</span>
+                  {group.hint && <span className="truncate text-xs text-ink-500 dark:text-ink-400">· {group.hint}</span>}
+                </div>
+              )}
+              <div className="ms-stagger grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
+                {group.items.map((w) => (
+                  <WorkspaceCard
+                    key={w.id}
+                    workspace={w}
+                    usage={usageForSpace(w)}
+                    people={spacePeopleById[w.id]}
+                    onPeople={setPeopleSpace}
+                    onEdit={w.my_role === 'owner' ? (space) => setEditingSpace(space) : undefined}
+                    onDelete={w.my_role === 'owner' ? (space) => setDeletingSpace(space) : undefined}
+                  />
+                ))}
+                {group.key === 'mine' && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(true)}
+                    className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:text-ink-400 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
+                  >
+                    <span className="grid size-11 place-items-center rounded-xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
+                      <Plus className="size-6" />
+                    </span>
+                    <span className="text-sm font-semibold">{t('spaces.createNew')}</span>
+                  </button>
+                )}
+              </div>
+            </section>
           ))}
-
-          {/* Quick Create Tile */}
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-200 text-ink-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 dark:border-ink-800 dark:text-ink-400 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
-          >
-            <span className="grid size-11 place-items-center rounded-xl bg-ink-100 transition-transform group-hover:scale-105 dark:bg-ink-800">
-              <Plus className="size-6" />
-            </span>
-            <span className="text-sm font-semibold">{t('spaces.createNew')}</span>
-          </button>
         </div>
       )}
 

@@ -104,7 +104,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
   }, [lang]);
 
   return (
-    <div dir="ltr" className="relative flex min-h-[100svh] flex-col overflow-hidden bg-[#faf9fd] text-ink-900 transition-colors dark:bg-[#111018] dark:text-white">
+    <div dir="ltr" className="relative flex min-h-[calc(100svh*var(--zoom-fix,1))] flex-col overflow-hidden bg-[#faf9fd] text-ink-900 transition-colors dark:bg-[#111018] dark:text-white">
       <div className="pointer-events-none absolute -bottom-72 left-1/2 size-[38rem] -translate-x-1/2 rounded-full bg-brand-300/20 blur-[110px] dark:bg-brand-600/20" />
 
       <header className="relative z-20 mx-auto flex w-full max-w-[1120px] items-center justify-between gap-4 px-5 pt-5 sm:px-8 lg:pt-6">
@@ -115,7 +115,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid w-full max-w-[1040px] flex-1 content-center items-center gap-5 px-4 py-5 sm:px-8 sm:py-8 lg:min-h-[calc(100vh-116px)] lg:grid-cols-[1.18fr_0.92fr] lg:content-center lg:gap-16 lg:py-8">
+      <main className="relative z-10 mx-auto grid w-full max-w-[1040px] flex-1 content-center items-center gap-5 px-4 py-5 sm:px-8 sm:py-8 lg:min-h-[calc(100vh*var(--zoom-fix,1)-116px)] lg:grid-cols-[1.18fr_0.92fr] lg:content-center lg:gap-16 lg:py-8">
         <div dir={contentDir} className="order-1 mx-auto w-full max-w-[400px] text-center lg:hidden">
           <h2 className={cn('text-[25px] leading-tight font-bold tracking-[-0.035em] text-ink-950 dark:text-white', isRTL && 'text-[23px]')}>
             {brandTitle.join(' ')} <span className="text-brand-500 dark:text-brand-400">{brandTitleAccent}</span>

@@ -51,12 +51,12 @@ export default function Modal({ open, onClose, title, description, children, foo
       <div className={cn('absolute inset-0 bg-ink-950/40 backdrop-blur-sm', closing ? 'ms-backdrop-out' : 'animate-fade-in')} onClick={closing ? undefined : onClose} />
       <div
         className={cn(
-          'relative max-h-[calc(100dvh-0.5rem)] w-full overflow-y-auto overscroll-contain rounded-t-3xl border border-ink-200 bg-white shadow-lift sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl dark:border-ink-700 dark:bg-ink-900',
+          'relative flex max-h-[calc(100dvh*var(--zoom-fix,1)-0.5rem)] w-full flex-col overflow-hidden rounded-t-3xl border border-ink-200 bg-white shadow-lift sm:max-h-[calc(100dvh*var(--zoom-fix,1)-2rem)] sm:rounded-2xl dark:border-ink-700 dark:bg-ink-900',
           widths[size],
           closing ? 'ms-modal-out pointer-events-none' : 'ms-modal-in',
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-ink-100 px-6 py-5 dark:border-ink-800">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink-100 px-6 py-5 dark:border-ink-800">
           <div>
             <h2 className="text-lg font-semibold text-ink-900 dark:text-white">{view.title}</h2>
             {view.description && <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{view.description}</p>}
@@ -70,8 +70,9 @@ export default function Modal({ open, onClose, title, description, children, foo
             <X className="size-5" />
           </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto px-6 py-5">{view.children}</div>
-        {view.footer && <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap border-t border-ink-100 px-6 py-4 dark:border-ink-800">{view.footer}</div>}
+        {/* The one scrolling part: header and footer stay put, so only one scrollbar shows. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">{view.children}</div>
+        {view.footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:flex-nowrap border-t border-ink-100 px-6 py-4 dark:border-ink-800">{view.footer}</div>}
       </div>
     </div>,
     document.body,

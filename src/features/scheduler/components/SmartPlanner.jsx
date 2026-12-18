@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, ListPlus, RefreshCw, Settings2, Target } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ListPlus, Plus, RefreshCw, Settings2, Target, Users } from 'lucide-react';
+import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
-import { Select, Switch } from '../../../components/ui/FormControls';
+import { Switch } from '../../../components/ui/FormControls';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { useToast } from '../../../contexts/ToastContext';
@@ -359,6 +360,8 @@ export default function SmartPlanner({
       case 'overdue':
         return t('planner.warn.overdue', { task, date: dateFmt.format(toMs(w.deadline)) });
       case 'deadline_infeasible':
+        if (toMs(w.deadline) <= now) return t('planner.warn.overdue', { task, date: dateFmt.format(toMs(w.deadline)) });
+        if (!w.availableMinutes) return t('planner.warn.deadline_no_time', { task, date: dateFmt.format(toMs(w.deadline)) });
         return t('planner.warn.deadline_infeasible', { task, date: dateFmt.format(toMs(w.deadline)), need: dur(w.neededMinutes), have: dur(w.availableMinutes) });
       case 'deadline_at_risk':
         return t('planner.warn.deadline_at_risk', { task, date: dateFmt.format(toMs(w.deadline)) });
@@ -390,6 +393,7 @@ export default function SmartPlanner({
     .filter((w) => PROBLEMS.includes(w.type) && (!w.taskId || tasksById.has(String(w.taskId))))
     .sort((a, b) => PROBLEMS.indexOf(a.type) - PROBLEMS.indexOf(b.type));
   const severeCount = problems.filter((w) => SEVERE.has(w.type)).length;
+  const [problemsOpen, setProblemsOpen] = useState(false);
 
   const reasonOf = (r) => {
     if (!r) return null;
@@ -611,21 +615,51 @@ export default function SmartPlanner({
             {scoped ? t('schedule.subtitle.space', { space: workspaceName }) : t('schedule.subtitle.global')}
           </p>
         </div>
+        {/* Two actions up front; the rest lives in one settings menu. */}
         <div className="flex flex-wrap items-center gap-2">
-          {canCreate && (
-            <Button variant="secondary" size="sm" icon={ListPlus} onClick={() => setTaskForm({ open: true, task: null })}>
-              {t('schedule.addTask')}
-            </Button>
+          {(canCreate || !readOnly) && (
+            <Dropdown
+              width="w-52"
+              trigger={({ toggle }) => (
+                <Button variant="secondary" size="sm" icon={Plus} onClick={toggle}>
+                  {t('common.add')}
+                  <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
+                </Button>
+              )}
+            >
+              {({ close }) => (
+                <div className="py-1">
+                  {canCreate && <DropdownItem icon={ListPlus} onClick={() => { close(); setTaskForm({ open: true, task: null }); }}>{t('schedule.addTask')}</DropdownItem>}
+                  {!readOnly && <DropdownItem icon={CalendarPlus} onClick={() => { close(); setEventForm({ open: true, event: null }); }}>{t('schedule.addEvent')}</DropdownItem>}
+                </div>
+              )}
+            </Dropdown>
           )}
-          <Button variant="secondary" size="sm" icon={CalendarPlus} disabled={readOnly} onClick={() => setEventForm({ open: true, event: null })}>
-            {t('schedule.addEvent')}
-          </Button>
-          <Button variant="ghost" size="sm" icon={CircleHelp} onClick={() => setGuideOpen(true)}>
-            {t('schedule.guide.open')}
-          </Button>
-          <Button variant="ghost" size="sm" icon={Settings2} disabled={readOnly} onClick={() => setAvailabilityOpen(true)}>
-            {t('planner.availability')}
-          </Button>
+          <Dropdown
+            width="w-64"
+            trigger={({ toggle }) => (
+              <Button variant="ghost" size="sm" icon={Settings2} onClick={toggle} aria-label={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} title={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} />
+            )}
+          >
+            {({ close }) => (
+              <div className="py-1">
+                <p className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">{t('schedule.style.label')}</p>
+                {PLAN_STYLES.map((style) => (
+                  <DropdownItem
+                    key={style}
+                    onClick={async () => { close(); if (!readOnly && style !== data.style) notifyPreferenceSave(await data.setStyle(style)); }}
+                    trailing={style === data.style ? <Check className="size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" /> : null}
+                  >
+                    <span className="block">{t(`schedule.style.${style}`)}</span>
+                    <span className="block text-[11px] font-normal text-ink-500 dark:text-ink-400">{t(`schedule.style.${style}.hint`)}</span>
+                  </DropdownItem>
+                ))}
+                <div className="my-1 border-t border-ink-100 dark:border-ink-800" />
+                {!readOnly && <DropdownItem icon={Settings2} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
+                <DropdownItem icon={CircleHelp} onClick={() => { close(); setGuideOpen(true); }}>{t('schedule.guide.open')}</DropdownItem>
+              </div>
+            )}
+          </Dropdown>
           <Button size="sm" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>
             {t('schedule.update')}
           </Button>
@@ -633,33 +667,20 @@ export default function SmartPlanner({
       </div>
 
       <div className="space-y-4 p-4 sm:p-5">
-        {/* Overview: three simple facts */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-brand-50/70 px-4 py-3 dark:bg-brand-500/10">
-            <p className="text-xs font-medium text-brand-700 dark:text-brand-300">{t('schedule.overview.today')}</p>
-            <p className="mt-0.5 text-base font-semibold text-ink-900 dark:text-ink-50">
-              {overview.todayMinutes ? t('schedule.overview.todayValue', { time: dur(overview.todayMinutes), n: overview.todayTasks }) : t('schedule.overview.todayFree')}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-ink-50 px-4 py-3 dark:bg-ink-800/50">
-            <p className="text-xs font-medium text-ink-500 dark:text-ink-400">{t('schedule.overview.nextEvent')}</p>
-            {overview.nextEvent ? (
-              <button type="button" className="mt-0.5 block w-full truncate text-start text-base font-semibold text-ink-900 hover:underline dark:text-ink-50" onClick={() => setSelectedEventId(overview.nextEvent.id)}>
-                {overview.nextEvent.title} <span className="text-sm font-normal text-ink-500 dark:text-ink-400">· {dateFmt.format(toMs(overview.nextEvent.starts_at))}</span>
-              </button>
-            ) : (
-              <p className="mt-0.5 text-base font-semibold text-ink-900 dark:text-ink-50">{t('schedule.overview.noEvent')}</p>
-            )}
-          </div>
-          <div className={cn('rounded-2xl px-4 py-3', problems.length + unscheduled.length ? 'bg-rose-50 dark:bg-rose-500/10' : 'bg-emerald-50 dark:bg-emerald-500/10')}>
-            <p className={cn('text-xs font-medium', problems.length + unscheduled.length ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300')}>{t('schedule.overview.attention')}</p>
-            {problems.length + unscheduled.length ? (
-              <a href="#schedule-attention" className="mt-0.5 block text-base font-semibold text-rose-700 hover:underline dark:text-rose-200">{t('schedule.overview.attentionValue', { n: problems.length + unscheduled.length })}</a>
-            ) : (
-              <p className="mt-0.5 flex items-center gap-1.5 text-base font-semibold text-emerald-700 dark:text-emerald-200"><CheckCircle2 className="size-4" aria-hidden="true" />{t('schedule.overview.allGood')}</p>
-            )}
-          </div>
-        </div>
+        {/* Overview: one quiet line (today, the next event). Problems have their own banner. */}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600 dark:text-ink-300">
+          <span className="font-semibold text-ink-900 dark:text-white">{t('schedule.overview.today')}:</span>
+          <span>{overview.todayMinutes ? t('schedule.overview.todayValue', { time: dur(overview.todayMinutes), n: overview.todayTasks }) : t('schedule.overview.todayFree')}</span>
+          <span className="text-ink-300 dark:text-ink-600" aria-hidden="true">·</span>
+          <span className="font-semibold text-ink-900 dark:text-white">{t('schedule.overview.nextEvent')}:</span>
+          {overview.nextEvent ? (
+            <button type="button" className="min-w-0 truncate text-start hover:underline" onClick={() => setSelectedEventId(overview.nextEvent.id)}>
+              {overview.nextEvent.title} <span className="text-ink-500 dark:text-ink-400">({dateFmt.format(toMs(overview.nextEvent.starts_at))})</span>
+            </button>
+          ) : (
+            <span>{t('schedule.overview.noEvent')}</span>
+          )}
+        </p>
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -676,16 +697,6 @@ export default function SmartPlanner({
                 {t('planner.includeOthers')}
               </label>
             )}
-            <label className="flex items-center gap-2 text-xs text-ink-600 dark:text-ink-300" title={t(`schedule.style.${data.style}.hint`)}>
-              {t('schedule.style.label')}
-              <Select
-                aria-label={t('schedule.style.label')}
-                className="w-auto!"
-                value={data.style}
-                onChange={async (e) => notifyPreferenceSave(await data.setStyle(e.target.value))}
-                options={PLAN_STYLES.map((s) => ({ value: s, label: t(`schedule.style.${s}`) }))}
-              />
-            </label>
             <SegmentedControl
               size="sm"
               label={t('planner.view.label')}
@@ -708,14 +719,44 @@ export default function SmartPlanner({
             <Button size="sm" variant="secondary" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>{t('schedule.update')}</Button>
           </div>
         )}
-        {severeCount > 0 && (
-          <a
-            href="#schedule-attention"
-            className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100/70 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
-          >
-            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-            {t('schedule.problemBanner', { n: severeCount })}
-          </a>
+        {problems.length > 0 && (
+          <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm dark:border-ink-800 dark:bg-ink-900">
+            <button
+              type="button"
+              onClick={() => setProblemsOpen((v) => !v)}
+              aria-expanded={problemsOpen}
+              className="flex w-full items-center gap-3 px-3.5 py-2.5 text-start transition hover:bg-ink-50/70 dark:hover:bg-ink-800/40"
+            >
+              <span className={cn('grid size-8 shrink-0 place-items-center rounded-xl', severeCount ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300')}>
+                <AlertTriangle className="size-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink-900 dark:text-white">{problems.length === 1 ? t('schedule.problemBannerOne') : t('schedule.problemBanner', { n: problems.length })}</span>
+                <span className="block text-xs text-ink-500 dark:text-ink-400">{t('schedule.problemHint')}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink-100 px-2.5 py-1 text-xs font-semibold text-ink-700 dark:bg-ink-800 dark:text-ink-200">
+                {problemsOpen ? t('schedule.problemHide') : t('schedule.problemShow')}
+                <ChevronDown className={cn('size-3.5 transition', problemsOpen && 'rotate-180')} aria-hidden="true" />
+              </span>
+            </button>
+            {problemsOpen && (
+              <ul className="divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800">
+                {problems.map((w, i) => (
+                  <li key={`${w.type}-${w.taskId || w.eventId}-${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => (w.taskId ? openTask(w.taskId) : w.eventId && setSelectedEventId(w.eventId))}
+                      className="group flex w-full items-center gap-3 px-3.5 py-2 text-start text-[13px] text-ink-700 transition hover:bg-ink-50 dark:text-ink-200 dark:hover:bg-ink-800/50"
+                    >
+                      <span className={cn('size-1.5 shrink-0 rounded-full', SEVERE.has(w.type) ? 'bg-rose-500' : 'bg-amber-500')} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">{problemText(w)}</span>
+                      <ChevronLeft className="size-4 shrink-0 text-ink-400 transition group-hover:text-brand-600 ltr:rotate-180" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
 
         {/* Timeline */}
@@ -764,17 +805,18 @@ export default function SmartPlanner({
         )}
         <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-500 dark:text-ink-400" aria-label={t('schedule.legend.label')}>
           <li className="flex items-center gap-1.5"><span className="size-3 rounded bg-ink-700 dark:bg-ink-600" aria-hidden="true" />{t('schedule.legend.event')}</li>
-          <li className="flex items-center gap-1.5"><span className="size-3 rounded border-s-[3px] border-brand-500 bg-brand-100 dark:bg-brand-500/25" aria-hidden="true" />{t('schedule.legend.task')}</li>
+          <li className="flex items-center gap-1.5"><span className="size-3 rounded border border-brand-300 bg-brand-100 dark:border-brand-500/40 dark:bg-brand-500/25" aria-hidden="true" />{t('schedule.legend.task')}</li>
           <li className="flex items-center gap-1.5"><Target className="size-3.5" aria-hidden="true" />{t('schedule.legend.prep')}</li>
           <li className="flex items-center gap-1.5"><span className="size-3 rounded bg-rose-100 dark:bg-rose-500/20" aria-hidden="true" />{t('schedule.legend.deadline')}</li>
+          <li className="flex items-center gap-1.5"><Users className="size-3.5" aria-hidden="true" />{t('schedule.legend.shared')}</li>
+          <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-rose-500" aria-hidden="true" />{t('schedule.legend.attention')}</li>
         </ul>
 
         {/* Events · Needs attention · Not scheduled */}
-        <div id="schedule-attention" className="grid scroll-mt-24 gap-5 border-t border-ink-100 pt-4 lg:grid-cols-3 dark:border-ink-800">
+        <div id="schedule-attention" className="grid scroll-mt-24 gap-5 border-t border-ink-100 pt-4 lg:grid-cols-2 dark:border-ink-800">
           <section aria-labelledby="schedule-events-h">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 id="schedule-events-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.events.title')}</h3>
-              <Button variant="ghost" size="sm" icon={CalendarPlus} disabled={readOnly} onClick={() => setEventForm({ open: true, event: null })}>{t('schedule.events.add')}</Button>
             </div>
             {upcomingEvents.length ? (
               <ul className="space-y-1.5">
@@ -802,31 +844,6 @@ export default function SmartPlanner({
               <p className="text-sm text-ink-500 dark:text-ink-400">{t('schedule.events.empty')}</p>
             )}
             {data.eventsError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('schedule.events.loadError')}</p>}
-          </section>
-
-          <section aria-labelledby="schedule-attention-h">
-            <h3 id="schedule-attention-h" className="mb-2 text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.attention.title')}</h3>
-            {problems.length ? (
-              <ul className="space-y-1">
-                {problems.map((w, i) => (
-                  <li key={`${w.type}-${w.taskId || w.eventId}-${i}`}>
-                    <button
-                      type="button"
-                      onClick={() => (w.taskId ? openTask(w.taskId) : w.eventId && setSelectedEventId(w.eventId))}
-                      className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-start text-xs hover:bg-ink-50 dark:hover:bg-ink-800/60"
-                    >
-                      <AlertTriangle className={cn('mt-0.5 size-3.5 shrink-0', SEVERE.has(w.type) ? 'text-rose-500' : 'text-amber-500')} aria-hidden="true" />
-                      <span className="text-ink-700 dark:text-ink-200">{problemText(w)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="flex items-center gap-2 text-sm text-ink-500 dark:text-ink-400">
-                <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
-                {t('schedule.attention.none')}
-              </p>
-            )}
           </section>
 
           <section aria-labelledby="schedule-unscheduled-h">

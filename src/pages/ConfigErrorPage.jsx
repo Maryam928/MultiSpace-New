@@ -7,7 +7,7 @@ import Card from '../components/ui/Card';
  */
 export default function ConfigErrorPage({ problem }) {
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-10">
+    <main className="grid min-h-[calc(100svh*var(--zoom-fix,1))] place-items-center px-4 py-10">
       <Card className="w-full max-w-xl sm:p-8">
         <span className="mb-4 grid size-12 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
           <TriangleAlert className="size-6" aria-hidden="true" />

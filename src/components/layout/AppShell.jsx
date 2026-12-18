@@ -58,7 +58,7 @@ export default function AppShell() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen app-shell--product">
+    <div className="min-h-[calc(100svh*var(--zoom-fix,1))] app-shell--product">
       {/* Desktop sidebar */}
       <aside
         className={cn(
@@ -91,7 +91,7 @@ export default function AppShell() {
         </div>
       )}
 
-      <div className={cn('min-h-screen transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[96px]' : 'lg:ps-[248px] 2xl:ps-[264px]')}>
+      <div className={cn('min-h-[calc(100svh*var(--zoom-fix,1))] transition-[padding] duration-300 ease-in-out', collapsed ? 'lg:ps-[96px]' : 'lg:ps-[248px] 2xl:ps-[264px]')}>
         <Topbar onOpenMenu={() => setDrawerOpen(true)} />
         <KeyboardShortcuts />
         <main className="mx-auto w-full max-w-[1600px] px-4 py-4 pb-24 sm:px-6 sm:py-5 sm:pb-24 lg:px-7 lg:py-6 lg:pb-10">

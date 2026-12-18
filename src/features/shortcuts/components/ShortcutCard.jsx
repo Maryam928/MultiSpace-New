@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ExternalLink, Pencil, Trash2, Globe, AppWindow, Bell } from 'lucide-react';
 import { getAccent } from '../../../lib/constants';
 import { getWorkspace } from '../../../data/sampleData';
@@ -295,6 +296,96 @@ export default function ShortcutCard({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Small one-line version of the app card for the Dashboard row: icon and name,
+ * with the same actions (open, mini window, new tab, notifications).
+ */
+export function ShortcutChip({ shortcut, onOpenViewer = null }) {
+  const Icon = APP_ICONS_MAP[shortcut.icon] || Globe;
+  const { accounts, unreadByApp } = useIntegrations();
+  const { t } = useT();
+  const appId = integrationIdForApp(shortcut);
+  const account = appId ? accounts[appId] : null;
+  const connected = account?.connection_status === 'active';
+  const unreadCount = appId ? unreadByApp[appId] || 0 : 0;
+  const [panelAt, setPanelAt] = useState(null);
+  const bellRef = useRef(null);
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    if (!panelAt) return undefined;
+    const close = (e) => {
+      if (bellRef.current?.contains(e.target) || panelRef.current?.contains(e.target)) return;
+      setPanelAt(null);
+    };
+    const onKey = (e) => e.key === 'Escape' && setPanelAt(null);
+    const onMove = () => setPanelAt(null);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
+  }, [panelAt]);
+
+  const open = () => (onOpenViewer ? onOpenViewer(shortcut) : openMiniWindow(shortcut.url, shortcut.name));
+  const toggleBell = (e) => {
+    e.stopPropagation();
+    if (panelAt) return setPanelAt(null);
+    const r = bellRef.current.getBoundingClientRect();
+    const width = 288;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - width / 2), window.innerWidth - width - 8);
+    setPanelAt({ left, bottom: window.innerHeight - r.top + 8, width });
+  };
+  const iconBtn = 'grid size-6 place-items-center rounded-md text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200';
+
+  return (
+    <div className="flex h-14 min-w-0 items-center gap-1 rounded-xl border border-ink-200 bg-white ps-2 pe-2 dark:border-ink-800 dark:bg-ink-900">
+      <button
+        type="button"
+        onClick={open}
+        title={shortcut.name}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pe-1 text-start focus-visible:outline-2 focus-visible:outline-brand-500"
+      >
+        <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-ink-100/70 p-2 dark:bg-ink-800">
+          <BrandAppIcon url={shortcut.url} name={shortcut.name} iconKey={shortcut.icon} fallbackIcon={Icon} className="size-5" />
+          {connected && <span className="absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-ink-900" title={account.account_name || account.account_email || ''} />}
+        </span>
+        <span className="min-w-0 truncate text-sm font-semibold text-ink-800 dark:text-ink-100">{shortcut.name}</span>
+      </button>
+      <span className="flex items-center">
+        <button
+          ref={bellRef}
+          type="button"
+          onClick={toggleBell}
+          aria-label={t('ui.app_notifications')}
+          title={t('ui.app_notifications')}
+          className={cn(iconBtn, 'relative text-amber-500', unreadCount === 0 && !panelAt && 'hidden')}
+        >
+          <Bell className="size-3.5" />
+          {unreadCount > 0 && (
+            <span className="absolute -top-1 -end-1 grid min-w-3.5 place-items-center rounded-full bg-rose-500 px-0.5 text-[9px] font-bold leading-3.5 text-white">{unreadCount > 9 ? '9+' : unreadCount}</span>
+          )}
+        </button>
+      </span>
+      {panelAt && createPortal(
+        <div
+          ref={panelRef}
+          className="fixed z-[80] overflow-hidden rounded-2xl border border-ink-200/90 bg-white shadow-2xl dark:border-ink-700 dark:bg-ink-900 animate-pop-in"
+          style={{ left: panelAt.left, bottom: panelAt.bottom, width: panelAt.width }}
+        >
+          <AppNotificationsPanel appId={appId} appName={shortcut.name} connected={connected} compact />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2, EyeOff } from 'lucide-react';
+import { ArrowUpRight, TriangleAlert, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import ProgressBar from '../../../components/ui/ProgressBar';
@@ -93,6 +93,17 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
   };
 
   const openCount = usage.todo + usage.in_progress;
+  const ownerName = (people?.owner?.display_name || '').trim().split(/\s+/)[0];
+  const isShared = Boolean(workspace.my_role && workspace.my_role !== 'owner');
+  const sharedLabel = !isShared ? null : ownerName
+    ? (isAr ? `مشتركة من ${ownerName}` : `Shared by ${ownerName}`)
+    : t('invites.shared');
+  const roleLabel = workspace.my_role === 'editor' ? t('invites.role.editor') : readOnly ? t('invites.role.viewer') : undefined;
+  const statParts = [
+    openCount > 0 && { key: 'open', text: isAr ? `${openCount} مفتوحة` : `${openCount} open` },
+    usage.files_count > 0 && { key: 'files', text: isAr ? `${usage.files_count} ${usage.files_count === 1 ? 'ملف' : 'ملفات'}` : `${usage.files_count} ${usage.files_count === 1 ? 'file' : 'files'}` },
+    usage.overdue > 0 && { key: 'overdue', danger: true, text: isAr ? `${usage.overdue} متأخرة` : `${usage.overdue} overdue` },
+  ].filter(Boolean);
 
   return (
     <Card
@@ -107,20 +118,23 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
         <WorkspaceIcon workspace={workspace} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="truncate text-base font-semibold tracking-tight text-ink-900 dark:text-white">{workspace.name}</h3>
-            {workspace.my_role && workspace.my_role !== 'owner' && <Badge tone="brand">{t('invites.shared')}</Badge>}
-            {workspace.my_role === 'editor' && <Badge tone="neutral">{t('invites.role.editor')}</Badge>}
-            {readOnly && <Badge tone="neutral">{t('invites.role.viewer')}</Badge>}
-            {workspace.is_isolated && (
-              <span title={t('spacePrefs.isolatedBadgeTip')}>
-                <Badge tone="neutral" icon={EyeOff}>{t('spacePrefs.isolatedBadge')}</Badge>
+            {/* Status is a small dot by the name (its meaning is in the tooltip). */}
+            <span className="flex min-w-0 max-w-full items-center gap-2">
+              {!isSuspended && (
+                <span title={processState.tip} aria-label={`${processState.label}: ${processState.tip}`} className={cn('size-2 shrink-0 cursor-help rounded-full', processState.dot)} />
+              )}
+              <h3 className="truncate text-base font-semibold tracking-tight text-ink-900 dark:text-white" title={workspace.name}>{workspace.name}</h3>
+            </span>
+            {isSuspended && (
+              <span title={processState.tip} className={cn('inline-flex cursor-help items-center gap-1.5 rounded-full px-2 py-[3px] text-[10px] font-semibold', processState.cls)}>
+                <span className={cn('size-[5px] rounded-full', processState.dot)} />{processState.label}
               </span>
             )}
+            {/* One label for a Space someone else owns: whose it is, with the role in the tooltip. */}
+            {sharedLabel && <span title={roleLabel}><Badge tone="brand">{sharedLabel}</Badge></span>}
           </div>
-          {!compact && (
-            <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-500 dark:text-ink-400">
-              {workspace.description || (isAr ? 'لا يوجد وصف.' : 'No description provided.')}
-            </p>
+          {!compact && workspace.description && (
+            <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-500 dark:text-ink-400">{workspace.description}</p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -200,35 +214,19 @@ export default function WorkspaceCard({ workspace, usage: suppliedUsage, people,
         </div>
       </div>
 
-      {/* Status: what is happening in this Space right now. */}
-      <div className="mt-3 flex items-center gap-3 border-t border-ink-100 pt-2.5 dark:border-ink-800">
-        <span
-          title={processState.tip}
-          aria-label={`${processState.label}: ${processState.tip}`}
-          className={cn('inline-flex cursor-help items-center gap-1.5 rounded-full px-2 py-[3px] text-[10px] font-semibold tracking-[0.04em]', processState.cls)}
-        >
-          <span className={cn('size-[5px] rounded-full', processState.dot)} />
-          {processState.label}
-        </span>
-      </div>
-
-      <div className="mt-2.5 grid grid-cols-3 gap-2">
-        <div className="cursor-help" title={isAr ? 'المهام المفتوحة (لسه ماخلصتش)' : 'Open tasks (not done yet)'}>
-          <p className="text-base leading-tight font-semibold text-ink-900 dark:text-white">{openCount}</p>
-          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'مهام مفتوحة' : 'open tasks'}</p>
-        </div>
-        <div className="cursor-help" title={isAr ? 'عدد الملفات' : 'Files'}>
-          <p className="text-base leading-tight font-semibold text-ink-900 dark:text-white">{usage.files_count}</p>
-          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'ملفات' : 'files'}</p>
-        </div>
-        {/* A plain count everyone understands, instead of a made-up "health" score. */}
-        <div className="cursor-help" title={isAr ? 'مهام فات ميعادها ولسه ماخلصتش' : 'Tasks past their deadline and not done'}>
-          <p className={cn('flex items-center gap-1 text-base leading-tight font-semibold', usage.overdue > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-ink-900 dark:text-white')}>
-            {usage.overdue > 0 && <TriangleAlert className="size-3.5" />}{usage.overdue}
-          </p>
-          <p className="text-[11px] text-ink-600 dark:text-ink-400">{isAr ? 'متأخرة' : 'overdue'}</p>
-        </div>
-      </div>
+      {/* One quiet line of counts; only what exists is shown, overdue in red. */}
+      <p className="mt-3 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-100 pt-3 text-[12.5px] text-ink-600 dark:border-ink-800 dark:text-ink-400">
+        {statParts.length === 0 ? (
+          <span className="text-ink-400 dark:text-ink-500">{isAr ? 'لا توجد مهام مفتوحة أو ملفات بعد' : 'No open tasks or files yet'}</span>
+        ) : statParts.map((part, i) => (
+          <span key={part.key} className="inline-flex items-center gap-2">
+            {i > 0 && <span className="text-ink-300 dark:text-ink-600" aria-hidden="true">·</span>}
+            <span className={cn('inline-flex items-center gap-1', part.danger && 'font-semibold text-rose-600 dark:text-rose-300')}>
+              {part.danger && <TriangleAlert className="size-3.5" />}{part.text}
+            </span>
+          </span>
+        ))}
+      </p>
 
       <div className="mt-auto flex items-center gap-3 pt-3">
         {/* Always the Space's own colour (the old map knew only 6 colours and fell back to the theme). */}

@@ -99,7 +99,7 @@ export function SpaceSchedulerPage() {
     setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));
     setSelectedTask(null);
     refreshWorkspaces(true);
-    toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+    toast({ title: t(nextStatus === 'done' ? 'tasks.toast.completed' : 'tasks.toast.reopened'), type: 'success' });
   };
 
   if (loading) {
@@ -620,7 +620,7 @@ export function SpaceDeadlinesPage() {
     setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));
     setSelected(null);
     refreshWorkspaces(true);
-    toast({ title: nextStatus === 'done' ? 'Task completed' : 'Task reopened', type: 'success' });
+    toast({ title: t(nextStatus === 'done' ? 'tasks.toast.completed' : 'tasks.toast.reopened'), type: 'success' });
   };
 
   const isReadOnly = workspace?.my_role === 'viewer' || Boolean(workspace?.is_readonly);
@@ -646,7 +646,7 @@ export function SpaceDeadlinesPage() {
     }
     setTasks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     refreshWorkspaces(true);
-    toast({ title: t('ui.task_updated'), description: `“${updated.title}” was updated.`, type: 'success' });
+    toast({ title: t('ui.task_updated'), description: t('tasks.toast.updatedHint', { title: updated.title }), type: 'success' });
     return { data: updated, error: null };
   };
 
@@ -662,8 +662,8 @@ export function SpaceDeadlinesPage() {
     toast({
       title: t('ui.task_moved_to_trash'),
       description: shared
-        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
-        : `“${task.title}” is hidden for you. Other members can still see it.`,
+        ? t('tasks.toast.trashedShared', { title: task.title })
+        : t('tasks.toast.trashedPersonal', { title: task.title }),
       type: 'info',
       action: {
         label: t('ui.undo'),

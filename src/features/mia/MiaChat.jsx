@@ -542,7 +542,8 @@ export default function MiaChat({ workspace, belowHeader = false }) {
       className={cn(
         'relative flex min-h-[26rem] overflow-hidden rounded-2xl border border-ink-200 bg-white lg:min-h-[30rem] dark:border-ink-800 dark:bg-ink-900',
         // A page header (or the space header and tabs) sits above the chat, so it is shorter.
-        belowHeader ? 'h-[calc(100dvh-20rem)] lg:h-[calc(100dvh-14.5rem)]' : 'h-[calc(100dvh-12rem)] lg:h-[calc(100dvh-7.5rem)]',
+        // --zoom-fix: on laptops the page is drawn smaller, so the window height is scaled back up.
+        belowHeader ? 'h-[calc(100dvh*var(--zoom-fix,1)-20rem)] lg:h-[calc(100dvh*var(--zoom-fix,1)-14.5rem)]' : 'h-[calc(100dvh*var(--zoom-fix,1)-12rem)] lg:h-[calc(100dvh*var(--zoom-fix,1)-7.5rem)]',
       )}
     >
       {historyOpen && (

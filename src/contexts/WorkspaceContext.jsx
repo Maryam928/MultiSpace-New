@@ -57,7 +57,8 @@ const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {
   const { user, session } = useAuth();
   const { toast } = useToast();
-  const { t } = useT();
+  const { t, lang } = useT();
+  const isAr = lang === 'ar';
   // False until the Space rows carry the shared suspension column (freeze migration).
   const sharedSuspensionRef = useRef(false);
 
@@ -277,7 +278,7 @@ export function WorkspaceProvider({ children }) {
       if (apiErr) {
         toast({
           title: t('ui.could_not_create_space'),
-          description: apiErr.message || 'Please check your inputs and try again.',
+          description: apiErr.message || (isAr ? 'راجع البيانات وحاول مرة أخرى.' : 'Please check your inputs and try again.'),
           type: 'error',
         });
         return { data: null, error: apiErr };
@@ -286,12 +287,12 @@ export function WorkspaceProvider({ children }) {
       setWorkspaces((prev) => [...prev, { ...data, my_role: 'owner' }]);
       toast({
         title: t('ui.space_created'),
-        description: `“${data.name}” is ready to use.`,
+        description: isAr ? `«${data.name}» جاهزة للاستخدام.` : `“${data.name}” is ready to use.`,
         type: 'success',
       });
       return { data, error: null };
     },
-    [user?.id, toast],
+    [user?.id, toast, t, isAr],
   );
 
   // Suspend (freeze for every member) / Resume. Owner only. Isolation is untouched.
@@ -414,8 +415,8 @@ export function WorkspaceProvider({ children }) {
       toast({
         title: t('ui.space_moved_to_trash'),
         description: apiRes.shared
-          ? `“${spaceName}” is hidden from all members and can be restored from your Trash.`
-          : `“${spaceName}” is hidden for you. Other members still see it.`,
+          ? (isAr ? `تم إخفاء «${spaceName}» عن كل الأعضاء، ويمكن استرجاعها من سلة المهملات.` : `“${spaceName}” is hidden from all members and can be restored from your Trash.`)
+          : (isAr ? `تم إخفاء «${spaceName}» من قائمتك فقط، وباقي الأعضاء ما زالوا يرونها.` : `“${spaceName}” is hidden for you. Other members still see it.`),
         type: 'info',
         action: {
           label: t('ui.undo'),
@@ -428,7 +429,7 @@ export function WorkspaceProvider({ children }) {
       });
       return { error: null };
     },
-    [user?.id, workspaces, toast, loadData],
+    [user?.id, workspaces, toast, loadData, t, isAr],
   );
 
   const respondToSpaceInvite = useCallback(
@@ -496,12 +497,12 @@ export function WorkspaceProvider({ children }) {
       setFiles((prev) => prev.filter((f) => f.workspace_id !== workspaceId));
       toast({
         title: t('ui.you_left_the_space'),
-        description: target?.name ? `“${target.name}” is no longer in your list.` : 'The space was removed from your list.',
+        description: target?.name ? (isAr ? `لم تعد «${target.name}» في قائمتك.` : `“${target.name}” is no longer in your list.`) : (isAr ? 'تمت إزالة المساحة من قائمتك.' : 'The space was removed from your list.'),
         type: 'success',
       });
       return { error: null };
     },
-    [workspaces, toast],
+    [workspaces, toast, t, isAr],
   );
 
   // Seed default starter spaces

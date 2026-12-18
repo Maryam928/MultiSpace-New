@@ -325,7 +325,7 @@ export default function CpuScheduler({
                   max={1440}
                   value={safeQuantum}
                   onChange={(e) => handleQuantumChange(e.target.value)}
-                  className="h-7 w-14 rounded-lg border border-ink-200 bg-white px-2 text-center font-mono text-xs font-bold text-ink-900 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-900 dark:text-white"
+                  className="h-7 w-14 rounded-lg border border-ink-200 bg-white px-2 text-center text-xs font-bold text-ink-900 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-900 dark:text-white"
                 />
                 <button
                   type="button"
@@ -344,7 +344,7 @@ export default function CpuScheduler({
                     type="button"
                     onClick={() => handleQuantumChange(preset)}
                     className={cn(
-                      'rounded-lg px-2 py-1 font-mono text-[11px] font-semibold transition',
+                      'rounded-lg px-2 py-1 text-[11px] font-semibold transition',
                       safeQuantum === preset
                         ? 'bg-brand-500 text-white'
                         : 'bg-white text-ink-600 ring-1 ring-ink-200/80 hover:bg-brand-50 dark:bg-ink-900 dark:text-ink-300 dark:ring-ink-700',
@@ -439,7 +439,7 @@ export default function CpuScheduler({
                       <span className="text-sm font-semibold text-ink-900 dark:text-white">
                         {t(`smartScheduler.algo.${key}.label`)}
                         {res.algorithm === 'Round Robin' && (
-                          <span className="ms-1.5 font-mono text-xs font-normal text-ink-400">
+                          <span className="ms-1.5 text-xs font-normal text-ink-400">
                             ({formatDurationLabel(res.timeQuantum, lang)})
                           </span>
                         )}
@@ -460,7 +460,7 @@ export default function CpuScheduler({
                         <dt className="text-[11px] text-ink-400">
                           {t('smartScheduler.compare.col.wait')}
                         </dt>
-                        <dd className="mt-0.5 font-mono text-sm font-bold text-brand-600 dark:text-brand-300">
+                        <dd className="mt-0.5 text-sm font-bold text-brand-600 dark:text-brand-300">
                           {formatDurationLabel(res.metrics.averageWaitingTime, lang)}
                         </dd>
                       </div>
@@ -468,7 +468,7 @@ export default function CpuScheduler({
                         <dt className="text-[11px] text-ink-400">
                           {t('smartScheduler.compare.col.turnaround')}
                         </dt>
-                        <dd className="mt-0.5 font-mono text-sm font-bold text-ink-800 dark:text-ink-100">
+                        <dd className="mt-0.5 text-sm font-bold text-ink-800 dark:text-ink-100">
                           {formatDurationLabel(res.metrics.averageTurnaroundTime, lang)}
                         </dd>
                       </div>
@@ -476,7 +476,7 @@ export default function CpuScheduler({
                         <dt className="text-[11px] text-ink-400">
                           {t('smartScheduler.compare.col.duration')}
                         </dt>
-                        <dd className="mt-0.5 font-mono text-sm font-bold text-ink-800 dark:text-ink-100">
+                        <dd className="mt-0.5 text-sm font-bold text-ink-800 dark:text-ink-100">
                           {formatDurationLabel(res.metrics.totalDuration, lang)}
                         </dd>
                       </div>
@@ -484,7 +484,7 @@ export default function CpuScheduler({
                         <dt className="text-[11px] text-ink-400">
                           {t('smartScheduler.compare.col.util')}
                         </dt>
-                        <dd className="mt-0.5 font-mono text-sm font-bold text-ink-800 dark:text-ink-100">
+                        <dd className="mt-0.5 text-sm font-bold text-ink-800 dark:text-ink-100">
                           {Math.round(res.metrics.cpuUtilization)}%
                         </dd>
                       </div>
@@ -621,7 +621,7 @@ export default function CpuScheduler({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-ink-300 bg-ink-100/70 px-2.5 py-1 text-xs text-ink-500 dark:border-ink-700 dark:bg-ink-800/50 dark:text-ink-400"
                       >
                         <span>{t('smartScheduler.timeline.idle')}</span>
-                        <span className="font-mono text-[11px]">
+                        <span className="text-[11px]">
                           {formatDurationLabel(seg.duration, lang)}
                         </span>
                       </span>
@@ -648,7 +648,7 @@ export default function CpuScheduler({
                           : 'cursor-default',
                       )}
                     >
-                      <span className="grid size-5 place-items-center rounded-md bg-brand-50 font-mono text-[11px] font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                      <span className="grid size-5 place-items-center rounded-md bg-brand-50 text-[11px] font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
                         {stepNum}
                       </span>
                       {!scoped && space && accent && (
@@ -660,7 +660,7 @@ export default function CpuScheduler({
                       <span className="max-w-[170px] truncate font-medium text-ink-800 dark:text-ink-100">
                         {seg.title}
                       </span>
-                      <span className="font-mono text-[11px] text-ink-400" dir="ltr">
+                      <span className="text-[11px] text-ink-400" dir="ltr">
                         {startStr} → {endStr}
                       </span>
                     </button>
@@ -742,25 +742,25 @@ export default function CpuScheduler({
                               )}
                             </td>
                           )}
-                          <td className="px-3 py-2 text-center font-mono text-ink-600 dark:text-ink-300">
+                          <td className="px-3 py-2 text-center text-ink-600 dark:text-ink-300">
                             {formatTimelineTime(task.arrivalTime, lang, startLabel)}
                           </td>
-                          <td className="px-3 py-2 text-center font-mono text-ink-600 dark:text-ink-300">
+                          <td className="px-3 py-2 text-center text-ink-600 dark:text-ink-300">
                             {formatDurationLabel(task.burstTime, lang)}
                           </td>
                           <td className="px-3 py-2 text-center">
                             <PriorityBadge priority={task.priority} compact />
                           </td>
-                          <td className="px-3 py-2 text-center font-mono text-ink-600 dark:text-ink-300">
+                          <td className="px-3 py-2 text-center text-ink-600 dark:text-ink-300">
                             {formatTimelineTime(task.startTime, lang, startLabel)}
                           </td>
-                          <td className="px-3 py-2 text-center font-mono text-ink-600 dark:text-ink-300">
+                          <td className="px-3 py-2 text-center text-ink-600 dark:text-ink-300">
                             {formatTimelineTime(task.completionTime, lang, startLabel)}
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-semibold text-brand-600 dark:text-brand-300">
+                          <td className="px-3 py-2 text-center font-semibold text-brand-600 dark:text-brand-300">
                             {formatDurationLabel(task.waitingTime, lang)}
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-semibold text-ink-700 dark:text-ink-200">
+                          <td className="px-3 py-2 text-center font-semibold text-ink-700 dark:text-ink-200">
                             {formatDurationLabel(task.turnaroundTime, lang)}
                           </td>
                         </tr>
@@ -918,7 +918,7 @@ function CurrentlyInProgressSection({ items, scoped, lang, t, onSelectTask }) {
 
               <div className="flex shrink-0 items-center gap-1.5">
                 {item.estimatedMinutes && (
-                  <span className="font-mono text-[11px] text-ink-500 dark:text-ink-400">
+                  <span className="text-[11px] text-ink-500 dark:text-ink-400">
                     {formatDurationLabel(item.estimatedMinutes, lang)}
                   </span>
                 )}
@@ -941,7 +941,7 @@ function MetricChip({ icon: Icon, label, value, hint, accent = false }) {
       </div>
       <p
         className={cn(
-          'mt-0.5 font-mono text-sm font-bold',
+          'mt-0.5 text-sm font-bold',
           accent ? 'text-brand-600 dark:text-brand-300' : 'text-ink-900 dark:text-white',
         )}
       >

@@ -49,7 +49,7 @@ export default function VersionTimeline({
   onMarkCurrent,
   onDelete,
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { toast } = useToast();
   const [downloadingId, setDownloadingId] = useState(null);
   const [restoringId, setRestoringId] = useState(null);
@@ -102,7 +102,7 @@ export default function VersionTimeline({
 
       toast({
         title: t('ui.download_started'),
-        description: `Downloading ${fileName}`,
+        description: fileName,
         type: 'success',
       });
     } catch (err) {
@@ -292,7 +292,7 @@ export default function VersionTimeline({
 
                 {v.snippet && (
                   <Badge tone="sky" icon={Code} className="text-xs">
-                    Snippet · {v.snippet_language || 'code'}
+                    {lang === 'ar' ? 'مقتطف' : 'Snippet'} · {v.snippet_language || 'code'}
                   </Badge>
                 )}
               </div>

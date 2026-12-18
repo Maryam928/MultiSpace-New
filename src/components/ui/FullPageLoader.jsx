@@ -18,7 +18,7 @@ export default function FullPageLoader({ label = 'Initializing MultiSpace…' })
   const text = ar ? (LABELS[label] || label) : label;
 
   return (
-    <div className="ms-loader relative grid min-h-screen place-items-center overflow-hidden px-4">
+    <div className="ms-loader relative grid min-h-[calc(100svh*var(--zoom-fix,1))] place-items-center overflow-hidden px-4">
       <div role="status" aria-live="polite" className="relative flex flex-col items-center">
         <span className="ms-loader__halo" aria-hidden="true" />
         <AnimatedLogo mode="loop" size={84} label={text} />

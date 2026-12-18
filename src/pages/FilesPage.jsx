@@ -18,7 +18,6 @@ import { FileGrid, FileTable, FileDropzone } from '../features/files/components/
 import {
   FolderBreadcrumb,
   FolderGrid,
-  SpaceFolderGrid,
   folderPath,
   FolderNameModal,
   DeleteFolderModal,
@@ -617,9 +616,7 @@ export default function FilesPage() {
                 </Button>
               )}
             </div>
-            {!searching && !scoped && !browseSpaceId && (
-              <SpaceFolderGrid spaces={workspaces} files={files} onOpen={openSpace} />
-            )}
+            {/* Spaces are opened from "Space folders" in the side panel; no second copy here. */}
             {inFolderView && (
               <FolderGrid
                 folders={childFolders}

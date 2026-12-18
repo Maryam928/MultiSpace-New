@@ -185,7 +185,7 @@ export default function SpaceOverviewPage() {
       return { error: friendly, reported: true };
     }
     await reload();
-    toast({ title: t('ui.task_updated'), description: `“${updated.title}” was updated.`, type: 'success' });
+    toast({ title: t('ui.task_updated'), description: t('tasks.toast.updatedHint', { title: updated.title }), type: 'success' });
     return { data: updated, error: null };
   };
   const handleConfirmDelete = async (task) => {
@@ -200,8 +200,8 @@ export default function SpaceOverviewPage() {
     toast({
       title: t('ui.task_moved_to_trash'),
       description: shared
-        ? `“${task.title}” is hidden from all members and can be restored from your Trash.`
-        : `“${task.title}” is hidden for you. Other members can still see it.`,
+        ? t('tasks.toast.trashedShared', { title: task.title })
+        : t('tasks.toast.trashedPersonal', { title: task.title }),
       type: 'info',
       action: {
         label: t('ui.undo'),

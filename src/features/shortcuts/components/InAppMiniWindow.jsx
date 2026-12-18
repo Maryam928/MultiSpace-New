@@ -117,7 +117,7 @@ export default function InAppMiniWindow({ app, onClose, workspaceName = '' }) {
         'fixed z-50 flex flex-col overflow-hidden rounded-3xl border border-ink-300/80 bg-white/95 shadow-2xl backdrop-blur-2xl transition-all duration-300 dark:border-ink-700/80 dark:bg-ink-900/95',
         windowState === 'expanded'
           ? 'inset-3 sm:inset-6'
-          : 'bottom-4 end-4 h-[min(650px,calc(100vh-2rem))] w-[calc(100vw-2rem)] sm:w-[740px] md:w-[860px]',
+          : 'bottom-4 end-4 h-[min(650px,calc(100vh*var(--zoom-fix,1)-2rem))] w-[calc(100vw-2rem)] sm:w-[740px] md:w-[860px]',
       )}
     >
       {/* Titlebar */}

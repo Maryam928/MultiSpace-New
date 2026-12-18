@@ -141,7 +141,7 @@ export default function GanttChart({
                     : t('smartScheduler.timeline.idleDesc')}
                 </span>
               </div>
-              <span className="font-mono font-semibold text-ink-700 dark:text-ink-200" dir="ltr">
+              <span className="font-semibold text-ink-700 dark:text-ink-200" dir="ltr">
                 {formatTimelineTime(hoveredSeg.start, lang, startLabel)} →{' '}
                 {formatTimelineTime(hoveredSeg.end, lang, startLabel)} (
                 {formatDurationLabel(hoveredSeg.duration, lang)})
@@ -170,7 +170,7 @@ export default function GanttChart({
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="font-mono font-semibold text-brand-600 dark:text-brand-300" dir="ltr">
+                <span className="font-semibold text-brand-600 dark:text-brand-300" dir="ltr">
                   {formatTimelineTime(hoveredSeg.start, lang, startLabel)} →{' '}
                   {formatTimelineTime(hoveredSeg.end, lang, startLabel)} (
                   {formatDurationLabel(hoveredSeg.duration, lang)})
@@ -190,7 +190,7 @@ export default function GanttChart({
               <Clock className="size-3.5 text-brand-500" />
               <span>{t('smartScheduler.timeline.subtitle')}</span>
             </span>
-            <span className="hidden font-mono text-[11px] sm:inline" dir="ltr">
+            <span className="hidden text-[11px] sm:inline" dir="ltr">
               {startLabel} → {formatDurationLabel(totalDuration, lang)}
             </span>
           </div>
@@ -251,7 +251,7 @@ export default function GanttChart({
                       <span className="truncate text-[11px] font-medium">
                         {t('smartScheduler.timeline.idle')}
                       </span>
-                      <span className="truncate font-mono text-[10px] opacity-85">
+                      <span className="truncate text-[10px] opacity-85">
                         {durationText}
                       </span>
                     </div>
@@ -304,7 +304,7 @@ export default function GanttChart({
                       </div>
 
                       {/* Start -> Finish & Duration */}
-                      <div className="flex w-full items-center justify-between gap-1 text-[10px] font-mono text-ink-500 dark:text-ink-400">
+                      <div className="flex w-full items-center justify-between gap-1 text-[10px] text-ink-500 dark:text-ink-400">
                         <span className="truncate">
                           {startText} → {endText}
                         </span>
@@ -330,7 +330,7 @@ export default function GanttChart({
                   className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
                 >
                   <span className="h-1.5 w-px bg-ink-300 dark:bg-ink-600" />
-                  <span className="mt-0.5 whitespace-nowrap font-mono text-[11px] font-medium text-ink-500 dark:text-ink-400">
+                  <span className="mt-0.5 whitespace-nowrap text-[11px] font-medium text-ink-500 dark:text-ink-400">
                     {formatTimelineTime(tick, lang, startLabel)}
                   </span>
                 </div>
