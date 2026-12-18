@@ -334,17 +334,43 @@ export default function DashboardPage() {
         <StatCard className="dashboard-stat" icon={LayoutGrid} label={ar ? 'المساحات النشطة' : 'Active spaces'} value={String(activeWorkspaces.length)} hint={ar ? 'كل المساحات متزامنة' : 'All spaces in sync'} tone="brand" />
         <StatCard className="dashboard-stat dashboard-stat--positive" icon={TrendingUp} label={ar ? 'مكتملة' : 'Completed'} value={String(completedThisWeek)} hint={ar ? `هذا الأسبوع · ${done.length} إجمالاً` : `This week · ${done.length} overall`} tone="brand" />
         <StatCard className="dashboard-stat" icon={Flame} label={ar ? 'سلسلة الأيام' : 'Day streak'} value={String(streakCount)} hint={ar ? (streakCount === 1 ? 'يوم متواصل' : 'أيام متواصلة') : (streakCount === 1 ? 'day in a row' : 'days in a row')} tone="brand" />
-        <div className="relative">
+        {/* The goal is edited in place: the number itself becomes the field and the
+            pencil turns into a tick. Enter or the tick saves, Escape cancels. */}
+        <form
+          className="relative"
+          onSubmit={(e) => { e.preventDefault(); if (goalDraft !== null) saveGoal(goalDraft); }}
+        >
           <StatCard
             className="dashboard-stat h-full"
             icon={Target}
             label={ar ? 'هدف مهام اليوم' : "Today's tasks goal"}
             value={`${goal.done}/${goal.goal}`}
-            hint={goalDraft === null ? (ar ? `${goal.percent}% منجز` : `${goal.percent}% done`) : null}
+            valueNode={goalDraft === null ? undefined : (
+              <span className="inline-flex items-baseline">
+                {goal.done}/
+                <label className="sr-only" htmlFor="dashboard-goal">{ar ? 'عدد المهام المطلوب إنجازها اليوم' : 'Tasks to complete today'}</label>
+                <input
+                  id="dashboard-goal"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={50}
+                  autoFocus
+                  onFocus={(e) => e.target.select()}
+                  value={goalDraft}
+                  onChange={(e) => setGoalDraft(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  onKeyDown={(e) => { if (e.key === 'Escape') setGoalDraft(null); }}
+                  style={{ width: `${Math.max(String(goalDraft).length, 1) + 0.3}ch` }}
+                  className="ms-goal-input m-0 border-0 bg-transparent p-0 text-2xl font-semibold tracking-tight text-ink-900 caret-brand-600 outline-none dark:text-white"
+                />
+              </span>
+            )}
+            hint={ar ? `${goal.percent}% منجز` : `${goal.percent}% done`}
             tone="brand"
           />
           {goalDraft === null ? (
             <button
+              key="edit-goal"
               type="button"
               onClick={() => setGoalDraft(String(goal.goal))}
               className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg text-ink-400 transition hover:bg-ink-100 hover:text-ink-700 dark:hover:bg-ink-800 dark:hover:text-ink-200"
@@ -354,28 +380,17 @@ export default function DashboardPage() {
               <Pencil className="size-3.5" />
             </button>
           ) : (
-            <form
-              className="absolute inset-x-3 bottom-3 flex items-center gap-1.5"
-              onSubmit={(e) => { e.preventDefault(); saveGoal(goalDraft); }}
+            <button
+              key="save-goal"
+              type="submit"
+              className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg bg-brand-600 text-white transition hover:bg-brand-700 dark:bg-brand-500"
+              aria-label={ar ? 'حفظ الهدف' : 'Save goal'}
+              title={ar ? 'حفظ الهدف' : 'Save goal'}
             >
-              <label className="sr-only" htmlFor="dashboard-goal">{ar ? 'عدد المهام المطلوب إنجازها اليوم' : 'Tasks to complete today'}</label>
-              <input
-                id="dashboard-goal"
-                type="number"
-                min={1}
-                max={50}
-                autoFocus
-                value={goalDraft}
-                onChange={(e) => setGoalDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Escape') setGoalDraft(null); }}
-                className="h-7 w-16 rounded-md border border-ink-200 bg-white px-2 text-xs text-ink-900 focus:border-brand-400 focus:outline-none dark:border-ink-700 dark:bg-ink-950 dark:text-white"
-              />
-              <button type="submit" className="grid size-7 place-items-center rounded-md bg-brand-600 text-white hover:bg-brand-700 dark:bg-brand-500" aria-label={ar ? 'حفظ الهدف' : 'Save goal'}>
-                <Check className="size-3.5" />
-              </button>
-            </form>
+              <Check className="size-3.5" />
+            </button>
           )}
-        </div>
+        </form>
       </section>
 
       <div className="grid grid-cols-1 gap-5 items-start xl:grid-cols-[minmax(0,1fr)_356px]">

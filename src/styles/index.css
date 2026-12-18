@@ -1523,3 +1523,8 @@ html[lang="ar"] { font-feature-settings: normal; }
   .dashboard-page .dashboard-hero .mt-7 { margin-top: 1rem; }
   .dashboard-page .dashboard-orbit { height: 190px; width: 400px; }
 }
+
+/* Inline goal editor on the dashboard: a plain number, no spinner arrows. */
+.ms-goal-input::-webkit-outer-spin-button,
+.ms-goal-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ms-goal-input { -moz-appearance: textfield; appearance: textfield; }
