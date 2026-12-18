@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, CalendarDays, Check, CircleCheck, Clock, Flam
 import { getAccent } from '../lib/constants';
 import Card, { CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import EmptyState from '../components/ui/EmptyState';
 import StatCard from '../components/ui/StatCard';
 import WorkspaceIcon from '../features/workspaces/components/WorkspaceIcon';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
@@ -443,12 +444,13 @@ export default function DashboardPage() {
           )}
         >
           {planRows.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-              <span className="grid size-11 place-items-center rounded-full bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"><CircleCheck className="size-5" /></span>
-              <p className="text-sm font-semibold text-ink-900 dark:text-white">{ar ? 'كل المهام منجزة' : 'You’re all caught up'}</p>
-              <p className="text-xs text-ink-500 dark:text-ink-400">{ar ? 'يمكن إضافة مهمة جديدة لليوم.' : 'Add a task to plan the rest of the day.'}</p>
-              <button type="button" onClick={() => setCreateOpen(true)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700"><Plus className="size-3.5" />{ar ? 'إضافة مهمة' : 'Add task'}</button>
-            </div>
+            <EmptyState
+              icon={ListTodo}
+              className="flex-1 rounded-none border-0"
+              title={ar ? 'لا توجد مهام مفتوحة' : 'No open tasks'}
+              description={ar ? 'يمكن إضافة مهمة جديدة لتخطيط اليوم.' : 'Add a task to plan the rest of your day.'}
+              action={<Button icon={Plus} onClick={() => setCreateOpen(true)}>{ar ? 'إضافة مهمة' : 'Add task'}</Button>}
+            />
           ) : (
             <ul className="divide-y divide-ink-100 dark:divide-ink-800">
               {planRows.map(({ task, kind, when }, index) => {
