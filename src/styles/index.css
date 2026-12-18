@@ -739,7 +739,8 @@ html.ms-theme-switching *::after {
   .dashboard-page .dashboard-orbit { inset-inline-end: -6rem; inset-block-start: 3.5rem; opacity: 0.58; }
 }
 .dashboard-page .dashboard-stat {
-  height: 86px;
+  min-height: 96px;
+  padding-block: 14px;
   border-radius: 12px !important;
 }
 .dashboard-page .dashboard-support-card {

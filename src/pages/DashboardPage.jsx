@@ -341,7 +341,7 @@ export default function DashboardPage() {
           onSubmit={(e) => { e.preventDefault(); if (goalDraft !== null) saveGoal(goalDraft); }}
         >
           <StatCard
-            className="dashboard-stat h-full"
+            className="dashboard-stat h-full pe-10"
             icon={Target}
             label={ar ? 'هدف مهام اليوم' : "Today's tasks goal"}
             value={`${goal.done}/${goal.goal}`}
