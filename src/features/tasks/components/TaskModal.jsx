@@ -1,4 +1,4 @@
-import { useState, useId, useEffect } from 'react';
+import { useState, useId, useEffect, useRef } from 'react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
@@ -9,6 +9,7 @@ import { useT } from '../../../contexts/LanguageContext';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { getMyAssignment, hasAssignees } from '../../../lib/taskAssignees';
 import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
+import { newRequestId, taskBase } from '../../../lib/taskSave';
 import AssigneeSelector from './AssigneeSelector';
 
 const TITLE_MAX = 200;
@@ -41,10 +42,19 @@ export default function TaskModal({
   onClose,
   workspaceId,
   defaultWorkspaceId = null,
-  initialTask = null,
+  initialTask: currentTask = null,
   workspaces = [],
   onSave,
 }) {
+  // One opening of the window = one snapshot of the task (a live update must not change the
+  // form or hide a conflict) and one request id (sending twice makes one task).
+  const openedRef = useRef({ key: null });
+  const openKey = open ? String(currentTask?.id || 'new') : null;
+  if (openedRef.current.key !== openKey) {
+    openedRef.current = { key: openKey, task: currentTask, requestId: openKey ? newRequestId() : null, overwrite: false };
+  }
+  const initialTask = open ? openedRef.current.task : currentTask;
+  const savingRef = useRef(false);
   const isEdit = Boolean(initialTask);
   const { user } = useAuth();
   const { t } = useT();
@@ -116,6 +126,7 @@ export default function TaskModal({
       }
       setError(null);
       setSubmitting(false);
+      savingRef.current = false;
     }
     // Only when the window opens: a later refresh of the spaces list must not wipe what was typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,6 +145,11 @@ export default function TaskModal({
   const canManageAssignees = Boolean(targetSpace) && !targetSpace.is_readonly && targetSpace.my_role !== 'viewer';
   // In a shared task only assignees have a personal estimate to edit.
   const estimateLocked = sharedMode && !mine;
+  // Focus can bring the remaining time down to 0. An estimate that was not touched is
+  // always valid and is not sent, so the other fields can still be edited.
+  const savedEstimate = isEdit ? (mine ? mine.estimated_minutes : initialTask.estimated_minutes ?? initialTask.estimatedMinutes) : null;
+  const estimateUntouched = savedEstimate !== null && savedEstimate !== undefined
+    && String(estimatedMinutes).trim() !== '' && Number(estimatedMinutes) === Number(savedEstimate);
 
   // A new space means new members: start again from "me".
   const changeWorkspace = (id) => {
@@ -149,6 +165,8 @@ export default function TaskModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // `submitting` reaches the button one render later; a second click can be faster.
+    if (savingRef.current) return;
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError(t('taskModal.err.title'));
@@ -163,7 +181,7 @@ export default function TaskModal({
       return;
     }
     const minutes = Number(estimatedMinutes);
-    if (!estimateLocked && (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX)) {
+    if (!estimateLocked && !estimateUntouched && (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX)) {
       setError(t('taskModal.err.minutes', { min: MINUTES_MIN, max: MINUTES_MAX }));
       return;
     }
@@ -197,6 +215,8 @@ export default function TaskModal({
     setSubmitting(true);
     setError(null);
 
+    const initialArrival = initialTask?.arrival_at || null;
+    const arrivalUntouched = isEdit && initialArrival && arrivalAt && arrivalAt === toLocalDatetimeString(initialArrival);
     const preservedPastArrival =
       isEdit &&
       !arrivalAt &&
@@ -224,20 +244,32 @@ export default function TaskModal({
       description: description.trim() || null,
       status: sharedMode ? sharedStatus : status,
       priority: Number(priority),
-      estimatedMinutes: estimateLocked ? Number(initialTask?.estimated_minutes) || 0 : minutes,
+      estimatedMinutes: estimateLocked || estimateUntouched ? undefined : minutes,
       ...(sharedMode
-        ? { myAssignment: mine ? { status: wantsCancel ? undefined : status, estimatedMinutes: minutes } : null }
+        ? { myAssignment: mine ? { status: wantsCancel || (!isCancelledTask && status === mine.status) ? undefined : status, estimatedMinutes: estimateUntouched ? undefined : minutes } : null }
         : {}),
       ...(canManageAssignees && assigneesChanged && assigneeIds.length ? { assigneeIds } : {}),
-      arrivalAt: arrivalAt
+      // The inputs have no seconds: an untouched date is sent back exactly as it was.
+      arrivalAt: arrivalUntouched
+        ? initialArrival
+        : arrivalAt
         ? new Date(arrivalAt).toISOString()
         : (preservedPastArrival || new Date().toISOString()),
-      deadline: deadline ? new Date(deadline).toISOString() : null,
+      deadline: keptDeadline ? initialTask.deadline : new Date(deadline).toISOString(),
+      ...(isEdit
+        ? { base: taskBase(initialTask), overwrite: openedRef.current.overwrite }
+        : { requestId: openedRef.current.requestId }),
     };
 
+    savingRef.current = true;
     try {
       const res = await onSave(payload, initialTask);
-      if (res?.error) {
+      if (res?.error?.code === 'task_conflict') {
+        // Saving again is now a choice: it replaces only the fields changed here.
+        openedRef.current.overwrite = true;
+        setError(t('taskModal.err.conflict'));
+        setSubmitting(false);
+      } else if (res?.error) {
         // Errors already shown as a toast by the page are not repeated inline.
         if (!res.reported) setError(res.error.message || t('taskModal.err.save'));
         setSubmitting(false);
@@ -247,6 +279,8 @@ export default function TaskModal({
     } catch (err) {
       setError(err.message || t('common.unexpected'));
       setSubmitting(false);
+    } finally {
+      savingRef.current = false;
     }
   };
 
@@ -360,8 +394,8 @@ export default function TaskModal({
             <Input
               id={estId}
               type="number"
-              min={MINUTES_MIN}
-              max={MINUTES_MAX}
+              min={estimateUntouched ? Math.min(MINUTES_MIN, Number(savedEstimate)) : MINUTES_MIN}
+              max={estimateUntouched ? Math.max(MINUTES_MAX, Number(savedEstimate)) : MINUTES_MAX}
               value={estimatedMinutes}
               onChange={(e) => setEstimatedMinutes(e.target.value)}
               disabled={estimateLocked}

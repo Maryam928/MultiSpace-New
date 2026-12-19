@@ -16,6 +16,7 @@ import {
   saveImportantEvent,
   unlinkPrepTask,
 } from '../../services/importantEvents.service';
+import { withoutSpaces } from '../../lib/spacePreferences';
 import { fetchAppFeed, listConnectedAccounts } from '../../services/integrations.service';
 import { getPlanningAvailability, savePlanningAvailability } from '../../services/planning.service';
 import {
@@ -34,12 +35,14 @@ import {
   diffBaseline,
   isValidBaseline,
   calendarViewToBusy,
+  checkPlacement,
   discardLegacyAvailability,
   hasStoredAvailability,
   importantEventsToBusy,
   loadAvailability,
   normalizeAvailability,
   PLAN_STYLES,
+  relocateBaseline,
   saveAvailability,
 } from '../../lib/planning';
 import { personalTaskView } from '../../lib/taskAssignees';
@@ -47,6 +50,7 @@ import { personalTaskView } from '../../lib/taskAssignees';
 const MAX_HORIZON_DAYS = 60;
 
 export function usePlanningData({
+  excludedSpaceIds = null,
   tasks = [],
   scoped = false,
   workspaceId = null,
@@ -125,7 +129,9 @@ export function usePlanningData({
   );
 
   // Important events -----------------------------------------------------------
-  const [events, setEvents] = useState([]);
+  const [allEvents, setEvents] = useState([]);
+  // The general schedule leaves out isolated and suspended Spaces: events like tasks.
+  const events = useMemo(() => withoutSpaces(allEvents, excludedSpaceIds), [allEvents, excludedSpaceIds]);
   const [eventsError, setEventsError] = useState(null);
   const eventRequestId = useRef(0);
   const loadEvents = useCallback(async () => {
@@ -392,6 +398,58 @@ export function usePlanningData({
     },
     [baselineKey, readOnly],
   );
+  /**
+   * Times the user chooses. checkPins says whether they can be saved (nothing is
+   * written); placePins saves them and drops the ones they replace. New times are
+   * saved first, so a failed save never loses the old one.
+   */
+  const checkPins = useCallback(
+    (adds, removeIds = [], moves = []) => checkPlacement(
+      tasks,
+      { ...planOptions, now: Date.now(), keepBlocks: baseline ? baselineKeepBlocks(relocateBaseline(baseline, moves), now) : [] },
+      adds,
+      removeIds,
+    ),
+    [tasks, planOptions, baseline, now],
+  );
+  const placePins = useCallback(async (adds, removeIds = [], moves = []) => {
+    const gone = new Set(removeIds.map(String));
+    const sameSlot = (p) => adds.some((a) => String(a.taskId) === String(p.task_id) && Date.parse(a.start) === Date.parse(p.starts_at));
+    // Already fixed at exactly this start (only its length changes): it has to go first.
+    const first = pins.filter((p) => gone.has(String(p.id)) && sameSlot(p));
+    const saved = [];
+    const restore = async () => {
+      for (const p of saved) await unpinBlock(p.id);
+      const back = [];
+      for (const p of first) {
+        const res = await pinBlock({ taskId: p.task_id, workspaceId: p.workspace_id, start: p.starts_at, end: p.ends_at });
+        if (res.data) back.push(res.data);
+      }
+      if (first.length) setPins((old) => [...old.filter((p) => !first.some((f) => f.id === p.id)), ...back]);
+    };
+    for (const p of first) {
+      const res = await unpinBlock(p.id);
+      if (res.error) return { error: res.error };
+    }
+    for (const a of adds) {
+      const res = await pinBlock(a);
+      if (res.error || !res.data) {
+        await restore();
+        return { error: res.error || new Error('Not available') };
+      }
+      saved.push(res.data);
+    }
+    const kept = new Set();
+    for (const id of gone) {
+      if (first.some((p) => String(p.id) === id)) continue;
+      const res = await unpinBlock(id);
+      if (res.error) kept.add(id);
+    }
+    setPins((old) => [...old.filter((p) => !gone.has(String(p.id)) || kept.has(String(p.id))), ...saved]);
+    if (baseline && moves.length) storeBaseline(relocateBaseline(baseline, moves));
+    return { error: null };
+  }, [pins, baseline, storeBaseline]);
+
   /** Accept what is shown now (keeps steady blocks). */
   const acceptPlan = useCallback(() => storeBaseline(createBaseline(plan, personalTasks, Date.now())), [storeBaseline, plan, personalTasks]);
   /** Throw away the accepted plan and accept a freshly computed one. */
@@ -425,6 +483,8 @@ export function usePlanningData({
     removeDependency,
     pin,
     unpin,
+    checkPins,
+    placePins,
     acceptPlan,
     replanFromScratch,
     availability,

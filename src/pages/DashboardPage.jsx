@@ -21,7 +21,7 @@ import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { useFocus } from '../contexts/FocusContext';
 import { OnboardingWelcome, GettingStarted } from '../features/onboarding/Onboarding';
-import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, updateMyTaskAssignment } from '../services/tasks.service';
+import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, taskErrorMessage, updateMyTaskAssignment } from '../services/tasks.service';
 import { hasAssignees, isTaskAssignee, myActiveTasks, personalTaskView } from '../lib/taskAssignees';
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
 import { listImportantEvents, listEventPrepLinks } from '../services/importantEvents.service';
@@ -159,10 +159,12 @@ export default function DashboardPage() {
         arrivalAt: data.arrivalAt,
         assigneeIds: data.assigneeIds,
         myAssignment: data.myAssignment,
+        base: data.base,
+        overwrite: data.overwrite,
       });
       if (apiErr) {
         const friendly = friendlyTaskError(apiErr);
-        toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
+        toast({ title: t('ui.could_not_update_task'), description: taskErrorMessage(friendly, t), type: 'error' });
         return { error: friendly, reported: true };
       }
       await refreshWorkspaces(true);
@@ -190,10 +192,11 @@ export default function DashboardPage() {
       arrivalAt: data.arrivalAt,
       assigneeIds: data.assigneeIds,
       myAssignment: data.myAssignment,
+      requestId: data.requestId,
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: t('ui.could_not_create_task'), description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_create_task'), description: taskErrorMessage(friendly, t), type: 'error' });
       return { error: friendly, reported: true };
     }
     await refreshWorkspaces(true);
@@ -235,7 +238,11 @@ export default function DashboardPage() {
       action: {
         label: t('ui.undo'),
         onClick: async () => {
-          await restoreTask(task.id, user.id);
+          const { error: restoreError } = await restoreTask(task.id, user.id);
+          if (restoreError) {
+            toast({ title: t('ui.could_not_restore_task'), description: restoreError.message, type: 'error' });
+            return;
+          }
           await refreshWorkspaces(true);
           toast({ title: t('ui.task_restored'), type: 'success' });
         },
@@ -340,7 +347,7 @@ export default function DashboardPage() {
       <section className="dashboard-hero relative isolate min-h-[244px] overflow-hidden rounded-2xl px-7 py-8 text-white sm:px-8">
         <img src={`${import.meta.env.BASE_URL}multispace-orbit.svg`} alt="" className="dashboard-orbit pointer-events-none absolute end-0 top-0 h-[180px] w-[315px] max-w-none opacity-55 sm:h-[250px] sm:w-[530px] sm:opacity-100" />
         <div className="ms-stagger relative z-10 max-w-2xl">
-          <p className="text-[11px] font-semibold text-[#dfcffa]">{dateLabel}</p>
+          <p className="text-[11px] font-semibold text-white/75">{dateLabel}</p>
           <h1 className="mt-4 flex flex-wrap items-baseline gap-x-4 text-4xl font-bold leading-[1.05] tracking-[-0.045em] sm:text-[50px]">
             {greeting(t)}, <span className="dashboard-hero-name">{firstName}</span>
           </h1>
@@ -423,7 +430,7 @@ export default function DashboardPage() {
             <button
               key="save-goal"
               type="submit"
-              className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg bg-brand-600 text-white transition hover:bg-brand-700 dark:bg-brand-500"
+              className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg bg-brand-600 text-on-brand transition hover:bg-brand-700 dark:bg-brand-500"
               aria-label={ar ? 'حفظ الهدف' : 'Save goal'}
               title={ar ? 'حفظ الهدف' : 'Save goal'}
             >
@@ -499,7 +506,7 @@ export default function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => { if (canAct) setActiveTask(task); navigate('/app/focus'); }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-[12.5px] font-semibold text-white transition hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-[12.5px] font-semibold text-on-brand transition hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400"
                     >
                       <Play className="size-3 fill-current rtl:rotate-180" />{ar ? 'بدء التركيز عليها' : 'Focus on it'}
                     </button>

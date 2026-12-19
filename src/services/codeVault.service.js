@@ -343,6 +343,12 @@ export async function uploadProjectVersion({
     return { data: null, error: new Error('Version tag or name is required (e.g. v1.0.0).') };
   }
 
+  // Checked before the upload; the database checks again when the version is saved.
+  const sameName = await supabase.from('code_versions').select('version_name').eq('project_id', projectId);
+  if ((sameName.data || []).some((v) => v.version_name.trim().toLowerCase() === trimmedVersion.toLowerCase())) {
+    return { data: null, error: Object.assign(new Error('This project already has a version with this name.'), { code: 'version_name_taken' }) };
+  }
+
   let storagePath = null;
   let fileSize = 0;
   let fileName = null;
@@ -386,7 +392,8 @@ export async function uploadProjectVersion({
     storage_path: storagePath,
     file_size: fileSize,
     file_name: fileName,
-    is_current: Boolean(makeCurrent),
+    // Made current in its own step below, together with clearing the old one.
+    is_current: false,
   };
 
   let dbResult = await supabase.from('code_versions').insert(row).select(VERSION_COLUMNS).single();
@@ -417,6 +424,9 @@ export async function uploadProjectVersion({
         /* ignore */
       }
     }
+    if (dbResult.error.hint === 'code_version_name_taken') {
+      return { data: null, error: Object.assign(new Error('This project already has a version with this name.'), { code: 'version_name_taken' }) };
+    }
     return {
       data: null,
       error: new Error(`Database error saving version: ${dbResult.error.message}`),
@@ -427,11 +437,14 @@ export async function uploadProjectVersion({
 
   // 3. If marked as current, update other versions and project pointer
   if (makeCurrent && newVersion?.id) {
-    await markVersionAsCurrent({
+    const marked = await markVersionAsCurrent({
       projectId,
       versionId: newVersion.id,
       userId,
     });
+    // The version itself is saved, so this is a warning, not a failed upload.
+    if (marked.error) return { data: newVersion, error: null, currentError: marked.error };
+    newVersion.is_current = true;
   }
 
   return { data: newVersion, error: null };
@@ -441,33 +454,29 @@ export async function uploadProjectVersion({
  * Marks a specific version as the current active version.
  * Does NOT overwrite previous versions; history is preserved.
  */
-export async function markVersionAsCurrent({ projectId, versionId, userId }) {
+export async function markVersionAsCurrent({ projectId, versionId }) {
   if (!supabase || !projectId || !versionId) {
     return { error: new Error('Missing project or version ID.') };
   }
 
   try {
-    // 1. Mark all versions of this project as not current
-    await supabase
-      .from('code_versions')
-      .update({ is_current: false })
-      .eq('project_id', projectId)
-      .eq('user_id', userId);
+    const res = await supabase.rpc('set_current_code_version', { p_version_id: versionId });
+    if (!res.error) return { error: null };
+    if (res.error.code !== 'PGRST202' && res.error.code !== '42883') return { error: res.error };
 
-    // 2. Mark target version as current
-    await supabase
-      .from('code_versions')
-      .update({ is_current: true })
-      .eq('id', versionId)
-      .eq('user_id', userId);
-
-    // 3. Update code_projects current_version_id
-    await supabase
-      .from('code_projects')
-      .update({ current_version_id: versionId, updated_at: new Date().toISOString() })
-      .eq('id', projectId)
-      .eq('user_id', userId);
-
+    // Older database: step by step, the new version first, stopping at the first problem.
+    const steps = [
+      () => supabase.from('code_versions').update({ is_current: true }).eq('id', versionId).select('id'),
+      () => supabase.from('code_versions').update({ is_current: false }).eq('project_id', projectId).neq('id', versionId),
+      () => supabase
+        .from('code_projects')
+        .update({ current_version_id: versionId, updated_at: new Date().toISOString() })
+        .eq('id', projectId),
+    ];
+    for (const step of steps) {
+      const done = await step();
+      if (done.error) return { error: done.error };
+    }
     return { error: null };
   } catch (err) {
     return { error: err };

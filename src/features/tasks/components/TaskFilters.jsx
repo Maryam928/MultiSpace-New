@@ -36,7 +36,7 @@ export default function TaskFilters({ filters, onChange, counts, view, onViewCha
               className={cn(
                 'inline-flex h-10 items-center gap-2 rounded-[10px] px-3.5 text-[13px] font-semibold transition',
                 view === value
-                  ? 'bg-brand-600 text-white'
+                  ? 'bg-brand-600 text-on-brand'
                   : 'border border-ink-200 bg-white text-ink-800 hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-200',
               )}
             >

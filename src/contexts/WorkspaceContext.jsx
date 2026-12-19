@@ -24,6 +24,7 @@ import {
 } from '../services/workspaces.service';
 import {
   getAllTasksForUser,
+  getTaskById,
   setTaskStatusForFocus,
   saveTaskFocusCheckpoint,
   finalizeTaskFocusSession,
@@ -43,13 +44,17 @@ import {
   withoutSpaces,
 } from '../lib/spacePreferences';
 import { hasAssignees, personalTaskView, withAssignment } from '../lib/taskAssignees';
+import { applyTaskChange } from '../lib/taskSave';
 import { createLoadGuard } from '../lib/loadGuard';
 import {
   ensureHiddenLoaded,
   getHiddenIds,
+  getTrash,
+  withoutTrashed,
   migrateLocalTrashOnce,
   processStorageCleanupJobs,
 } from '../services/hiddenItems.service';
+import { trashedTaskIds } from '../lib/trashFilter';
 import { leaveSpace, listMyInvites, respondToInvite, getLocalSpaceRole, setLocalSpaceRole } from '../services/invites.service';
 
 const WorkspaceContext = createContext(null);
@@ -64,6 +69,8 @@ export function WorkspaceProvider({ children }) {
 
   const [workspaces, setWorkspaces] = useState([]);
   const [tasks, setTasks] = useState([]);
+  // Tasks to treat as missing (in the Trash, or inside a trashed Space): links to them are ignored.
+  const [trashedTasks, setTrashedTasks] = useState(() => new Set());
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
   const [files, setFiles] = useState([]);
@@ -183,12 +190,14 @@ export function WorkspaceProvider({ children }) {
       }
 
       if (tasksRes.data) {
-        const trashTaskIds = getHiddenIds('task');
-        setTasks(tasksRes.data.filter((t) => !trashTaskIds.has(t.id)));
+        const visibleTasks = withoutTrashed('task', tasksRes.data);
+        setTasks(visibleTasks);
+        // Pages that keep their own list show the same rows, without a loading state.
+        if (isSilent) window.dispatchEvent(new CustomEvent('ms:tasks-reloaded', { detail: { tasks: visibleTasks } }));
+        setTrashedTasks(trashedTaskIds(tasksRes.data, getTrash()));
       }
       if (filesRes.data) {
-        const trashFileIds = getHiddenIds('file');
-        setFiles(filesRes.data.filter((f) => !trashFileIds.has(f.id)));
+        setFiles(withoutTrashed('file', filesRes.data));
       }
       // Retry any pending Storage removals in the background (durable outbox).
       processStorageCleanupJobs().catch(() => {});
@@ -226,8 +235,47 @@ export function WorkspaceProvider({ children }) {
         workspaceId: row.workspace_id,
       });
     };
+    // Task changes arrive in bursts (a save touches a task more than once): wait a moment,
+    // then read only those tasks. More than a few at once = read the whole list.
+    const pendingTasks = new Map();
+    let taskTimer = null;
+    let active = true;
+    const flushTasks = async () => {
+      taskTimer = null;
+      const batch = [...pendingTasks];
+      pendingTasks.clear();
+      if (batch.length > 10) { loadData(true); return; }
+      await Promise.all(batch.map(async ([id, deleted]) => {
+        const res = deleted ? { data: null } : await getTaskById(id);
+        // "No row" = deleted, moved to the Trash or no longer shared with me.
+        if (!active || (res.error && res.error.code !== 'PGRST116')) return;
+        const task = res.data && withoutTrashed('task', [res.data])[0];
+        const detail = { id, task: task || null, deleted: !task };
+        setTasks((prev) => applyTaskChange(prev, detail));
+        window.dispatchEvent(new CustomEvent('ms:task-changed', { detail }));
+      }));
+    };
+    const handleTask = (payload) => {
+      const id = payload.new?.id || payload.old?.id;
+      if (!id) return;
+      pendingTasks.set(String(id), payload.eventType === 'DELETE');
+      clearTimeout(taskTimer);
+      taskTimer = setTimeout(flushTasks, 800);
+    };
+    // On its own channel: a database that does not send task changes yet refuses the whole
+    // channel, and the ones below must keep working.
+    const taskChannel = supabase
+      .channel(`live-tasks:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, handleTask)
+      .subscribe();
     const channel = supabase
       .channel(`shared-visibility:${user.id}`)
+      .on('postgres_changes', {
+        // Deletions cannot be filtered by the server: only the key columns are sent.
+        event: 'DELETE', schema: 'public', table: 'workspace_members',
+      }, (payload) => {
+        if (payload.old?.user_id === user.id) loadData(true);
+      })
       .on('postgres_changes', {
         event: 'UPDATE', schema: 'public', table: 'workspace_members',
         filter: `user_id=eq.${user.id}`,
@@ -252,7 +300,28 @@ export function WorkspaceProvider({ children }) {
         announceChange({ kind: 'space', id: row.id, workspaceId: row.id, hidden: Boolean(row.is_archived) });
       })
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { active = false; clearTimeout(taskTimer); supabase.removeChannel(taskChannel); supabase.removeChannel(channel); };
+  }, [user?.id, loadData]);
+
+  // A live message can be missed (sleep, no network): read again when the person comes back.
+  const lastCatchUpRef = useRef(Date.now());
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const catchUp = () => {
+      if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      if (Date.now() - lastCatchUpRef.current < 30 * 1000) return;
+      lastCatchUpRef.current = Date.now();
+      loadData(true);
+    };
+    const onOnline = () => { lastCatchUpRef.current = 0; catchUp(); };
+    window.addEventListener('focus', catchUp);
+    document.addEventListener('visibilitychange', catchUp);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('focus', catchUp);
+      document.removeEventListener('visibilitychange', catchUp);
+      window.removeEventListener('online', onOnline);
+    };
   }, [user?.id, loadData]);
 
   // Create a new space
@@ -665,8 +734,9 @@ export function WorkspaceProvider({ children }) {
 
       const currentTask = tasksRef.current.find((t) => String(t.id) === String(finalizedFocus.taskId));
       if (!currentTask) {
-        // Task was deleted while session was active — clean up safely without creating orphaned records.
-        return { data: null, error: null, deleted: true, recorded: false };
+        // Not in this list: deleted, hidden, or no longer shared. The database knows which;
+        // a deleted task leaves no record, anything the person can still see keeps the time.
+        return finalizeTaskFocusSession(finalizedFocus, user?.id);
       }
 
       // Shared tasks wait for the database: only it knows everyone's progress.
@@ -713,6 +783,7 @@ export function WorkspaceProvider({ children }) {
       getSpace,
       getUsageFor,
       tasks,
+      trashedTasks,
       globalTasks,
       planningTasks,
       isolatedIds,
@@ -729,7 +800,7 @@ export function WorkspaceProvider({ children }) {
       finalizeFocusSession,
       dataUserId,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, trashedTasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

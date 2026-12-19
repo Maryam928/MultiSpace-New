@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { forgetShared, sharedRead } from '../lib/requestDedupe';
+import { ensureTrashLoaded, withoutTrashed } from './hiddenItems.service';
 
 const COLUMNS_LEGACY = 'id,user_id,workspace_id,title,description,starts_at,duration_minutes,impact,status,event_type,created_at,updated_at';
 const COLUMNS = `${COLUMNS_LEGACY},location,prep_lead_minutes`;
@@ -18,8 +19,13 @@ function isMissingTable(error, table) {
 }
 
 /** Identical reads made close together (several screens on one load) share one request. */
-export function listImportantEvents(workspaceId = null, userId = null) {
-  return sharedRead('important_events', [workspaceId, userId], () => fetchImportantEvents(workspaceId, userId));
+export async function listImportantEvents(workspaceId = null, userId = null) {
+  const [res] = await Promise.all([
+    sharedRead('important_events', [workspaceId, userId], () => fetchImportantEvents(workspaceId, userId)),
+    ensureTrashLoaded(),
+  ]);
+  // Events of a trashed Space wait there with it.
+  return res.data ? { ...res, data: withoutTrashed('event', res.data) } : res;
 }
 
 async function fetchImportantEvents(workspaceId = null, userId = null) {

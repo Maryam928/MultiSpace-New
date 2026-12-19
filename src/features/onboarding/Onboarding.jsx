@@ -141,7 +141,7 @@ export function OnboardingWelcome({ userId, firstName }) {
                   return (
                     <button key={u.id} type="button" onClick={() => pickUse(u)} aria-pressed={on}
                       className={cn('group flex items-start gap-3 rounded-xl border p-3.5 text-start transition', on ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10 dark:bg-brand-500/10' : 'border-ink-200 hover:border-ink-300 hover:bg-ink-50 dark:border-ink-700 dark:hover:bg-ink-800')}>
-                      <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg transition', on ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300')}>
+                      <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg transition', on ? 'bg-brand-600 text-on-brand' : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300')}>
                         <u.icon className="size-[18px]" weight="regular" />
                       </span>
                       <span>
@@ -202,7 +202,7 @@ export function OnboardingWelcome({ userId, firstName }) {
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-2.5">
                 <Button variant="secondary" onClick={finish}>{ar ? 'فتح الرئيسية' : 'Go to dashboard'}</Button>
-                <Link to="/app/focus" onClick={finish} className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700">
+                <Link to="/app/focus" onClick={finish} className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-on-brand transition hover:bg-brand-700">
                   <HourglassMedium className="size-4" weight="bold" />{ar ? 'بدء جلسة تركيز' : 'Start focusing'}
                 </Link>
               </div>

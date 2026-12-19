@@ -9,6 +9,8 @@ import {
   applyFinalizedFocusToTask,
   applyFocusCheckpointToTask,
 } from '../features/focus/focusTracking';
+import { changedFields } from '../lib/taskSave';
+import { fetchAllPages } from '../lib/fetchAllPages';
 import {
   friendlyTaskError,
   getMyAssignment,
@@ -210,11 +212,13 @@ function hydrateLegacyFocusRows(rows) {
 
 export async function getTasksForWorkspace(workspaceId) {
   if (!supabase || !workspaceId) return { data: [], error: null };
-  let res = await selectTasks((cols) => supabase
+  let res = await selectTasks((cols) => fetchAllPages((from, to) => supabase
     .from('tasks')
     .select(cols)
     .eq('workspace_id', workspaceId)
-    .order('created_at', { ascending: false }));
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to)));
 
   if (res.error && isMissingFocusColumnError(res.error)) {
     res = await supabase
@@ -230,10 +234,12 @@ export async function getTasksForWorkspace(workspaceId) {
 
 export async function getAllTasksForUser(userId) {
   if (!supabase || !userId) return { data: [], error: null };
-  let res = await selectTasks((cols) => supabase
+  let res = await selectTasks((cols) => fetchAllPages((from, to) => supabase
     .from('tasks')
     .select(cols)
-    .order('created_at', { ascending: false }));
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to)));
 
   if (res.error && isMissingFocusColumnError(res.error)) {
     res = await supabase
@@ -246,7 +252,51 @@ export async function getAllTasksForUser(userId) {
   return res.data ? { ...res, data: normalizeTaskRows(res.data) } : res;
 }
 
-export async function createTask({ userId, workspaceId, title, description, status, priority, estimatedMinutes, deadline, arrivalAt, assigneeIds }) {
+// "Available from" later than the deadline (the database refuses it too).
+function datesError(deadline, arrivalAt) {
+  if (!deadline || !arrivalAt) return null;
+  const arrivalMs = new Date(arrivalAt).getTime();
+  // A task that is available since (about) now can already be late; that is not a mistake.
+  if (arrivalMs <= Date.now() + 5 * 60 * 1000 || new Date(deadline).getTime() > arrivalMs) return null;
+  return Object.assign(new Error('The deadline must be after the "Available from" time.'), { code: 'task_dates_order' });
+}
+
+// Set once we know the database has no save_task yet.
+let saveTaskUnavailable = false;
+
+/**
+ * Creates or edits a task in ONE database step: fields, my own part and assignees are all
+ * saved or none is. Returns null when the database does not have save_task yet.
+ */
+async function saveTaskRpc({ taskId, fields, create = false, base = null, assigneeIds = null, myStatus = null, myEstimate = null }) {
+  if (saveTaskUnavailable) return null;
+  const call = (values) => supabase.rpc('save_task', {
+    p_task_id: taskId ?? null,
+    p_fields: values,
+    p_create: create,
+    p_base: base,
+    p_assignee_ids: assigneeIds,
+    p_my_status: myStatus,
+    p_my_estimate: myEstimate,
+  });
+  let res = await call(fields);
+  if (isMissingRpc(res.error)) {
+    saveTaskUnavailable = true;
+    return null;
+  }
+  // Compatibility: databases whose tasks_status_check expects 'canceled' (1 L).
+  if (res.error && shouldRetryCanceledStatus(res.error, fields.status)) {
+    const retry = await call({ ...fields, status: 'canceled' });
+    if (!retry.error) res = retry;
+  }
+  if (res.error) return { data: null, error: res.error };
+  const fresh = await getTaskById(res.data.id);
+  // The task IS saved: a failed re-read must not look like a failed save.
+  return fresh.data ? { data: fresh.data, error: null } : { data: normalizeTaskRow(res.data), error: null };
+}
+
+/** `requestId` is made once per form, so sending the same form again never makes a second task. */
+export async function createTask({ requestId = null, userId, workspaceId, title, description, status, priority, estimatedMinutes, deadline, arrivalAt, assigneeIds }) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
   const deadlineMs = deadline ? new Date(deadline).getTime() : NaN;
   if (!Number.isFinite(deadlineMs)) {
@@ -265,7 +315,23 @@ export async function createTask({ userId, workspaceId, title, description, stat
     deadline: new Date(deadlineMs).toISOString(),
     arrival_at: arrivalAt ? new Date(arrivalAt).toISOString() : new Date().toISOString(),
   };
+  const badDates = datesError(baseRow.deadline, baseRow.arrival_at);
+  if (badDates) return { data: null, error: badDates };
+  // The creator is assigned by default; anything else replaces that list.
+  const ids = [...new Set((assigneeIds || []).filter(Boolean).map(String))];
 
+  const saved = await saveTaskRpc({
+    taskId: requestId,
+    create: true,
+    fields: { ...baseRow, original_estimated_minutes: est },
+    assigneeIds: ids.length ? ids : null,
+  });
+  if (saved) {
+    if (saved.data?.id) setLocalOriginalEstimate(saved.data.id, est);
+    return saved;
+  }
+
+  // ── Older database (save_task not applied yet) ──
   let res = await supabase
     .from('tasks')
     .insert({ ...baseRow, original_estimated_minutes: est, focus_seconds: 0 })
@@ -293,11 +359,13 @@ export async function createTask({ userId, workspaceId, title, description, stat
     setLocalOriginalEstimate(res.data.id, est);
   }
 
-  // The creator is assigned by default; anything else replaces that list.
-  const ids = [...new Set((assigneeIds || []).filter(Boolean).map(String))];
   if (res.data?.id && !assigneesUnavailable && ids.length && !(ids.length === 1 && ids[0] === String(userId))) {
     const assigned = await setTaskAssignees(res.data.id, ids);
-    if (assigned.error) return { data: normalizeTaskRow(res.data), error: assigned.error, partial: true };
+    if (assigned.error) {
+      // Never leave a half-made task behind an error message.
+      await supabase.from('tasks').delete().eq('id', res.data.id);
+      return { data: null, error: assigned.error };
+    }
     return assigned;
   }
   if (res.data?.id && !assigneesUnavailable) {
@@ -308,6 +376,11 @@ export async function createTask({ userId, workspaceId, title, description, stat
   return res.data ? { ...res, data: normalizeTaskRow(res.data) } : res;
 }
 
+/**
+ * `patch.base` = the task as it was when the form opened (lib/taskSave taskBase). Fields equal
+ * to it are not sent, and a field somebody else changed meanwhile gives error code
+ * 'task_conflict'. `patch.overwrite` saves anyway, after the person was told.
+ */
 export async function updateTask(taskId, userId, patch) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
 
@@ -347,7 +420,31 @@ export async function updateTask(taskId, userId, patch) {
     const rawArr = patch.arrivalAt ?? patch.arrival_at;
     updates.arrival_at = rawArr ? new Date(rawArr).toISOString() : new Date().toISOString();
   }
+  if (updates.deadline && updates.arrival_at) {
+    const badDates = datesError(updates.deadline, updates.arrival_at);
+    if (badDates) return { data: null, error: badDates };
+  }
 
+  const { updated_at: _updatedAt, completed_at: _completedAt, ...sent } = updates;
+  const fields = changedFields(sent, patch.base);
+  const saved = await saveTaskRpc({
+    taskId,
+    fields,
+    base: patch.base && !patch.overwrite ? patch.base : null,
+    assigneeIds: Array.isArray(patch.assigneeIds) ? patch.assigneeIds : null,
+    myStatus: (sharedEdit && patch.myAssignment?.status) || null,
+    myEstimate: sharedEdit && patch.myAssignment?.estimatedMinutes !== undefined && patch.myAssignment?.estimatedMinutes !== null
+      ? Math.max(0, Math.round(Number(patch.myAssignment.estimatedMinutes) || 0))
+      : null,
+  });
+  if (saved) {
+    if (saved.data?.id && fields.original_estimated_minutes !== undefined) {
+      setLocalOriginalEstimate(saved.data.id, fields.original_estimated_minutes);
+    }
+    return saved;
+  }
+
+  // ── Older database (save_task not applied yet) ──
   let res = await supabase
     .from('tasks')
     .update(updates)

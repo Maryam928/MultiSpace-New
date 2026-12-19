@@ -4,7 +4,7 @@ import Badge from '../../../components/ui/Badge';
 import { getSuggestionsForSpaceType } from '../../../services/connectedApps.service';
 import { APP_ICONS_MAP } from './IconPicker';
 import BrandAppIcon from './BrandAppIcon';
-import { ACCENTS } from '../../../lib/constants';
+import { ACCENTS, accentKey } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 import { useT } from '../../../contexts/LanguageContext';
 
@@ -69,7 +69,7 @@ export default function SuggestedAppsBar({
         {suggestions.map((item) => {
           const added = isAlreadyAdded(item);
           const IconComp = APP_ICONS_MAP[item.icon] || APP_ICONS_MAP.globe;
-          const accent = ACCENTS[item.color] || ACCENTS.sky;
+          const accent = ACCENTS[accentKey(item.color)] || ACCENTS.sky;
 
           return (
             <div

@@ -11,7 +11,7 @@ import Button from '../components/ui/Button';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
-import { getTasksForWorkspace, updateTask, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
+import { getTasksForWorkspace, updateTask, softDeleteTask, restoreTask, friendlyTaskError, taskErrorMessage } from '../services/tasks.service';
 import { useToast } from '../contexts/ToastContext';
 import FileTypeIcon from '../features/files/components/FileTypeIcon';
 import ShortcutCard from '../features/shortcuts/components/ShortcutCard';
@@ -19,10 +19,11 @@ import InAppMiniWindow from '../features/shortcuts/components/InAppMiniWindow';
 import ProjectCard from '../features/codeVault/components/ProjectCard';
 import { TaskStatusChart } from '../features/resources/components/ResourceCharts';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
+import { useLiveTasks } from '../features/tasks/useLiveTasks';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { getFilesForWorkspace } from '../services/files.service';
-import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
+import { ensureHiddenLoaded, withoutTrashed } from '../services/hiddenItems.service';
 import { getAppsForWorkspace } from '../services/connectedApps.service';
 import { getProjectsForWorkspace } from '../services/codeVault.service';
 import { formatBytes, formatMinutes } from '../utils/format';
@@ -89,12 +90,10 @@ export default function SpaceOverviewPage() {
         ]);
 
         if (active) {
-          const hiddenTasks = getHiddenIds('task');
-          const hiddenFiles = getHiddenIds('file');
-          setTasks((tasksRes.data || []).filter((t) => !hiddenTasks.has(t.id)));
+          setTasks(withoutTrashed('task', tasksRes.data));
           // Normalize file shape if necessary
           setFiles(
-            (filesRes.data || []).filter((f) => !hiddenFiles.has(f.id)).map((f) => ({
+            withoutTrashed('file', filesRes.data).map((f) => ({
               ...f,
               name: f.file_name || f.name,
               size_bytes: f.file_size !== undefined ? f.file_size : f.size_bytes || 0,
@@ -145,6 +144,8 @@ export default function SpaceOverviewPage() {
     return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
   }, [workspace?.id]);
 
+  useLiveTasks({ workspaceId: workspace?.id || null, setTasks, setSelected: setSelectedTask });
+
   if (!workspace) return null;
 
   // Task actions from the details dialog (same services the Tasks tab uses).
@@ -178,10 +179,12 @@ export default function SpaceOverviewPage() {
       arrivalAt: data.arrivalAt,
       assigneeIds: data.assigneeIds,
       myAssignment: data.myAssignment,
+      base: data.base,
+      overwrite: data.overwrite,
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_update_task'), description: taskErrorMessage(friendly, t), type: 'error' });
       return { error: friendly, reported: true };
     }
     await reload();
@@ -206,7 +209,11 @@ export default function SpaceOverviewPage() {
       action: {
         label: t('ui.undo'),
         onClick: async () => {
-          await restoreTask(task.id, user.id);
+          const { error: restoreError } = await restoreTask(task.id, user.id);
+          if (restoreError) {
+            toast({ title: t('ui.could_not_restore_task'), description: restoreError.message, type: 'error' });
+            return;
+          }
           await reload();
           toast({ title: t('ui.task_restored'), type: 'success' });
         },

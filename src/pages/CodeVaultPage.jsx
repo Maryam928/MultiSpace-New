@@ -305,13 +305,17 @@ export default function CodeVaultPage() {
       makeCurrent,
     });
 
-    if (res?.error) return res;
+    if (res?.error) {
+      return res.error.code === 'version_name_taken' ? { ...res, error: new Error(t('vault.err.nameTaken')) } : res;
+    }
 
-    toast({
-      title: t('vault.toast.versionUploaded'),
-      description: t('vault.toast.versionUploadedHint', { name: versionName }),
-      type: 'success',
-    });
+    toast(res.currentError
+      ? { title: t('vault.toast.notCurrent'), description: res.currentError.message, type: 'error' }
+      : {
+          title: t('vault.toast.versionUploaded'),
+          description: t('vault.toast.versionUploadedHint', { name: versionName }),
+          type: 'success',
+        });
 
     await loadVersions();
     await loadProjects();

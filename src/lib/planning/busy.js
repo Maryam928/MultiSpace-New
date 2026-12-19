@@ -8,17 +8,24 @@ import { MINUTE_MS, toMs } from './time.js';
 
 const INACTIVE_EVENT_STATUSES = new Set(['cancelled', 'canceled', 'done', 'completed']);
 
-/** important_events rows -> busy intervals (starts_at + duration_minutes). */
+/** An event saved without a duration takes this long, on the board and in the plan. */
+export const DEFAULT_EVENT_MINUTES = 30;
+
+export function eventMinutes(event) {
+  const minutes = Number(event?.duration_minutes);
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_EVENT_MINUTES;
+}
+
+/** important_events rows -> busy intervals (starts_at + duration). */
 export function importantEventsToBusy(events = []) {
   const out = [];
   for (const event of Array.isArray(events) ? events : []) {
     if (!event || INACTIVE_EVENT_STATUSES.has(String(event.status || '').toLowerCase())) continue;
     const start = toMs(event.starts_at);
-    const minutes = Number(event.duration_minutes);
-    if (start === null || !Number.isFinite(minutes) || minutes <= 0) continue;
+    if (start === null) continue;
     out.push({
       start,
-      end: start + minutes * MINUTE_MS,
+      end: start + eventMinutes(event) * MINUTE_MS,
       source: 'important_event',
       id: event.id ?? null,
       title: event.title || '',

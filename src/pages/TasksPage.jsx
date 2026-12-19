@@ -16,10 +16,11 @@ import TaskCalendar from '../features/tasks/components/TaskCalendar';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
-import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
+import { ensureHiddenLoaded, withoutTrashed } from '../services/hiddenItems.service';
 import TrashBinModal from '../features/files/components/TrashBinModal';
 import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
+import { useLiveTasks } from '../features/tasks/useLiveTasks';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { withoutSpaces } from '../lib/spacePreferences';
@@ -94,7 +95,6 @@ export default function TasksPage() {
     setError(null);
     try {
       await ensureHiddenLoaded(user.id);
-      const trashIds = getHiddenIds('task');
       const res = scoped && workspaceId
         ? await getTasksForWorkspace(workspaceId, user.id)
         : await getAllTasksForUser(user.id);
@@ -102,8 +102,7 @@ export default function TasksPage() {
       if (res.error) {
         setError(res.error.message);
       } else {
-        const raw = res.data || [];
-        setTasks(raw.filter((t) => !trashIds.has(t.id)));
+        setTasks(withoutTrashed('task', res.data));
       }
     } catch (err) {
       setError(err.message || t('tasks.loadFailed'));
@@ -154,6 +153,8 @@ export default function TasksPage() {
     return () => window.removeEventListener('ms:task-focus-updated', onFocusUpdated);
   }, []);
 
+  useLiveTasks({ workspaceId: scoped ? workspaceId : null, setTasks, setSelected });
+
   const canManageTask = (task) => {
     const taskSpace = task?.workspace_id ? getSpace(task.workspace_id) : null;
     if (!taskSpace || taskSpace.is_readonly) return false;
@@ -193,6 +194,8 @@ export default function TasksPage() {
         arrivalAt: data.arrivalAt,
         assigneeIds: data.assigneeIds,
         myAssignment: data.myAssignment,
+        base: data.base,
+        overwrite: data.overwrite,
       });
 
       if (apiErr) {
@@ -229,6 +232,7 @@ export default function TasksPage() {
       arrivalAt: data.arrivalAt,
       assigneeIds: data.assigneeIds,
       myAssignment: data.myAssignment,
+      requestId: data.requestId,
     });
 
     if (apiErr) {
@@ -293,7 +297,11 @@ export default function TasksPage() {
       action: {
         label: t('common.undo'),
         onClick: async () => {
-          await restoreTask(task.id, user.id);
+          const { error: restoreError } = await restoreTask(task.id, user.id);
+          if (restoreError) {
+            toast({ title: t('ui.could_not_restore_task'), description: restoreError.message, type: 'error' });
+            return;
+          }
           fetchTasks();
           refreshWorkspaces(true);
           toast({ title: t('tasks.toast.restored'), type: 'success' });

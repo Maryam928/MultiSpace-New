@@ -359,7 +359,7 @@ export default function TrashBinModal({ open, onClose, onRestored, initialTab = 
                 onClick={() => setActiveTab(id)}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition',
-                  activeTab === id ? 'bg-brand-600 text-white' : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800',
+                  activeTab === id ? 'bg-brand-600 text-on-brand' : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800',
                 )}
               >
                 <Icon className="size-3.5" />

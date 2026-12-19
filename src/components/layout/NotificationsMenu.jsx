@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, CalendarClock, HardDrive, Sparkles, CheckCheck, AlertTriangle, UserPlus } from 'lucide-react';
 import Dropdown from '../ui/Dropdown';
 import IconButton from '../ui/IconButton';
+import { useAccountPreferences } from '../../contexts/AccountPreferences';
 import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { useIntegrations } from '../../contexts/IntegrationsContext';
 import { INTEGRATIONS } from '../../services/integrations.service';
@@ -14,7 +15,6 @@ import { cn } from '../../utils/cn';
 import { useScheduleAlerts } from '../../features/scheduler/useScheduleAlerts';
 
 const READ_KEY = 'ms-read-notifications';
-const NOTIF_PREFS_KEY = 'ms-notifications';
 
 function readIds() {
   try {
@@ -22,15 +22,6 @@ function readIds() {
     return raw ? new Set(JSON.parse(raw)) : new Set();
   } catch {
     return new Set();
-  }
-}
-
-function readPrefs() {
-  try {
-    const raw = localStorage.getItem(NOTIF_PREFS_KEY);
-    return raw ? { deadlines: true, storage: true, weekly: false, ...JSON.parse(raw) } : { deadlines: true, storage: true, weekly: false };
-  } catch {
-    return { deadlines: true, storage: true, weekly: false };
   }
 }
 
@@ -46,23 +37,23 @@ const TYPE_STYLE = {
  * Real Smart Notifications generated from live Supabase workspaces, tasks, deadlines, and storage usage.
  */
 export default function NotificationsMenu() {
-  const { workspaces, tasks, planningTasks, files, incomingInvites } = useWorkspaces();
+  const { workspaces, tasks, planningTasks, planningExcludedIds, files, incomingInvites } = useWorkspaces();
   const { notifications: appNotifications, markRead: markAppRead } = useIntegrations();
   const { lang, t } = useT();
   const isAr = lang === 'ar';
   const navigate = useNavigate();
 
   const [readSet, setReadSet] = useState(readIds);
-  const [deadlinePrefOn] = useState(() => readPrefs().deadlines);
+  const { notifications: prefs } = useAccountPreferences();
+  const deadlinePrefOn = prefs.deadlines;
   // Schedule alerts (Important Event preparation, impossible deadlines, conflicts,
   // work that no longer fits) follow the same "deadline reminders" preference.
   // Planning alerts follow the global plan: no isolated or suspended Spaces.
-  const scheduleAlerts = useScheduleAlerts(planningTasks, t, lang, deadlinePrefOn);
+  const scheduleAlerts = useScheduleAlerts(planningTasks, t, lang, deadlinePrefOn, planningExcludedIds);
 
   const spaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
 
   const items = useMemo(() => {
-    const prefs = readPrefs();
     const list = [];
     const now = new Date();
     const todayStr = now.toDateString();
@@ -132,7 +123,7 @@ export default function NotificationsMenu() {
     }));
 
     // Real notifications from connected accounts (Gmail, GitHub, Drive). Read state lives in the DB.
-    const fromApps = appNotifications.slice(0, 20).map((n) => {
+    const fromApps = appNotifications.map((n) => {
       // MultiSpace's own task notifications (assigned / everyone finished): translated here.
       if (n.app_id === 'multispace' && n.source_metadata?.kind === 'invite_accepted') {
         const meta = n.source_metadata;
@@ -335,7 +326,7 @@ export default function NotificationsMenu() {
                   {option.label}
                   {option.count > 0 && (
                     <span
-                      className={cn('min-w-4 rounded-full px-1 text-[10px] leading-4', active ? 'bg-brand-600 text-white' : 'bg-ink-200 text-ink-700 dark:bg-ink-700 dark:text-ink-100')}
+                      className={cn('min-w-4 rounded-full px-1 text-[10px] leading-4', active ? 'bg-brand-600 text-on-brand' : 'bg-ink-200 text-ink-700 dark:bg-ink-700 dark:text-ink-100')}
                       aria-label={t('notif.tabs.unread', { n: option.count })}
                     >
                       {option.count}
@@ -381,9 +372,9 @@ export default function NotificationsMenu() {
                         <span className={cn('block text-sm leading-tight', isRead ? 'text-ink-600 dark:text-ink-300' : 'font-semibold text-ink-900 dark:text-white')}>
                           {n.title}
                         </span>
-                        {n.subtitle && (
+                        {(n.subtitle || n.body) && (
                           <span className="mt-0.5 line-clamp-1 block text-xs text-ink-500 dark:text-ink-400">
-                            {n.subtitle}
+                            {n.subtitle || n.body}
                           </span>
                         )}
                         <span className="mt-0.5 block text-[11px] text-ink-400">

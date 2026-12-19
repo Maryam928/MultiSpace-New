@@ -13,6 +13,7 @@
  * `storage_cleanup_jobs` outbox (`processStorageCleanupJobs`).
  */
 import { supabase } from '../lib/supabase';
+import { dropTrashed } from '../lib/trashFilter';
 
 export const HIDDEN_TYPES = ['task', 'file', 'space'];
 
@@ -25,6 +26,16 @@ let cacheRequest = 0; // increases with every load; only the newest may fill the
 /** Hidden ids of one type for the current user (call ensureHiddenLoaded first). */
 export function getHiddenIds(type) {
   return new Set(cache[type] ? cache[type].keys() : []);
+}
+
+/** Every trashed id, by type. */
+export function getTrash() {
+  return { task: getHiddenIds('task'), file: getHiddenIds('file'), space: getHiddenIds('space') };
+}
+
+/** Rows without anything in the Trash (see lib/trashFilter). */
+export function withoutTrashed(type, rows) {
+  return dropTrashed(type, rows, getTrash());
 }
 
 export function isHidden(type, id) {
@@ -72,6 +83,13 @@ export async function ensureHiddenLoaded(userId, { force = false } = {}) {
   })();
   loading = pending;
   return pending;
+}
+
+/** Same, for readers that do not know the signed-in user's id. */
+export async function ensureTrashLoaded() {
+  if (!supabase) return { error: null };
+  const { data } = await supabase.auth.getSession();
+  return ensureHiddenLoaded(data?.session?.user?.id);
 }
 
 /** Checks the authoritative Space owner from the row visible to this member. */

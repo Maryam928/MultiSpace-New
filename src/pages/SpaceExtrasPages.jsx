@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Skeleton from '../components/ui/Skeleton';
 import { CalendarClock, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Clock, Plus, Pin, PinOff, Pencil, StickyNote, Smile } from 'lucide-react';
 import Card, { CardHeader } from '../components/ui/Card';
+import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import Spinner from '../components/ui/Spinner';
@@ -13,6 +14,7 @@ import TaskList from '../features/tasks/components/TaskList';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
+import { useLiveTasks } from '../features/tasks/useLiveTasks';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { getSpaceNotes, createSpaceNote, updateSpaceNote, deleteSpaceNote } from '../services/spaceNotes.service';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,7 +22,7 @@ import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { isSpaceSuspendedError } from '../services/spacePreferences.service';
-import { getTasksForWorkspace, updateTask, updateMyTaskAssignment, softDeleteTask, restoreTask, friendlyTaskError } from '../services/tasks.service';
+import { getTasksForWorkspace, updateTask, updateMyTaskAssignment, softDeleteTask, restoreTask, friendlyTaskError, taskErrorMessage } from '../services/tasks.service';
 import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
 import { hasAssignees, isTaskAssignee } from '../lib/taskAssignees';
 import { formatRelative } from '../utils/format';
@@ -75,6 +77,8 @@ export function SpaceSchedulerPage() {
     window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
     return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
   }, [workspaceId]);
+
+  useLiveTasks({ workspaceId, setTasks, setSelected: setSelectedTask });
 
   const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
   const canManageTask = (task) => {
@@ -180,6 +184,8 @@ export function SpaceNotesPage() {
   const [color, setColor] = useState('lavender');
   const [pinned, setPinned] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  // Somebody else changed this note after it was opened; the next save replaces their text.
+  const [overwriteNote, setOverwriteNote] = useState(false);
 
   const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
 
@@ -198,6 +204,7 @@ export function SpaceNotesPage() {
 
   const openCreate = () => {
     setEditingNote(null);
+    setOverwriteNote(false);
     setTitle('');
     setContent('');
     setEmoji('');
@@ -209,6 +216,7 @@ export function SpaceNotesPage() {
 
   const openEdit = (note) => {
     setEditingNote(note);
+    setOverwriteNote(false);
     setTitle(note.title || '');
     setContent(note.content || '');
     setEmoji(note.emoji || '');
@@ -233,12 +241,16 @@ export function SpaceNotesPage() {
     if (editingNote) {
       const changes = { title: cleanTitle, content: cleanContent, color, pinned, updated_at: nowIso };
       if (emoji || editingNote.emoji) changes.emoji = emoji || null;
-      const result = await updateSpaceNote(editingNote.id, changes, workspaceId, user?.id);
+      const result = await updateSpaceNote(editingNote.id, changes, workspaceId, user?.id, { base: overwriteNote ? null : editingNote.updated_at });
+      if (result.error?.code === 'note_conflict') {
+        setOverwriteNote(true);
+        return;
+      }
       if (result.error) {
         toast({ type: 'error', title: isAr ? 'تعذر تحديث الملاحظة' : 'Could not update note', description: isSpaceSuspendedError(result.error) ? t('spacePrefs.frozenError') : (result.error.message || (isAr ? 'يُرجى التحقق من الاتصال وصلاحيات المساحة.' : 'Check your connection and Space permissions.')) });
         return;
       }
-      setNotes((current) => current.map((n) => n.id === editingNote.id ? { ...n, ...changes } : n));
+      setNotes((current) => current.map((n) => n.id === editingNote.id ? { ...n, ...changes, ...result.data, emoji: result.data?.emoji || '' } : n));
       toast({ type: 'success', title: isAr ? 'تم تحديث الملاحظة' : 'Note updated' });
     } else {
       const result = await createSpaceNote(workspaceId, user?.id, { title: cleanTitle, content: cleanContent, ...(emoji ? { emoji } : {}), color, pinned, created_at: nowIso, updated_at: nowIso });
@@ -261,7 +273,8 @@ export function SpaceNotesPage() {
       toast({ type: 'error', title: isAr ? 'تعذر تحديث التثبيت' : 'Could not update pin', description: isSpaceSuspendedError(result.error) ? t('spacePrefs.frozenError') : undefined });
       return;
     }
-    setNotes((current) => current.map((n) => n.id === noteId ? { ...n, ...changes } : n));
+    // Pinning changes nothing else here: if somebody edited the text meanwhile, show their text.
+    setNotes((current) => current.map((n) => n.id === noteId ? { ...n, ...changes, ...result.data, emoji: result.data?.emoji || '' } : n));
   };
 
   const deleteNote = async (noteId) => {
@@ -418,6 +431,14 @@ export function SpaceNotesPage() {
         }
       >
         <form onSubmit={handleSave} className="space-y-4">
+          {overwriteNote && (
+            <Alert
+              tone="error"
+              title={isAr
+                ? 'حد تاني عدّل الملاحظة بعد ما اتفتحت. مفيش حاجة اتمسحت. الحفظ مرة تانية هيستبدل النص بتاعه.'
+                : 'Someone else changed this note after it was opened. Nothing was overwritten. Saving again replaces their text.'}
+            />
+          )}
           <div className="relative flex items-center gap-3 rounded-2xl border border-ink-200 bg-ink-50/70 p-3 dark:border-ink-700 dark:bg-ink-850/70">
             <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-white/80 bg-white text-2xl shadow-sm dark:border-ink-700 dark:bg-ink-900">
               {emoji || <Smile className="size-5 text-ink-400" />}
@@ -599,6 +620,8 @@ export function SpaceDeadlinesPage() {
     return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
   }, [workspaceId]);
 
+  useLiveTasks({ workspaceId, setTasks, setSelected });
+
   const withDeadlines = tasks
     .filter((tk) => tk.deadline || tk.due_at)
     .sort((a, b) => new Date(a.deadline || a.due_at) - new Date(b.deadline || b.due_at));
@@ -638,10 +661,12 @@ export function SpaceDeadlinesPage() {
       arrivalAt: data.arrivalAt,
       assigneeIds: data.assigneeIds,
       myAssignment: data.myAssignment,
+      base: data.base,
+      overwrite: data.overwrite,
     });
     if (error) {
       const friendly = friendlyTaskError(error);
-      toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_update_task'), description: taskErrorMessage(friendly, t), type: 'error' });
       return { error: friendly, reported: true };
     }
     setTasks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));

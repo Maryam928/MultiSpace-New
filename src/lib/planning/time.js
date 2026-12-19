@@ -66,10 +66,20 @@ export function zonedParts(ms, timeZone) {
 }
 
 /** Offset (ms) of a time zone from UTC at a given instant. */
+// Clocks only change on quarter hours, so one lookup serves each 15 minutes.
+const QUARTER_MS = 15 * MINUTE_MS;
+const offsetCache = new Map();
 function offsetAt(ms, timeZone) {
-  const p = zonedParts(ms, timeZone);
-  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  return asUtc - (ms - (ms % 1000));
+  const at = Math.floor(ms / QUARTER_MS) * QUARTER_MS;
+  const key = `${timeZone}|${at}`;
+  let offset = offsetCache.get(key);
+  if (offset === undefined) {
+    const p = zonedParts(at, timeZone);
+    offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at;
+    if (offsetCache.size > 20000) offsetCache.clear();
+    offsetCache.set(key, offset);
+  }
+  return offset;
 }
 
 /** UTC instant of a local wall-clock time (y, m 1-12, d, minutesOfDay) in a time zone. */
@@ -97,6 +107,21 @@ export function toMs(value) {
   if (value === null || value === undefined || value === '') return null;
   const ms = value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
   return Number.isFinite(ms) ? ms : null;
+}
+
+/** Value for a datetime-local input, shown in `timeZone`. */
+export function toZonedInput(ms, timeZone) {
+  if (!Number.isFinite(ms)) return '';
+  const p = zonedParts(ms, timeZone);
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/** Instant of a datetime-local value typed in `timeZone`, or null when incomplete. */
+export function fromZonedInput(value, timeZone) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(value || ''));
+  if (!m) return null;
+  return zonedTimeToUtc(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]) * 60 + Number(m[5]), timeZone);
 }
 
 /** Local calendar dates (in timeZone) from the day containing `fromMs` for `days` days. */

@@ -63,6 +63,8 @@ export default function KanbanBoard({ tasks, onSelect, onAdd, showSpace = false,
                       type="button"
                       onClick={() => onSelect(task)}
                       className="ms-item-in ms-lift block w-full rounded-lg border border-ink-200 bg-white px-3 pt-2.5 pb-2.5 text-start hover:border-brand-200 dark:border-ink-800 dark:bg-ink-900 dark:hover:border-brand-500/40"
+                      // A faint wash of the Space color on a white card, with a thin border in the same color.
+                      style={space ? { backgroundImage: `linear-gradient(${accent.hex}0f, ${accent.hex}0f)`, borderColor: `${accent.hex}40` } : undefined}
                     >
                       <div className="flex items-center justify-between gap-2">
                         {showSpace && space ? (

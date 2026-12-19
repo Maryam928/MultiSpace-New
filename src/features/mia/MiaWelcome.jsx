@@ -25,7 +25,7 @@ export function MiaOrb({ size = 56, thinking = false }) {
     <span className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }} aria-hidden="true">
       <span className={cn('absolute inset-0 scale-[1.28] rounded-full bg-brand-500/10', thinking && 'animate-ping [animation-duration:2.4s]')} />
       <span className="absolute inset-0 scale-[1.1] rounded-full bg-brand-500/20" />
-      <span className="relative grid size-full place-items-center rounded-full bg-brand-600 text-white shadow-soft dark:bg-brand-500">
+      <span className="relative grid size-full place-items-center rounded-full bg-brand-600 text-on-brand shadow-soft dark:bg-brand-500">
         <Brain weight="regular" style={{ width: size * 0.46, height: size * 0.46 }} />
       </span>
     </span>

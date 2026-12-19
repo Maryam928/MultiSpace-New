@@ -45,7 +45,7 @@ export default function Avatar({ name = '', src = '', size = 'md', className }) 
   return (
     <span
       className={cn(
-        'grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-400 via-lavender-500 to-sky-400 font-bold text-white ring-2 ring-white dark:ring-ink-900',
+        'grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-on-brand ring-2 ring-white dark:ring-ink-900',
         sizes[size],
         className,
       )}

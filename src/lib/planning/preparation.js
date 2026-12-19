@@ -33,6 +33,26 @@ export function prepCutoff(event) {
 }
 
 /**
+ * Can this task prepare for this event? Returns null when it fits, otherwise why not:
+ * - event_started:  the event has already started
+ * - window_passed:  the event's "ready by" time has passed
+ * - starts_after:   the task only becomes available at or after that time
+ * - deadline_after: the task's deadline is later than that time (fixable: move it)
+ */
+export function prepLinkIssue(event, task, now = Date.now()) {
+  const start = toMs(event?.starts_at);
+  const cutoff = prepCutoff(event);
+  if (start === null || INACTIVE_EVENT.has(String(event.status || '').toLowerCase())) return null;
+  if (start <= now) return { type: 'event_started', cutoff };
+  if (cutoff <= now) return { type: 'window_passed', cutoff };
+  const arrival = toMs(task?.arrival_at);
+  if (arrival !== null && arrival >= cutoff) return { type: 'starts_after', cutoff, arrival };
+  const deadline = toMs(task?.deadline);
+  if (deadline !== null && deadline > cutoff) return { type: 'deadline_after', cutoff, deadline };
+  return null;
+}
+
+/**
  * @returns {{eventId, state, taskIds, openTaskIds, doneCount, openCount, totalMinutes,
  *   doneMinutes, remainingMinutes, scheduledMinutes, unscheduledMinutes, needsEstimate,
  *   progress, cutoff}}

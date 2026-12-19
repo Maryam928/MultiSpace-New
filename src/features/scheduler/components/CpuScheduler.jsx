@@ -346,7 +346,7 @@ export default function CpuScheduler({
                     className={cn(
                       'rounded-lg px-2 py-1 text-[11px] font-semibold transition',
                       safeQuantum === preset
-                        ? 'bg-brand-500 text-white'
+                        ? 'bg-brand-500 text-on-brand'
                         : 'bg-white text-ink-600 ring-1 ring-ink-200/80 hover:bg-brand-50 dark:bg-ink-900 dark:text-ink-300 dark:ring-ink-700',
                     )}
                   >

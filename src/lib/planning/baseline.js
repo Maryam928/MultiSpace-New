@@ -50,6 +50,30 @@ export function isValidBaseline(value) {
   );
 }
 
+/**
+ * The accepted plan after the user moved sessions themselves, so the old times are
+ * not kept next to the new ones and the move is not reported back as a change.
+ * moves: [{ taskId, from, start, end, workspaceId? }]  (`from` null = a new time)
+ */
+export function relocateBaseline(baseline, moves = []) {
+  if (!isValidBaseline(baseline) || !moves.length) return baseline;
+  let blocks = baseline.blocks;
+  for (const m of moves) {
+    const from = toMs(m.from);
+    if (from !== null) {
+      blocks = blocks.filter((b) => !(String(b.taskId) === String(m.taskId) && toMs(b.start) <= from && toMs(b.end) > from));
+    }
+  }
+  const added = moves.map((m) => ({
+    taskId: String(m.taskId),
+    workspaceId: m.workspaceId ?? null,
+    start: m.start,
+    end: m.end,
+    minutes: Math.round((toMs(m.end) - toMs(m.start)) / MINUTE_MS),
+  }));
+  return { ...baseline, blocks: [...blocks, ...added].sort((a, b) => toMs(a.start) - toMs(b.start)) };
+}
+
 /** Future blocks of the baseline, to pass to buildPlan({ keepBlocks }). */
 export function baselineKeepBlocks(baseline, now = Date.now()) {
   if (!isValidBaseline(baseline)) return [];

@@ -194,7 +194,7 @@ export default function FocusPage() {
                   aria-pressed={preset === p.id}
                   className={cn(
                     'rounded-lg px-4 py-1.5 text-[13px] font-semibold transition',
-                    preset === p.id ? 'bg-brand-500 text-white' : 'text-brand-50 hover:bg-white/10',
+                    preset === p.id ? 'bg-brand-500 text-on-brand' : 'text-brand-50 hover:bg-white/10',
                   )}
                 >
                   {p.label}
@@ -217,7 +217,7 @@ export default function FocusPage() {
                 aria-label={isAr ? 'مدة مخصصة بالدقائق' : 'Custom minutes'}
                 className="h-9 w-14 rounded-lg border border-white/15 bg-white/5 px-2 text-center text-xs font-semibold text-white focus:border-white/40 focus:outline-none"
               />
-              <button type="submit" className={cn('h-9 rounded-lg px-3 text-xs font-semibold transition', preset === 'custom' ? 'bg-brand-500 text-white' : 'bg-white/10 text-white hover:bg-white/20')}>
+              <button type="submit" className={cn('h-9 rounded-lg px-3 text-xs font-semibold transition', preset === 'custom' ? 'bg-brand-500 text-on-brand' : 'bg-white/10 text-white hover:bg-white/20')}>
                 {isAr ? 'تعيين' : 'Set'}
               </button>
             </form>
@@ -435,7 +435,7 @@ export default function FocusPage() {
                     title={readOnly && !selected ? (isAr ? 'لا يمكن ربط مهمة للقراءة فقط بالمؤقّت' : 'Read-only tasks cannot be linked to the focus timer') : undefined}
                     className={cn('flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-start transition hover:bg-ink-50 dark:hover:bg-ink-850 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent', selected && 'bg-brand-50/60 dark:bg-brand-500/10')}
                   >
-                    <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg', selected ? 'bg-brand-600 text-white' : cn(accent.soft, accent.text))}>
+                    <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg', selected ? 'bg-brand-600 text-on-brand' : cn(accent.soft, accent.text))}>
                       {selected ? <CheckCircle2 className="size-4" /> : <Target className="size-3.5" />}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink-900 dark:text-white">{tk.title}</span>

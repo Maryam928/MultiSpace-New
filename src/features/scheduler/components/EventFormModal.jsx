@@ -2,19 +2,15 @@ import { useEffect, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
+import { defaultTimeZone, fromZonedInput, toMs, toZonedInput } from '../../../lib/planning';
 import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
 export const EVENT_TYPES = ['interview', 'presentation', 'appointment', 'competition', 'project_deadline', 'other'];
 export const EVENT_STATUSES = ['scheduled', 'completed', 'cancelled'];
 const LEAD_OPTIONS = ['', '60', '180', '1440', '2880', '10080'];
 
-const toLocalInput = (value) => {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-
-function initialForm(event, scoped, workspaceId, defaultStart) {
+function initialForm(event, scoped, workspaceId, defaultStart, timeZone) {
+  const toLocalInput = (value) => toZonedInput(toMs(value), timeZone);
   if (event) {
     return {
       title: event.title || '',
@@ -44,25 +40,27 @@ function initialForm(event, scoped, workspaceId, defaultStart) {
 }
 
 /** Create or edit an Important Event: a fixed commitment the planner never moves. */
-export default function EventFormModal({ open, onClose, event = null, scoped, workspaceId, workspaces, onSave, t, defaultStart = null }) {
-  const [form, setForm] = useState(() => initialForm(event, scoped, workspaceId, defaultStart));
+export default function EventFormModal({ open, onClose, event = null, scoped, workspaceId, workspaces, onSave, t, defaultStart = null, timeZone = defaultTimeZone() }) {
+  const [form, setForm] = useState(() => initialForm(event, scoped, workspaceId, defaultStart, timeZone));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setForm(initialForm(event, scoped, workspaceId, defaultStart));
+      setForm(initialForm(event, scoped, workspaceId, defaultStart, timeZone));
       setError('');
     }
-  }, [open, event, scoped, workspaceId, defaultStart]);
+  }, [open, event, scoped, workspaceId, defaultStart, timeZone]);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.title.trim()) return setError(t('schedule.event.error.title'));
-    const start = new Date(form.starts_at);
-    if (!form.starts_at || Number.isNaN(start.getTime())) return setError(t('schedule.event.error.start'));
+    // Typed and shown in the schedule's time zone, like the rest of the page.
+    const start = new Date(fromZonedInput(form.starts_at, timeZone) ?? NaN);
+    if (Number.isNaN(start.getTime())) return setError(t('schedule.event.error.start'));
+    if (!event && start.getTime() < Date.now()) return setError(t('schedule.event.error.past'));
     const minutes = Number(form.duration_minutes);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080) return setError(t('schedule.event.error.duration'));
     setSaving(true);

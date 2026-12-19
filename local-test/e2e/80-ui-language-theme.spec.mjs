@@ -43,12 +43,13 @@ for (const lang of ['en', 'ar']) {
   test(`UI-03-${lang} phone width (375 px): main pages have no sideways overflow`, async ({ page }, testInfo) => {
     test.setTimeout(240_000);
     kind(testInfo, UI);
-    await page.setViewportSize({ width: 375, height: 812 });
     await login(page, 'owner');
+    // The language switch is in the top bar on wide screens only, so switch before narrowing.
     if (lang === 'ar') {
       await page.getByRole('button', { name: 'Switch to Arabic' }).click();
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     }
+    await page.setViewportSize({ width: 375, height: 812 });
     const bad = [];
     for (const p of ['app', 'app/tasks', 'app/focus', 'app/files', 'app/journey', 'app/chat', 'app/spaces', 'app/mia']) {
       await visit(page, p);

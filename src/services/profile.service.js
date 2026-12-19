@@ -89,12 +89,15 @@ export async function getMyProfile(userId) {
   return { ...res, data: normalizeProfile(res.data) };
 }
 
-/** `patch` may contain: display_name, avatar_url, preferred_language, preferred_theme. */
+/** `patch` may contain: display_name, avatar_url, preferred_language, preferred_theme, ui_preferences. */
 export async function updateMyProfile(userId, patch) {
   // Detect the real column names from the live row before writing.
   const { data: raw } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle();
   const usesPreferredNames = raw && Object.prototype.hasOwnProperty.call(raw, 'preferred_language');
   const dbPatch = { ...patch };
+  // Before 20261231250000_safe_saving_and_access_fixes.sql these choices stay in the browser.
+  if (raw && !Object.prototype.hasOwnProperty.call(raw, 'ui_preferences')) delete dbPatch.ui_preferences;
+  if (!Object.keys(dbPatch).length) return { data: normalizeProfile(raw), error: null };
 
   if (!usesPreferredNames) {
     if (dbPatch.preferred_language !== undefined) {

@@ -39,7 +39,7 @@ export function LanguageSwitch() {
             className={cn(
               'min-w-10 rounded-full px-3 py-1.5 text-xs font-bold transition',
               selected
-                ? 'bg-brand-600 text-white shadow-sm dark:bg-brand-500'
+                ? 'bg-brand-600 text-on-brand shadow-sm dark:bg-brand-500'
                 : 'text-ink-500 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white',
             )}
           >

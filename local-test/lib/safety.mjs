@@ -22,7 +22,8 @@ export const API_PORT = 55321;
 export const DB_PORT = 55322;
 export const STUDIO_PORT = 55323;
 export const MAIL_PORT = 55324;
-export const APP_PORT = 5180;
+// LT_APP_PORT: a second checkout or session can test on its own port (always 127.0.0.1).
+export const APP_PORT = Number(process.env.LT_APP_PORT) || 5180;
 export const LOCAL_API_URL = `http://127.0.0.1:${API_PORT}`;
 export const APP_URL = `http://127.0.0.1:${APP_PORT}/MultiSpace-New/`;
 

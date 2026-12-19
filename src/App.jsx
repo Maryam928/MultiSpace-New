@@ -2,6 +2,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { AuthProvider } from './contexts/AuthContext';
+import { AccountPreferencesProvider } from './contexts/AccountPreferences';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { FocusProvider } from './contexts/FocusContext';
 import { WorkspaceProvider } from './contexts/WorkspaceContext';
@@ -40,6 +41,7 @@ export default function App() {
       <ToastProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL || '/'}>
           <AuthProvider>
+            <AccountPreferencesProvider>
             <LanguageProvider>
               <ChatNotificationsProvider>
                 <WorkspaceProvider>
@@ -51,6 +53,7 @@ export default function App() {
                 </WorkspaceProvider>
               </ChatNotificationsProvider>
             </LanguageProvider>
+            </AccountPreferencesProvider>
           </AuthProvider>
         </BrowserRouter>
       </ToastProvider>

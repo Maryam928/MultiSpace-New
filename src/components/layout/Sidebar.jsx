@@ -80,7 +80,7 @@ export default function Sidebar({ onNavigate, collapsed = false, onToggleCollaps
         <span className="relative grid size-5 shrink-0 place-items-center">
           <Icon className="ms-nav-icon size-5" weight="regular" aria-hidden="true" />
           {notificationCount > 0 && collapsed && (
-            <span className="ms-badge absolute -end-2 -top-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] leading-none font-bold text-white" aria-hidden="true">
+            <span className="ms-badge absolute -end-2 -top-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] leading-none font-bold text-on-brand" aria-hidden="true">
               {countLabel}
             </span>
           )}

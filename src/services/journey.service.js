@@ -1,3 +1,4 @@
+import { processStorageCleanupJobs } from './hiddenItems.service';
 import { supabase } from '../lib/supabase';
 import { STORAGE_BUCKET, generateStoragePath, getSignedFileUrl } from './files.service';
 export { journeyProgress } from '../features/journey/journeyProgress';
@@ -36,14 +37,30 @@ export async function saveMilestone(journeyId, values, id = null) {
   return q.select().single();
 }
 export async function deleteMilestone(id) { return supabase.from('journey_milestones').delete().eq('id',id); }
+/** Today's date where the person is. toISOString() is UTC: yesterday, just after midnight in Cairo. */
+function localToday() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 export async function saveCheckin(journeyId, values, id = null) {
-  const row={journey_id:journeyId,description:values.description?.trim()||null,achievements:values.achievements?.trim()||null,checkin_date:values.checkin_date||new Date().toISOString().slice(0,10),milestone_id:values.milestone_id||null};
+  const row={journey_id:journeyId,description:values.description?.trim()||null,achievements:values.achievements?.trim()||null,checkin_date:values.checkin_date||localToday(),milestone_id:values.milestone_id||null};
   if (!id && values.milestones) row.milestone_snapshot=values.milestones.map(({id:milestoneId,title,status,progress,weight})=>({id:milestoneId,title,status,progress,weight}));
   const q=id?supabase.from('journey_checkins').update(row).eq('id',id):supabase.from('journey_checkins').insert(row);
   return q.select().single();
 }
 export async function deleteCheckin(id) { return supabase.from('journey_checkins').delete().eq('id',id); }
 export async function deleteJourneyMediaObject(path) { return supabase.storage.from(STORAGE_BUCKET).remove([path]); }
+/**
+ * Removes photos whose journey / check-in is already deleted. The database keeps a list of
+ * them (storage_cleanup_jobs), so one that fails now is tried again later.
+ */
+export async function removeJourneyPhotos(media = []) {
+  const paths = (media || []).map((item) => item.storage_path).filter(Boolean);
+  if (!paths.length) return;
+  try { await supabase.storage.from(STORAGE_BUCKET).remove(paths); } catch { /* stays on the list */ }
+  processStorageCleanupJobs().catch(() => {});
+}
 export async function uploadCheckinImages(userId, checkinId, files) {
   const out=[];
   for (const file of files) {
