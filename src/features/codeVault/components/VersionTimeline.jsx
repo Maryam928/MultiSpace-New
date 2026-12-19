@@ -48,6 +48,7 @@ export default function VersionTimeline({
   currentVersionId = null,
   onMarkCurrent,
   onDelete,
+  canDelete = () => true,
 }) {
   const { t, lang } = useT();
   const { toast } = useToast();
@@ -242,7 +243,7 @@ export default function VersionTimeline({
                     </Button>
                   )}
 
-                  {onDelete && (confirmId === v.id ? (
+                  {onDelete && canDelete(v) && (confirmId === v.id ? (
                     <span className="inline-flex items-center gap-1">
                       <Button
                         size="sm"

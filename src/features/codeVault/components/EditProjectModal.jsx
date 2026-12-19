@@ -112,7 +112,7 @@ export default function EditProjectModal({
       footer={
         <div className="flex w-full items-center justify-between">
           <div>
-            {!confirmDelete ? (
+            {!onDelete ? null : !confirmDelete ? (
               <Button
                 variant="ghost"
                 icon={Trash2}

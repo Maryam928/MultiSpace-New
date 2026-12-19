@@ -138,6 +138,11 @@ export default function CodeVaultPage() {
   const selectedReadOnly = scoped
     ? Boolean(workspace && (workspace.my_role === 'viewer' || workspace.is_readonly))
     : Boolean(project && !canWriteInSpace(project.workspace_id));
+  // Deleting is for the person who added the item and for the Space owner (same rule as the database).
+  const ownsProjectSpace = Boolean(
+    project && workspaces.some((w) => w.id === project.workspace_id && w.my_role === 'owner'),
+  );
+  const canDelete = (item) => !selectedReadOnly && Boolean(item && (ownsProjectSpace || item.user_id === user?.id));
   const canCreateProject = scoped
     ? !selectedReadOnly
     : writableSpaceIds.size > 0;
@@ -221,7 +226,7 @@ export default function CodeVaultPage() {
       return { error: new Error(t('vault.readOnly')) };
     }
 
-    const res = await updateProject(projectId, user.id, patch);
+    const res = await updateProject(projectId, patch);
     if (res?.error) return res;
 
     toast({
@@ -239,7 +244,7 @@ export default function CodeVaultPage() {
       return { error: new Error(t('vault.readOnly')) };
     }
 
-    const res = await deleteProject(projectId, user.id);
+    const res = await deleteProject(projectId);
     if (res?.error) return res;
 
     toast({
@@ -255,7 +260,7 @@ export default function CodeVaultPage() {
   const handleDeleteVersion = async (v) => {
     if (selectedReadOnly || !project?.id || !user?.id) return;
     const name = v.version_label || v.version_name || t('vault.selectedVersion');
-    const res = await deleteVersion({ projectId: project.id, version: v, userId: user.id });
+    const res = await deleteVersion({ projectId: project.id, version: v });
     if (res?.error) {
       toast({ title: t('vault.toast.versionDeleteFailed'), description: res.error.message, type: 'error' });
       return;
@@ -480,7 +485,7 @@ export default function CodeVaultPage() {
                         {t('vault.editProject')}
                       </Button>
                     )}
-                    {!selectedReadOnly && (
+                    {canDelete(project) && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -565,6 +570,7 @@ export default function CodeVaultPage() {
                     currentVersionId={currentVersion?.id}
                     onMarkCurrent={selectedReadOnly ? undefined : handleMarkCurrent}
                     onDelete={selectedReadOnly ? undefined : handleDeleteVersion}
+                    canDelete={canDelete}
                   />
                 )}
               </div>
@@ -601,7 +607,7 @@ export default function CodeVaultPage() {
             onClose={() => setEditProjectOpen(false)}
             project={project}
             onUpdate={handleUpdateProject}
-            onDelete={handleDeleteProject}
+            onDelete={canDelete(project) ? handleDeleteProject : undefined}
           />
 
           <Modal

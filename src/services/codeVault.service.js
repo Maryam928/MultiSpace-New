@@ -199,8 +199,9 @@ export async function createProject({
 
 /**
  * Updates project details (name, description, repo URL, language, current_version_id).
+ * The database policies decide who may: the Space owner and its Editors.
  */
-export async function updateProject(projectId, userId, patch) {
+export async function updateProject(projectId, patch) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
 
   const updates = {
@@ -220,7 +221,6 @@ export async function updateProject(projectId, userId, patch) {
     .from('code_projects')
     .update(updates)
     .eq('id', projectId)
-    .eq('user_id', userId)
     .select(PROJECT_COLUMNS)
     .single();
 
@@ -236,7 +236,6 @@ export async function updateProject(projectId, userId, patch) {
       .from('code_projects')
       .update(basicUpdates)
       .eq('id', projectId)
-      .eq('user_id', userId)
       .select('id, user_id, workspace_id, project_name, description, created_at, updated_at')
       .single();
   }
@@ -244,7 +243,11 @@ export async function updateProject(projectId, userId, patch) {
   return res;
 }
 
-/** Removes ZIP archives from storage. Best effort: the database row is the source of truth. */
+/**
+ * Removes ZIP archives from storage. Best effort: the database row is the source of truth.
+ * Storage lets people remove only their own files, so another member's archive stays in
+ * that member's folder until their account is deleted.
+ */
 async function removeVersionFiles(paths) {
   const list = (paths || []).filter(Boolean);
   if (!supabase || !list.length) return;
@@ -257,22 +260,21 @@ async function removeVersionFiles(paths) {
 
 /**
  * Deletes a project, its versions (database cascade) and their ZIP files.
+ * The database policies decide who may: the person who created it and the Space owner.
  */
-export async function deleteProject(projectId, userId) {
+export async function deleteProject(projectId) {
   if (!supabase) return { error: new Error('Supabase client is not configured') };
 
   // Collect the archive paths first: once the rows cascade away they cannot be found.
   const { data: files } = await supabase
     .from('code_versions')
     .select('storage_path')
-    .eq('project_id', projectId)
-    .eq('user_id', userId);
+    .eq('project_id', projectId);
 
   const res = await supabase
     .from('code_projects')
     .delete()
     .eq('id', projectId)
-    .eq('user_id', userId)
     .select('id');
 
   if (res.error) return { error: res.error };
@@ -285,17 +287,17 @@ export async function deleteProject(projectId, userId) {
 /**
  * Deletes one version and its ZIP file. If it was the current version,
  * the newest remaining version becomes current (or none, if it was the last one).
+ * The database policies decide who may: the person who uploaded it and the Space owner.
  */
-export async function deleteVersion({ projectId, version, userId }) {
+export async function deleteVersion({ projectId, version }) {
   if (!supabase) return { error: new Error('Supabase client is not configured') };
-  if (!projectId || !version?.id || !userId) return { error: new Error('Missing project or version ID.') };
+  if (!projectId || !version?.id) return { error: new Error('Missing project or version ID.') };
 
   const res = await supabase
     .from('code_versions')
     .delete()
     .eq('id', version.id)
     .eq('project_id', projectId)
-    .eq('user_id', userId)
     .select('id');
 
   if (res.error) return { error: res.error };
@@ -311,7 +313,7 @@ export async function deleteVersion({ projectId, version, userId }) {
       .order('created_at', { ascending: false })
       .limit(1);
     if (next?.[0]?.id) {
-      await markVersionAsCurrent({ projectId, versionId: next[0].id, userId });
+      await markVersionAsCurrent({ projectId, versionId: next[0].id });
     }
     // With no versions left, current_version_id is cleared by the "on delete set null" foreign key.
   }

@@ -60,7 +60,7 @@ test('the repository link and the current version survive a reload', async ({ pa
   await expect(page.getByRole('dialog').getByLabel('GitHub Repository URL')).toHaveValue(LINK);
 });
 
-test('an Editor uploads a version to a project created by the owner', async ({ page }) => {
+test('an Editor uploads to and edits a project of the owner, and the owner can delete that version', async ({ page, browser }) => {
   const email = `vault.editor.${Date.now()}.${process.pid}@multispace.test`;
   const editor = ok(await db.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true, user_metadata: { display_name: 'Vault Editor' } })).user.id;
   try {
@@ -89,7 +89,34 @@ test('an Editor uploads a version to a project created by the owner', async ({ p
     expect(row.user_id).toBe(editor);
     expect((await current()).pointer).toBe(row.id);
     ok(await me.storage.from('space-files').createSignedUrl(row.storage_path, 60));
+
+    // The Editor can change the project, but can delete only their own version.
+    await page.getByRole('button', { name: 'Edit Project' }).click();
+    await dialog.getByLabel('Project Name').fill('Weather app 2');
+    await expect(dialog.getByRole('button', { name: 'Delete Project' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText('Project updated')).toBeVisible();
+    expect(ok(await me.from('code_projects').select('project_name').eq('id', project).single()).project_name).toBe('Weather app 2');
+    await expect(page.getByRole('button', { name: 'Delete version v3.0' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete version v1.0' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete Project' })).toHaveCount(0);
     ok(await client.storage.from('space-files').remove([row.storage_path]));
+
+    // The owner deletes the Editor's version; the newest one left becomes current.
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'en-US' });
+    const owner = await context.newPage();
+    await owner.addInitScript(([key, value]) => {
+      localStorage.setItem('ms-lang', 'en');
+      if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+    }, [`sb-${new URL(env.url).hostname.split('.')[0]}-auth-token`, JSON.stringify(ok(await me.auth.getSession()).session)]);
+    await owner.goto(`app/w/${workspace_id}/vault?project=${project}`);
+    await settled(owner);
+    await expect(owner.getByRole('button', { name: 'Delete Project' })).toBeVisible();
+    await owner.getByRole('button', { name: 'Delete version v3.0' }).click();
+    await owner.getByRole('button', { name: 'Delete permanently' }).click();
+    await expect(owner.getByText('Version v3.0 deleted')).toBeVisible();
+    await expect.poll(async () => (await current()).marked.map((v) => v.version_name)).toEqual(['v2.0']);
+    await context.close();
   } finally {
     await db.auth.admin.deleteUser(editor);
   }
