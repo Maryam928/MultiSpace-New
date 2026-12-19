@@ -1,7 +1,24 @@
 # MultiSpace
 
 Smart workspace manager with an OS-style task scheduler.
-Current state: **real Supabase authentication** (sign up, log in, log out, password reset, protected routes, profile) on top of the frontend foundation. App pages still show temporary sample data until Phase 3.
+
+**Live site:** https://multispace-app.pages.dev/ (also at https://maryam928.github.io/MultiSpace-New/)
+
+The app works with real accounts and real data, stored in Supabase and protected by Row Level Security. The interface is in English and Arabic, with light and dark modes and several color themes.
+
+## Main features
+- **Spaces**: separate areas for study, coding, work and personal life. They can be shared with Owner, Editor and Viewer roles.
+- **Dashboard**: today's schedule, the next event and what needs attention.
+- **Tasks**: priorities, estimates, deadlines and more than one assignee.
+- **Schedule**: its own page with two tabs. *My plan* arranges tasks around the available time; *Events* shows exams, interviews and other dates as cards with a countdown and preparation progress.
+- **Focus**: focus sessions whose time is added to the task.
+- **Journey**: longer goals with milestones and check-ins.
+- **Files and notes**: folders, uploads and shared notes in each Space.
+- **Code Vault**: versions of coding projects (details below).
+- **Chat and contacts**, **Connected Apps** and **Resources** (usage charts).
+- **MIA**: the built-in AI assistant (uses Google Gemini through a Supabase Edge Function).
+
+Background reading: [features and operating system concepts (PDF)](docs/MultiSpace-Features-OS-Concepts.pdf).
 
 ## Requirements
 - Node.js 20.19+ or 22+
@@ -10,7 +27,8 @@ Current state: **real Supabase authentication** (sign up, log in, log out, passw
 ## First-time setup
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in your Supabase URL and **publishable** key (never the secret / service_role key).
-3. Do the one-time Supabase steps in **`SUPABASE_SETUP.md`** (run the SQL, set redirect URLs, e-mail options).
+3. Do the one-time Supabase steps in **`SUPABASE_SETUP.md`** (redirect URLs, e-mail options, optional connected accounts).
+4. Database: on a **new** Supabase project, run every file in `supabase/migrations/` once, in file name order. On a database that is already in use, run only the files it does not have yet. Never run an old file again: it can bring back older access rules.
 
 ## Run
 ```bash
@@ -18,6 +36,11 @@ npm run dev
 ```
 Open the address Vite prints (usually http://localhost:5173). Signed-out visitors land on `/login`; signed-in users on `/app`.
 If you see "Supabase isn't set up yet", `.env` is missing or wrong (restart `npm run dev` after editing it).
+
+## Tests
+- `npm test`: unit tests.
+- `npm run verify:i18n`: English and Arabic texts match.
+- Browser and database tests run on a separate local copy in Docker with fictional data, never on the live database: `npm run lt -- up`, then `npm run lt -- test` or `npm run lt -- db-tests`. See [the guide](docs/testing/local-test-environment.md).
 
 ## Check data isolation (needs your real Supabase project)
 - SQL Editor: run `supabase/tests/profiles_rls.test.sql`, expect `ALL RLS TESTS PASSED`.
@@ -61,7 +84,8 @@ If you see "Supabase isn't set up yet", `.env` is missing or wrong (restart `npm
 ## Smart Code Vault (Coding Spaces)
 - **Scoped to Coding Spaces**: Organizes projects and code repositories within dedicated Coding spaces.
 - **Immutable Version History**: Upload project ZIP archives (up to 50 MB) securely to Supabase Storage (`space-files`).
-- **Never Overwritten**: Historical versions are permanently preserved and can be downloaded anytime.
+- **Never Overwritten**: A new upload never replaces an older version. Older versions can be downloaded until someone deletes them.
+- **Shared Projects**: The Space owner and Editors can add versions and edit projects. Deleting is for the person who added the item and the Space owner. Viewers can only look and download.
 - **Active Version Restoration**: Any previous version can be marked as current active release while keeping all history intact.
 - **GitHub Public API Integration**: Real-time repository metrics (stars, forks, issues, language, default branch) and latest commit details without exposing private tokens. Handles rate limits and specifies private repository requirements clearly.
 - **Side-by-Side Changelog Compare**: Compare release notes between any two versions.
@@ -71,14 +95,16 @@ If you see "Supabase isn't set up yet", `.env` is missing or wrong (restart `npm
 npm run build
 npm run preview
 ```
+Every push to `main` publishes the live site: GitHub Actions (`.github/workflows/`) for GitHub Pages, and Cloudflare Pages.
+Database migrations are **not** part of this; run them by hand first.
 On Vercel/Netlify add an SPA rewrite to `index.html` (D-18).
 
 ## Where things are
 - `src/styles/index.css` — Tailwind v4 theme: colors, fonts, dark mode, animations (D-20)
-- `src/data/sampleData.js` — temporary sample data and selectors (D-21)
 - `src/lib/supabase.js` — the single Supabase client; `src/services/` — all Supabase calls (D-02)
 - `src/contexts/AuthContext.jsx` — session + profile; `src/features/auth/` — route guards and auth UI pieces
-- `supabase/` — SQL migration and RLS test; `scripts/verify-rls.mjs` — live isolation check
+- `supabase/migrations/` — database changes; `supabase/tests/` — database tests; `supabase/functions/` — Edge Functions (MIA, connected accounts, contact form)
+- `scripts/` — unit tests and checks; `local-test/` — local test environment and browser tests
 - `src/app/router.jsx` — all routes
 - `src/components/ui` — reusable building blocks
 - `src/components/layout` — sidebar, top bar, search, notifications, user menu
@@ -86,7 +112,3 @@ On Vercel/Netlify add an SPA rewrite to `index.html` (D-18).
 - `src/pages` — one file per page
 
 See `COMPONENTS.md` for every component and its props.
-
-## "Soon" buttons
-Buttons for features that need a backend show a small **SOON** pill.
-Clicking them shows a toast saying which phase will implement them. Nothing fakes saving.
