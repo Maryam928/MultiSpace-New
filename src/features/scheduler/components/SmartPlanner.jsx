@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Info, ListPlus, Maximize2, Plus, RefreshCw, Settings2, Target, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Info, LayoutGrid, ListPlus, Maximize2, Plus, RefreshCw, Settings2, Target, Users } from 'lucide-react';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
@@ -38,6 +38,7 @@ import { listSpacePeople } from '../../../services/invites.service';
 import TaskModal from '../../tasks/components/TaskModal';
 import ScheduleTimeline from './ScheduleTimeline';
 import ScheduleWindow from './ScheduleWindow';
+import EventsBoard from './EventsBoard';
 import { FiltersCard, MiniMonth, NextUpCard, UnscheduledCard } from './ScheduleSidebar';
 import AvailabilityModal from './AvailabilityModal';
 import TaskOrderPanel from './TaskOrderPanel';
@@ -83,6 +84,8 @@ export default function SmartPlanner({
   workspaceOwnerId = null,
   readOnly = false,
   onSelectTask = null,
+  section = 'plan', // 'plan' (the board) | 'events' (every event as cards)
+  onSectionChange = () => {},
 }) {
   const { t, lang } = useT();
   const { toast } = useToast();
@@ -1031,134 +1034,173 @@ export default function SmartPlanner({
   );
 
   return (
-    <Card padded={false} className="overflow-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 p-4 sm:p-5 dark:border-ink-800">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-ink-900 dark:text-white">
-            <CalendarClock className="size-5 text-brand-500" aria-hidden="true" />
-            {t('schedule.title')}
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">
-            {scoped ? t('schedule.subtitle.space', { space: workspaceName }) : t('schedule.subtitle.global')}
-          </p>
-        </div>
-        {/* Two actions up front; the rest lives in one settings menu. */}
-        <div className="flex flex-wrap items-center gap-2">
-          {(canCreate || !readOnly) && (
-            <Dropdown
-              width="w-52"
-              trigger={({ toggle }) => (
-                <Button variant="secondary" size="sm" icon={Plus} onClick={toggle}>
-                  {t('common.add')}
-                  <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
-                </Button>
-              )}
-            >
-              {({ close }) => (
-                <div className="py-1">
-                  {canCreate && <DropdownItem icon={ListPlus} onClick={() => { close(); setTaskForm({ open: true, task: null }); }}>{t('schedule.addTask')}</DropdownItem>}
-                  {!readOnly && <DropdownItem icon={CalendarPlus} onClick={() => { close(); setEventForm({ open: true, event: null }); }}>{t('schedule.addEvent')}</DropdownItem>}
-                </div>
-              )}
-            </Dropdown>
-          )}
-          <Dropdown
-            width="w-64"
-            trigger={({ toggle }) => (
-              <Button variant="ghost" size="sm" icon={Settings2} onClick={toggle} aria-label={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} title={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} />
-            )}
-          >
-            {({ close }) => (
-              <div className="py-1">
-                <p className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">{t('schedule.style.label')}</p>
-                {PLAN_STYLES.map((style) => (
-                  <DropdownItem
-                    key={style}
-                    onClick={async () => { close(); if (!readOnly && style !== data.style) notifyPreferenceSave(await data.setStyle(style)); }}
-                    trailing={style === data.style ? <Check className="size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" /> : null}
-                  >
-                    <span className="block">{t(`schedule.style.${style}`)}</span>
-                    <span className="block text-[11px] font-normal text-ink-500 dark:text-ink-400">{t(`schedule.style.${style}.hint`)}</span>
-                  </DropdownItem>
-                ))}
-                <div className="my-1 border-t border-ink-100 dark:border-ink-800" />
-                {!readOnly && <DropdownItem icon={Settings2} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
-                <DropdownItem icon={CircleHelp} onClick={() => { close(); setGuideOpen(true); }}>{t('schedule.guide.open')}</DropdownItem>
-              </div>
-            )}
-          </Dropdown>
-          <Button size="sm" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>
-            {t('schedule.update')}
-          </Button>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl
+          label={t('schedule.section.label')}
+          value={section}
+          onChange={onSectionChange}
+          options={[
+            { value: 'plan', label: t('schedule.section.plan'), icon: CalendarClock },
+            { value: 'events', label: t('schedule.section.events'), icon: LayoutGrid },
+          ]}
+        />
+        {section === 'events' && !readOnly && scopeEvents.length > 0 && (
+          <Button icon={Plus} onClick={() => setEventForm({ open: true, event: null })}>{t('schedule.addEvent')}</Button>
+        )}
       </div>
 
-      <div className="p-4 sm:p-5">
-        <div className="grid gap-4 xl:grid-cols-[16.5rem_minmax(0,1fr)]">
-          {/* Beside the board on wide screens, under it on small ones: month, what's next, filters, tasks with no time */}
-          <aside className="order-2 grid content-start items-start gap-3 sm:grid-cols-2 xl:order-none xl:grid-cols-1">
-            {!expanded && side}
-          </aside>
-
-          <div className="min-w-0 space-y-3">
-            {expanded ? <div className="h-[44rem] rounded-2xl border border-dashed border-ink-200 dark:border-ink-800" aria-hidden="true" /> : board}
-
-            {/* Upcoming events */}
-            <section id="schedule-attention" aria-labelledby="schedule-events-h" className="scroll-mt-24 border-t border-ink-100 pt-4 dark:border-ink-800">
-              <h3 id="schedule-events-h" className="mb-2 text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.events.title')}</h3>
-              {upcomingEvents.length ? (
-                <ul className="grid gap-1 sm:grid-cols-2 2xl:grid-cols-3">
-                  {upcomingEvents.map((e) => {
-                    const s = prepSummaries.get(String(e.id));
-                    return (
-                      <li key={e.id}>
-                        <button type="button" onClick={() => setSelectedEventId(e.id)} className="w-full rounded-lg px-2 py-1.5 text-start hover:bg-ink-50 dark:hover:bg-ink-800/60">
-                          <span className="flex items-center gap-2">
-                            <CalendarClock className="size-3.5 shrink-0 text-ink-500" aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900 dark:text-white">{e.title}</span>
-                            {s && s.state !== 'none' && (
-                              <span className={cn('shrink-0 text-[11px] font-medium', s.state === 'at_risk' ? 'text-rose-600 dark:text-rose-400' : s.state === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-500 dark:text-ink-400')}>
-                                {t('schedule.events.prepShort', { pct: Math.round((s.progress || 0) * 100) })}
-                              </span>
-                            )}
-                          </span>
-                          <span className="block ps-5.5 text-xs text-ink-500 dark:text-ink-400">{dateFmt.format(toMs(e.starts_at))}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="text-sm text-ink-500 dark:text-ink-400">{t('schedule.events.empty')}</p>
+      {section === 'events' ? (
+        <EventsBoard
+          key={workspaceId || 'all'}
+          events={scopeEvents}
+          prepSummaries={prepSummaries}
+          loading={data.eventsLoading}
+          error={data.eventsError}
+          onRetry={data.reloadEvents}
+          now={now}
+          tz={tz}
+          locale={locale}
+          scoped={scoped}
+          readOnly={readOnly}
+          getSpace={getSpace}
+          onOpen={setSelectedEventId}
+          onAdd={() => setEventForm({ open: true, event: null })}
+          t={t}
+        />
+      ) : (
+        <Card padded={false} className="overflow-hidden">
+          {/* Header */}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 p-4 sm:p-5 dark:border-ink-800">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-ink-900 dark:text-white">
+                <CalendarClock className="size-5 text-brand-500" aria-hidden="true" />
+                {t('schedule.title')}
+              </h2>
+              {/* On the global page the same line is already under the page title. */}
+              {scoped && <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">{t('schedule.subtitle.space', { space: workspaceName })}</p>}
+            </div>
+            {/* Two actions up front; the rest lives in one settings menu. */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(canCreate || !readOnly) && (
+                <Dropdown
+                  width="w-52"
+                  trigger={({ toggle }) => (
+                    <Button variant="secondary" size="sm" icon={Plus} onClick={toggle}>
+                      {t('common.add')}
+                      <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
+                    </Button>
+                  )}
+                >
+                  {({ close }) => (
+                    <div className="py-1">
+                      {canCreate && <DropdownItem icon={ListPlus} onClick={() => { close(); setTaskForm({ open: true, task: null }); }}>{t('schedule.addTask')}</DropdownItem>}
+                      {!readOnly && <DropdownItem icon={CalendarPlus} onClick={() => { close(); setEventForm({ open: true, event: null }); }}>{t('schedule.addEvent')}</DropdownItem>}
+                    </div>
+                  )}
+                </Dropdown>
               )}
-              {data.eventsError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('schedule.events.loadError')}</p>}
-            </section>
-
-            {!readOnly && data.linksAvailable && plan.tasks.length > 1 && (
-              <TaskOrderPanel
-                tasks={scheduleTasks.filter(canManageScheduleTask)}
-                dependencies={data.dependencies.filter((dependency) => manageableTaskIds.has(String(dependency.task_id)) && manageableTaskIds.has(String(dependency.depends_on_task_id)))}
-                getSpace={getSpace}
-                scoped={scoped}
-                workspaceId={workspaceId}
-                onAdd={data.addDependency}
-                onRemove={data.removeDependency}
-                t={t}
-                toast={toast}
-              />
-            )}
+              <Dropdown
+                width="w-64"
+                trigger={({ toggle }) => (
+                  <Button variant="ghost" size="sm" icon={Settings2} onClick={toggle} aria-label={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} title={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} />
+                )}
+              >
+                {({ close }) => (
+                  <div className="py-1">
+                    <p className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">{t('schedule.style.label')}</p>
+                    {PLAN_STYLES.map((style) => (
+                      <DropdownItem
+                        key={style}
+                        onClick={async () => { close(); if (!readOnly && style !== data.style) notifyPreferenceSave(await data.setStyle(style)); }}
+                        trailing={style === data.style ? <Check className="size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" /> : null}
+                      >
+                        <span className="block">{t(`schedule.style.${style}`)}</span>
+                        <span className="block text-[11px] font-normal text-ink-500 dark:text-ink-400">{t(`schedule.style.${style}.hint`)}</span>
+                      </DropdownItem>
+                    ))}
+                    <div className="my-1 border-t border-ink-100 dark:border-ink-800" />
+                    {!readOnly && <DropdownItem icon={Settings2} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
+                    <DropdownItem icon={CircleHelp} onClick={() => { close(); setGuideOpen(true); }}>{t('schedule.guide.open')}</DropdownItem>
+                  </div>
+                )}
+              </Dropdown>
+              <Button size="sm" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>
+                {t('schedule.update')}
+              </Button>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {expanded && (
+          <div className="p-4 sm:p-5">
+            <div className="grid gap-4 xl:grid-cols-[16.5rem_minmax(0,1fr)]">
+              {/* Beside the board on wide screens, under it on small ones: month, what's next, filters, tasks with no time */}
+              <aside className="order-2 grid content-start items-start gap-3 sm:grid-cols-2 xl:order-none xl:grid-cols-1">
+                {!expanded && side}
+              </aside>
+
+              <div className="min-w-0 space-y-3">
+                {expanded ? <div className="h-[44rem] rounded-2xl border border-dashed border-ink-200 dark:border-ink-800" aria-hidden="true" /> : board}
+
+                {/* Upcoming events */}
+                <section id="schedule-attention" aria-labelledby="schedule-events-h" className="scroll-mt-24 border-t border-ink-100 pt-4 dark:border-ink-800">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 id="schedule-events-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.events.title')}</h3>
+                    <Button variant="ghost" size="sm" onClick={() => onSectionChange('events')}>{t('schedule.events.all')}</Button>
+                  </div>
+                  {upcomingEvents.length ? (
+                    <ul className="grid gap-1 sm:grid-cols-2 2xl:grid-cols-3">
+                      {upcomingEvents.map((e) => {
+                        const s = prepSummaries.get(String(e.id));
+                        return (
+                          <li key={e.id}>
+                            <button type="button" onClick={() => setSelectedEventId(e.id)} className="w-full rounded-lg px-2 py-1.5 text-start hover:bg-ink-50 dark:hover:bg-ink-800/60">
+                              <span className="flex items-center gap-2">
+                                <CalendarClock className="size-3.5 shrink-0 text-ink-500" aria-hidden="true" />
+                                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900 dark:text-white">{e.title}</span>
+                                {s && s.state !== 'none' && (
+                                  <span className={cn('shrink-0 text-[11px] font-medium', s.state === 'at_risk' ? 'text-rose-600 dark:text-rose-400' : s.state === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-500 dark:text-ink-400')}>
+                                    {t('schedule.events.prepShort', { pct: Math.round((s.progress || 0) * 100) })}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="block ps-5.5 text-xs text-ink-500 dark:text-ink-400">{dateFmt.format(toMs(e.starts_at))}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-ink-500 dark:text-ink-400">{t('schedule.events.empty')}</p>
+                  )}
+                  {data.eventsError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('schedule.events.loadError')}</p>}
+                </section>
+
+                {!readOnly && data.linksAvailable && plan.tasks.length > 1 && (
+                  <TaskOrderPanel
+                    tasks={scheduleTasks.filter(canManageScheduleTask)}
+                    dependencies={data.dependencies.filter((dependency) => manageableTaskIds.has(String(dependency.task_id)) && manageableTaskIds.has(String(dependency.depends_on_task_id)))}
+                    getSpace={getSpace}
+                    scoped={scoped}
+                    workspaceId={workspaceId}
+                    onAdd={data.addDependency}
+                    onRemove={data.removeDependency}
+                    t={t}
+                    toast={toast}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {section === 'plan' && expanded && (
         <ScheduleWindow title={scoped ? `${t('schedule.title')} · ${workspaceName}` : t('schedule.title')} aside={side} onClose={() => setExpanded(false)} t={t}>
           {board}
         </ScheduleWindow>
       )}
 
-      <ScheduleGuideModal open={guideOpen} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} readOnly={readOnly} t={t} />
+      <ScheduleGuideModal open={guideOpen && section === 'plan'} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} readOnly={readOnly} t={t} />
       <AvailabilityModal
         open={availabilityOpen && !readOnly}
         onClose={() => setAvailabilityOpen(false)}
@@ -1280,6 +1322,6 @@ export default function SmartPlanner({
         onClose={() => setDeletingTask(null)}
         onConfirm={confirmDeleteTask}
       />
-    </Card>
+    </div>
   );
 }

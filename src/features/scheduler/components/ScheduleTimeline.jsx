@@ -17,9 +17,11 @@ const SNAP = 15;
 const MIN_SPAN = 8 * 60;
 const GUTTER = '3.75rem';
 const VIEW = {
-  week: { hourPx: 72, minCol: 92 },
+  week: { hourPx: 88, minCol: 92 },
   day: { hourPx: 80, minCol: 200 },
 };
+/** In the week, even a short task keeps room for its name and its Space. */
+const WEEK_TASK_PX = 50;
 const EMPTY_DAY_PX = 260;
 /** How long a dragged task waits over folded hours before they open. */
 const SPRING_MS = 300;
@@ -185,7 +187,7 @@ function CalendarGrid(props) {
   const axis = useMemo(() => {
     const items = columns.flatMap((col) => col.items.map((it) => {
       const start = minuteIn(it.start, col.day);
-      return { start, end: it.type === 'deadline' ? start : Math.max(minuteIn(it.end, col.day) || 1440, start + 1) };
+      return { start, end: it.type === 'deadline' ? start : Math.max(minuteIn(it.end, col.day) || 1440, start + 1), minPx: !dayView && it.type === 'block' ? WEEK_TASK_PX : undefined };
     }));
     const breaks = days.flatMap((day) => dayHours(availability, day.weekday)?.breaks || []);
     const base = { lo, hi, hourPx: cfg.hourPx, opened, breaks, foldPx: emptyDay ? EMPTY_DAY_PX : undefined };
@@ -195,7 +197,7 @@ function CalendarGrid(props) {
     if (!fill || room <= natural.height - folds || natural.height === folds) return natural;
     return buildBoardAxis(items, { ...base, stretch: Math.min(room / (natural.height - folds), 2.2) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns, days, availability, lo, hi, cfg.hourPx, opened, emptyDay, fill, size, tz]);
+  }, [columns, days, availability, lo, hi, cfg.hourPx, opened, dayView, emptyDay, fill, size, tz]);
 
   const px = axis.y;
   const bodyH = axis.height;
@@ -692,6 +694,10 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
   const medium = height >= 44;
   const roomy = height >= 72;
   const large = height >= 108;
+  // The week mixes Spaces in one column, so each card names its own (the day view has a column per Space).
+  const spaceName = dayView ? '' : lane?.label || '';
+  // Too short for three lines: the Space takes the place of the time, which the hour lines already show.
+  const spaceOnly = Boolean(spaceName) && medium && height < 62;
 
   // Not a <button>: Firefox doesn't start a drag from inside one.
   return (
@@ -723,26 +729,33 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
             {shared && !medium && <Users className="size-3.5" aria-hidden="true" />}
             {status === 'in_progress' && !(dayView && roomy) && <span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />}
             {risk && <span className="size-2 rounded-full bg-rose-500" title={t('schedule.attention.title')} aria-label={t('schedule.attention.title')} />}
+            {spaceOnly && late && <Flag className="size-3 text-rose-600 dark:text-rose-300" aria-label={t('schedule.timeline.lateBadge')} />}
             {b.pinned && <Pin className="size-3" aria-hidden="true" />}
             {prepTaskIds.has(String(b.taskId)) && <Target className="size-3 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
           </span>
         </span>
-        {medium && (
+        {medium && !spaceOnly && (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
             <span className={cn('min-w-0 truncate text-[11px] leading-tight', late && !roomy ? 'font-semibold text-rose-600 dark:text-rose-300' : 'tabular-nums text-ink-600 dark:text-ink-300')}>
               {late && !roomy ? t('schedule.timeline.lateBadge') : dayView ? `${range} · ${dur(b.minutes)}` : range}
             </span>
-            {shared && (dayView || !roomy) && <AvatarStack people={people} extra={unnamed} max={dayView ? 3 : 2} />}
+            {shared && dayView && <AvatarStack people={people} extra={unnamed} max={3} />}
             {shared && dayView && <span dir="auto" className="min-w-0 truncate text-[11px] font-medium text-ink-700 dark:text-ink-200">{sharedText}</span>}
           </span>
         )}
-        {roomy && shared && !dayView && (
+        {large && shared && !dayView && (
           <span className="mt-1.5 flex min-w-0 items-center gap-1.5">
             <AvatarStack people={people} extra={unnamed} max={2} />
-            {large && <span dir="auto" className="min-w-0 truncate text-[11px] font-medium text-ink-700 dark:text-ink-200">{sharedText}</span>}
+            <span dir="auto" className="min-w-0 truncate text-[11px] font-medium text-ink-700 dark:text-ink-200">{sharedText}</span>
           </span>
         )}
-        {roomy && !dayView && lane && <span className="mt-1 block truncate text-[10.5px] font-medium text-ink-600 dark:text-ink-300">{lane.label}</span>}
+        {medium && !dayView && (spaceName || (shared && !large)) && (
+          <span className="mt-0.5 flex min-w-0 items-center gap-1" data-task-space>
+            {spaceName && <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: accent.hex }} aria-hidden="true" />}
+            <span dir="auto" className="min-w-0 flex-1 truncate text-[11px] font-medium leading-4 text-ink-700 rtl:text-right dark:text-ink-200">{spaceName}</span>
+            {shared && !large && <AvatarStack people={people} extra={unnamed} max={1} />}
+          </span>
+        )}
         {(dayView ? roomy : large) && (dayView || deadlineMs !== null || label) && (
           <span className={cn('mt-1 flex min-w-0 gap-x-3 gap-y-0.5 text-[11px] text-ink-600 dark:text-ink-300', dayView ? 'flex-wrap items-center' : 'flex-col')}>
             {deadlineMs !== null && (

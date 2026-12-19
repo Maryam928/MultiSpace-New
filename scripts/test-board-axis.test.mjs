@@ -26,6 +26,10 @@ describe('schedule board axis', () => {
     const short = buildBoardAxis([{ start: h(9), end: h(9) + 15 }], opts());
     assert.ok(short.y(h(9) + 15) - short.y(h(9)) >= 30);
   });
+  it('a short task gets the height it asks for', () => {
+    const a = buildBoardAxis([{ start: h(9), end: h(9) + 15, minPx: 50 }], opts());
+    assert.ok(a.y(h(9) + 15) - a.y(h(9)) >= 50);
+  });
   it('position and time convert both ways, in order', () => {
     const a = buildBoardAxis([{ start: h(9) + 30, end: h(12) }, { start: h(15), end: h(15) }], opts({ stretch: 1.3 }));
     let last = -1;

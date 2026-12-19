@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import Skeleton from '../components/ui/Skeleton';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, ListTodo, RefreshCw, Sparkles, Trash2, CheckCircle2 } from 'lucide-react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { CalendarClock, Plus, ListTodo, RefreshCw, Trash2, CheckCircle2 } from 'lucide-react';
 import CountUp from '../components/ui/CountUp';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import Alert from '../components/ui/Alert';
-import SegmentedControl from '../components/ui/SegmentedControl';
 import TaskFilters from '../features/tasks/components/TaskFilters';
 import TaskList from '../features/tasks/components/TaskList';
 import TaskTable from '../features/tasks/components/TaskTable';
@@ -18,12 +17,11 @@ import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
 import { ensureHiddenLoaded, withoutTrashed } from '../services/hiddenItems.service';
 import TrashBinModal from '../features/files/components/TrashBinModal';
-import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useLiveTasks } from '../features/tasks/useLiveTasks';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
-import { withoutSpaces } from '../lib/spacePreferences';
+import { canViewSpaceContent } from '../lib/spaceViewPermissions';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { workspaceChoiceLabel } from '../lib/workspaceLabels';
@@ -59,17 +57,10 @@ export default function TasksPage() {
   const navigate = useNavigate();
   const { workspaceId, workspace, scoped } = useSpaceScope();
   const { user } = useAuth();
-  const { workspaces, getSpace, refreshWorkspaces, isolatedIds, planningExcludedIds } = useWorkspaces();
+  const { workspaces, getSpace, refreshWorkspaces, isolatedIds } = useWorkspaces();
   const { toast } = useToast();
   const { t } = useT();
 
-  // ?view=schedule opens the Schedule tab (used by schedule notifications).
-  const [activeTab, setActiveTab] = useState(() =>
-    new URLSearchParams(location.search).get('view') === 'schedule' ? 'scheduler' : 'tasks',
-  ); // 'tasks' | 'scheduler'
-  useEffect(() => {
-    if (new URLSearchParams(location.search).get('view') === 'schedule') setActiveTab('scheduler');
-  }, [location.search]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -349,8 +340,18 @@ export default function TasksPage() {
     setDeletingTask(null);
   }, [isViewerSpace]);
 
+  const scheduleUrl = scoped ? `/app/w/${workspaceId}/scheduler` : '/app/schedule';
+  const canOpenSchedule = !scoped || canViewSpaceContent(workspace, 'smart_scheduling');
+  // The schedule used to be a tab here: its old address still works.
+  if (new URLSearchParams(location.search).get('view') === 'schedule') return <Navigate to={scheduleUrl} replace />;
+
   const actions = (
     <>
+      {canOpenSchedule && (
+        <Button variant="secondary" icon={CalendarClock} onClick={() => navigate(scheduleUrl)} className="h-10">
+          {t('nav.schedule')}
+        </Button>
+      )}
       {canOpenTrash && (
         <Button
           variant="secondary"
@@ -406,23 +407,6 @@ export default function TasksPage() {
         ))}
       </section>
 
-      {/* Main Mode Switcher Pill */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <SegmentedControl
-          label={t('tasks.mode.label')}
-          className="max-w-full overflow-x-auto"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={[
-            { value: 'tasks', label: t('tasks.mode.tasks'), icon: ListTodo },
-            { value: 'scheduler', label: t('tasks.mode.scheduler'), icon: Sparkles },
-          ]}
-        />
-        <span className="text-xs text-ink-400 hidden sm:inline">
-          {t('tasks.totalCount', { n: taskManagerTasks.length })}
-        </span>
-      </div>
-
       {error && (
         <div className="mb-5">
           <Alert
@@ -439,126 +423,110 @@ export default function TasksPage() {
         </div>
       )}
 
-      {/* Render View Depending on Active Tab */}
-      {activeTab === 'scheduler' ? (
-        <div className="space-y-6">
-        <SmartPlanner
-          tasks={scoped ? taskManagerTasks : withoutSpaces(taskManagerTasks, planningExcludedIds)}
-          onTasksChange={setTasks}
-          scoped={scoped}
-          workspaceId={scoped ? workspaceId : null}
-          workspaceName={scoped ? workspace?.name : ''}
-          onSelectTask={setSelected}
+      <div className="mb-5">
+        <TaskFilters
+          filters={filters}
+          onChange={setFilters}
+          counts={counts}
+          view={view}
+          onViewChange={setView}
+          spaceOptions={
+            scoped
+              ? null
+              : [
+                  { value: 'all', label: t('tasks.filter.allSpaces') },
+                  ...writableWorkspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) })),
+                ]
+          }
         />
-        </div>
-      ) : (
-        <>
-          <div className="mb-5">
-            <TaskFilters
-              filters={filters}
-              onChange={setFilters}
-              counts={counts}
-              view={view}
-              onViewChange={setView}
-              spaceOptions={
-                scoped
-                  ? null
-                  : [
-                      { value: 'all', label: t('tasks.filter.allSpaces') },
-                      ...writableWorkspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) })),
-                    ]
-              }
-            />
-          </div>
+      </div>
 
-          {loading ? (
-            <Skeleton variant="list" rows={7} label={t('ui.loading_tasks')} />
-          ) : visible.length === 0 ? (
-            <EmptyState
-              icon={ListTodo}
-              title={t(taskManagerTasks.length === 0 ? 'tasks.emptyNone' : 'tasks.emptyNoMatch')}
-              description={
-                taskManagerTasks.length === 0
-                  ? t('tasks.emptyNoneHint')
-                  : t('tasks.emptyNoMatchHint')
-              }
-              action={
-                  taskManagerTasks.length === 0 ? (
-                  canCreateTask ? (
-                    <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-                      {t('tasks.create')}
-                    </Button>
-                  ) : null
-                ) : (
-                  <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
-                    {t('tasks.resetFilters')}
-                  </Button>
-                )
-              }
-            />
-          ) : view === 'table' ? (
-            <TaskTable
-              tasks={visible}
-              onSelect={setSelected}
-              onEdit={!isReadOnly ? (t) => setEditingTask(t) : undefined}
-              onDelete={!isReadOnly ? (task) => canManageTask(task) && setDeletingTask(task) : undefined}
-              onToggleStatus={!isReadOnly ? handleToggleStatus : undefined}
-              canToggleStatus={(task) => canManageTask(task) && isTaskAssignee(task, user?.id)}
-              canEditTask={canManageTask}
-              canDeleteTask={canManageTask}
-              showSpace={!scoped}
-              getSpace={getSpace}
-            />
-          ) : view === 'list' ? (
-            <TaskList
-              tasks={visible}
-              onSelect={setSelected}
-              showSpace={!scoped}
-              getSpace={getSpace}
-            />
-          ) : view === 'calendar' ? (
-            <TaskCalendar
-              tasks={visible}
-              onSelect={setSelected}
-              showSpace={!scoped}
-              getSpace={getSpace}
-            />
-          ) : (
-            <KanbanBoard
-              tasks={visible}
-              onSelect={setSelected}
-              onAdd={!isReadOnly ? () => setCreateOpen(true) : undefined}
-              showSpace={!scoped}
-              getSpace={getSpace}
-            />
-          )}
-          {!loading && visible.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white px-4 py-3 text-xs text-ink-700 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-              <span className="inline-flex items-center gap-2"><CheckCircle2 className="size-4 text-[#247761]" />{t('tasks.footer.done', { n: counts.done })}</span>
-              <span>{t('tasks.footer.showing', { n: visible.length })}{scoped ? '' : t('tasks.footer.across', { n: new Set(visible.map((task) => task.workspace_id)).size })}</span>
-            </div>
-          )}
-        </>
+      {loading ? (
+        <Skeleton variant="list" rows={7} label={t('ui.loading_tasks')} />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={ListTodo}
+          title={t(taskManagerTasks.length === 0 ? 'tasks.emptyNone' : 'tasks.emptyNoMatch')}
+          description={
+            taskManagerTasks.length === 0
+              ? t('tasks.emptyNoneHint')
+              : t('tasks.emptyNoMatchHint')
+          }
+          action={
+              taskManagerTasks.length === 0 ? (
+              canCreateTask ? (
+                <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+                  {t('tasks.create')}
+                </Button>
+              ) : null
+            ) : (
+              <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
+                {t('tasks.resetFilters')}
+              </Button>
+            )
+          }
+        />
+      ) : view === 'table' ? (
+        <TaskTable
+          tasks={visible}
+          onSelect={setSelected}
+          onEdit={!isReadOnly ? (t) => setEditingTask(t) : undefined}
+          onDelete={!isReadOnly ? (task) => canManageTask(task) && setDeletingTask(task) : undefined}
+          onToggleStatus={!isReadOnly ? handleToggleStatus : undefined}
+          canToggleStatus={(task) => canManageTask(task) && isTaskAssignee(task, user?.id)}
+          canEditTask={canManageTask}
+          canDeleteTask={canManageTask}
+          showSpace={!scoped}
+          getSpace={getSpace}
+        />
+      ) : view === 'list' ? (
+        <TaskList
+          tasks={visible}
+          onSelect={setSelected}
+          showSpace={!scoped}
+          getSpace={getSpace}
+        />
+      ) : view === 'calendar' ? (
+        <TaskCalendar
+          tasks={visible}
+          onSelect={setSelected}
+          showSpace={!scoped}
+          getSpace={getSpace}
+        />
+      ) : (
+        <KanbanBoard
+          tasks={visible}
+          onSelect={setSelected}
+          onAdd={!isReadOnly ? () => setCreateOpen(true) : undefined}
+          showSpace={!scoped}
+          getSpace={getSpace}
+        />
+      )}
+      {!loading && visible.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white px-4 py-3 text-xs text-ink-700 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
+          <span className="inline-flex items-center gap-2"><CheckCircle2 className="size-4 text-[#247761]" />{t('tasks.footer.done', { n: counts.done })}</span>
+          <span>{t('tasks.footer.showing', { n: visible.length })}{scoped ? '' : t('tasks.footer.across', { n: new Set(visible.map((task) => task.workspace_id)).size })}</span>
+        </div>
       )}
 
-          {/* Task Details Modal */}
-          {selected && (
-            <TaskDetailsModal
-              task={selected}
-              onClose={() => setSelected(null)}
-              onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
-              onMarkDone={!selectedTaskReadOnly && isTaskAssignee(selected, user?.id) ? () => handleToggleStatus(selected) : undefined}
-              onDelete={!selectedTaskReadOnly ? () => {
-                const t = selected;
-                setSelected(null);
-                setDeletingTask(t);
-              } : undefined}
-              onEdit={!selectedTaskReadOnly ? (t) => {
-                setSelected(null);
-                setEditingTask(t);
-              } : undefined}
-            />
-          )}
+      {/* Task Details Modal */}
+      {selected && (
+        <TaskDetailsModal
+          task={selected}
+          onClose={() => setSelected(null)}
+          onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
+          onMarkDone={!selectedTaskReadOnly && isTaskAssignee(selected, user?.id) ? () => handleToggleStatus(selected) : undefined}
+          onDelete={!selectedTaskReadOnly ? () => {
+            const t = selected;
+            setSelected(null);
+            setDeletingTask(t);
+          } : undefined}
+          onEdit={!selectedTaskReadOnly ? (t) => {
+            setSelected(null);
+            setEditingTask(t);
+          } : undefined}
+        />
+      )}
 
       {/* Create / Edit Task Modal */}
       <TaskModal

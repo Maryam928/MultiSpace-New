@@ -26,6 +26,10 @@ import { hasAssignees, isTaskAssignee, myActiveTasks, personalTaskView } from '.
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
 import { listImportantEvents, listEventPrepLinks } from '../services/importantEvents.service';
 import { listPinnedBlocks } from '../services/planningLinks.service';
+import EventCard, { eventFormatters } from '../features/scheduler/components/EventCard';
+import { splitEvents } from '../features/scheduler/eventsBoard';
+import { groupPrepLinks, loadAvailability, normalizeAvailability, summarizePreparation } from '../lib/planning';
+import { withoutSpaces } from '../lib/spacePreferences';
 import {
   activityDayKeys,
   buildTodayAgenda,
@@ -66,7 +70,7 @@ export default function DashboardPage() {
   const [quickApps, setQuickApps] = useState([]);
   const { user, displayName } = useAuth();
   // globalTasks leaves out this person's isolated Spaces (they stay usable inside the Space).
-  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, refreshWorkspaces, loading: spacesLoading, dataUserId } = useWorkspaces();
+  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, planningExcludedIds, refreshWorkspaces, loading: spacesLoading, dataUserId } = useWorkspaces();
   // Isolated Spaces stay out of this person's Dashboard (files too).
   const realFiles = useMemo(
     () => allFiles.filter((file) => !file.workspace_id || !isolatedIds.has(String(file.workspace_id))),
@@ -108,7 +112,7 @@ export default function DashboardPage() {
   };
 
   // ── Today's calendar: important events, pinned blocks, prep links ────
-  const [agendaSource, setAgendaSource] = useState({ events: [], pinnedBlocks: [], prepLinks: [] });
+  const [agendaSource, setAgendaSource] = useState({ events: [], pinnedBlocks: [], prepLinks: [], eventsReady: false });
   useEffect(() => {
     if (!user?.id) return undefined;
     let cancelled = false;
@@ -118,6 +122,7 @@ export default function DashboardPage() {
         events: ev?.error ? [] : (ev?.data || []),
         pinnedBlocks: pins?.error ? [] : (pins?.data || []),
         prepLinks: links?.error ? [] : (links?.data || []),
+        eventsReady: !ev?.error,
       });
     }).catch(() => {});
     return () => { cancelled = true; };
@@ -297,6 +302,16 @@ export default function DashboardPage() {
     now: nowDate,
   });
   const calendarItems = agenda.slice(0, 5);
+  // The next event, exactly as the Events section lists it (isolated and suspended Spaces
+  // stay out), with the person's own part of its preparation tasks.
+  const scheduleTz = normalizeAvailability(loadAvailability(user?.id)).timeZone;
+  const nextEvent = splitEvents(withoutSpaces(agendaSource.events, planningExcludedIds), nowDate.getTime()).coming[0] || null;
+  const nextEventPrep = nextEvent && (() => {
+    const mine = realTasks.flatMap((task) => personalTaskView(task, user?.id) || []);
+    const prep = summarizePreparation(nextEvent, mine, groupPrepLinks(agendaSource.prepLinks).get(String(nextEvent.id)) || [], null, nowDate.getTime());
+    // Whether the time is enough needs the whole plan, which only the schedule works out.
+    return prep.state === 'at_risk' ? { ...prep, state: 'on_track' } : prep;
+  })();
 
   const ar = lang === 'ar';
   const rhythm = activityData.slice(-7);
@@ -586,11 +601,33 @@ export default function DashboardPage() {
         </DashCard>
 
         <div className="flex min-w-0 flex-col gap-4">
+        {agendaSource.eventsReady && (
+          <DashCard
+            title={ar ? 'الحدث القادم' : 'Next event'}
+            action={<Link to="/app/schedule/events" className="ms-dash-link">{t('schedule.events.all')}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
+          >
+            {nextEvent ? (
+              <EventCard
+                className="h-auto rounded-none border-0 hover:bg-ink-50 hover:shadow-none dark:hover:bg-ink-800/50"
+                to="/app/schedule/events"
+                event={nextEvent}
+                prep={nextEventPrep}
+                now={nowDate.getTime()}
+                tz={scheduleTz}
+                fmt={eventFormatters(ar ? 'ar-EG-u-nu-latn' : 'en-US', scheduleTz)}
+                spaceName={nextEvent.workspace_id ? workspaces.find((w) => w.id === nextEvent.workspace_id)?.name || '' : t('schedule.event.personal')}
+                t={t}
+              />
+            ) : (
+              <p className="px-5 py-4 text-[13px] text-ink-500 dark:text-ink-400">{t('schedule.board.noneComing')}</p>
+            )}
+          </DashCard>
+        )}
         <DashCard
           title={ar ? 'جدول اليوم' : 'Today’s schedule'}
           subtitle={dateLabel}
           grow
-          action={<Link to="/app/tasks?view=schedule" className="ms-dash-link">{ar ? 'الجدول' : 'Schedule'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
+          action={<Link to="/app/schedule" className="ms-dash-link">{ar ? 'الجدول' : 'Schedule'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
           footer={miaSpace ? (
             <Link to="/app/mia?space=all" className="flex items-center gap-2 px-5 py-3 text-xs font-medium text-brand-700 transition hover:bg-brand-50/60 dark:text-brand-200 dark:hover:bg-brand-500/10">
               <Sparkles className="size-4" /><span className="flex-1">{ar ? 'طلب تخطيط باقي اليوم من المساعد' : 'Ask MIA to plan the rest of your day'}</span><ArrowRight className="size-4 rtl:rotate-180" />
@@ -623,7 +660,7 @@ export default function DashboardPage() {
               return (
                 <li key={`${item.kind}:${item.id}`}>
                   {item.kind === 'event'
-                    ? <Link to="/app/tasks?view=schedule" className="flex items-start gap-3 rounded-lg text-start">{inner}</Link>
+                    ? <Link to="/app/schedule/events" className="flex items-start gap-3 rounded-lg text-start">{inner}</Link>
                     : <button type="button" onClick={() => setSelected(task)} className="flex w-full items-start gap-3 rounded-lg text-start">{inner}</button>}
                 </li>
               );

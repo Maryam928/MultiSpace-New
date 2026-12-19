@@ -11,7 +11,7 @@ const CodeVaultPage = lazy(() => import('../pages/CodeVaultPage'));
 const ConnectedAppsPage = lazy(() => import('../pages/ConnectedAppsPage'));
 const ResourcesPage = lazy(() => import('../pages/ResourcesPage'));
 const FocusPage = lazy(() => import('../pages/FocusPage'));
-const SpaceSchedulerPage = lazy(() => import('../pages/SpaceExtrasPages').then((m) => ({ default: m.SpaceSchedulerPage })));
+const SchedulePage = lazy(() => import('../pages/SchedulePage'));
 const SpaceNotesPage = lazy(() => import('../pages/SpaceExtrasPages').then((m) => ({ default: m.SpaceNotesPage })));
 const SpaceDeadlinesPage = lazy(() => import('../pages/SpaceExtrasPages').then((m) => ({ default: m.SpaceDeadlinesPage })));
 const SettingsPage = lazy(() => import('../pages/SettingsPage'));
@@ -84,6 +84,7 @@ export default function AppRoutes() {
           />
         ))}
         <Route path="tasks" element={<TasksPage />} />
+        <Route path="schedule/:section?" element={<SchedulePage />} />
         <Route path="journey" element={<JourneyPage />} />
         <Route path="focus" element={<FocusPage />} />
         <Route path="files" element={<FilesPage />} />
@@ -115,7 +116,7 @@ export default function AppRoutes() {
           <Route path="vault" element={<SpaceContentGate area="code_vault"><CodeVaultPage /></SpaceContentGate>} />
           <Route path="apps" element={<SpaceContentGate area="connected_apps"><ConnectedAppsPage /></SpaceContentGate>} />
           <Route path="resources" element={<ResourcesPage />} />
-          <Route path="scheduler" element={<SpaceContentGate area="smart_scheduling"><SpaceSchedulerPage /></SpaceContentGate>} />
+          <Route path="scheduler/:section?" element={<SpaceContentGate area="smart_scheduling"><SchedulePage /></SpaceContentGate>} />
           <Route path="notes" element={<SpaceContentGate area="notes"><SpaceNotesPage /></SpaceContentGate>} />
           <Route path="deadlines" element={<SpaceContentGate area="tasks"><SpaceDeadlinesPage /></SpaceContentGate>} />
         </Route>

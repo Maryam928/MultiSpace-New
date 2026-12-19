@@ -133,6 +133,7 @@ export function usePlanningData({
   // The general schedule leaves out isolated and suspended Spaces: events like tasks.
   const events = useMemo(() => withoutSpaces(allEvents, excludedSpaceIds), [allEvents, excludedSpaceIds]);
   const [eventsError, setEventsError] = useState(null);
+  const [eventsLoading, setEventsLoading] = useState(true);
   const eventRequestId = useRef(0);
   const loadEvents = useCallback(async () => {
     const requestId = ++eventRequestId.current;
@@ -147,10 +148,12 @@ export function usePlanningData({
     if (requestId !== eventRequestId.current) return;
     setEventsError(error ? error.message : null);
     setEvents(data || []);
+    setEventsLoading(false);
   }, [userId, scoped, workspaceId]);
   useEffect(() => {
     setEvents([]);
     setEventsError(null);
+    setEventsLoading(true);
     loadEvents();
     return () => { eventRequestId.current += 1; };
   }, [loadEvents]);
@@ -493,6 +496,7 @@ export function usePlanningData({
     syncStatus,
     busy,
     eventsError,
+    eventsLoading,
     calendarConnected,
     calendar,
     loadCalendar,

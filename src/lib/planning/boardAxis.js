@@ -14,14 +14,16 @@ const HOUR = 60;
 const EMPTY_PX = 48;
 const INSIDE_PX = 34;
 const FOLD_PX = 40;
-const MAX_HOUR_PX = 132;
+const SHORT_HOUR_PX = 132;
+const MAX_HOUR_PX = 200;
 /** A short item should be at least this tall, so its name is readable. */
 const READABLE_PX = 30;
 /** Room for the word "Break" inside a short break. */
 const BREAK_PX = 17;
 
 /**
- * @param {Array<{ start: number, end: number }>} items  minutes; a deadline has start === end
+ * @param {Array<{ start: number, end: number, minPx?: number }>} items  minutes; a deadline has start === end.
+ *   `minPx`: the height this item needs to be readable (default READABLE_PX).
  * @param {{ lo: number, hi: number, hourPx: number, opened?: Set<number>, breaks?: Array<{ start: number, end: number }>, foldPx?: number, stretch?: number }} options
  *   `breaks` make their hour tall enough to read, but don't keep an empty one from folding.
  *   `opened`: hours (their first minute) the person unfolded. `stretch` ≥ 1 enlarges everything but the folds.
@@ -34,8 +36,12 @@ export function buildBoardAxis(items, { lo, hi, hourPx, opened = new Set(), brea
     const edges = touching.filter((it) => (it.start >= from && it.start < to) || (it.end > from && it.end < to));
     let px = EMPTY_PX;
     if (edges.length) {
-      const shortest = Math.min(...edges.filter((it) => it.end > it.start).map((it) => it.end - it.start), HOUR);
-      px = Math.min(Math.max(hourPx, (READABLE_PX / Math.max(shortest, 1)) * HOUR), Math.max(hourPx, MAX_HOUR_PX));
+      const needed = edges.filter((it) => it.end > it.start).map((it) => {
+        const own = it.minPx ?? READABLE_PX;
+        // Only a task that has to show its Space may take the tallest hour.
+        return Math.min((own / Math.max(it.end - it.start, 1)) * HOUR, own > READABLE_PX ? MAX_HOUR_PX : SHORT_HOUR_PX);
+      });
+      px = Math.max(hourPx, ...needed);
     } else if (touching.length) px = INSIDE_PX;
     for (const b of breaks) {
       const inside = Math.min(b.end, to) - Math.max(b.start, from);

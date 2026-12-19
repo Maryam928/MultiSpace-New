@@ -9,7 +9,6 @@ import Spinner from '../components/ui/Spinner';
 import Modal from '../components/ui/Modal';
 import SearchInput from '../components/ui/SearchInput';
 import { Field, Input } from '../components/ui/FormControls';
-import SmartPlanner from '../features/scheduler/components/SmartPlanner';
 import TaskList from '../features/tasks/components/TaskList';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
@@ -27,114 +26,6 @@ import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.servic
 import { hasAssignees, isTaskAssignee } from '../lib/taskAssignees';
 import { formatRelative } from '../utils/format';
 import { cn } from '../utils/cn';
-
-/**
- * Space-scoped Smart Scheduling tab (/app/w/:workspaceId/scheduler)
- */
-export function SpaceSchedulerPage() {
-  const { workspace, workspaceId } = useSpaceScope();
-  const { user } = useAuth();
-  const { getSpace, refreshWorkspaces } = useWorkspaces();
-  const { toast } = useToast();
-  const { t } = useT();
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedTask, setSelectedTask] = useState(null);
-  const [visibilityRevision, setVisibilityRevision] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    if (!workspaceId || !user?.id) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    ensureHiddenLoaded(user.id)
-      .then(() => getTasksForWorkspace(workspaceId, user.id))
-      .then((res) => {
-        if (active) {
-          const trashIds = getHiddenIds('task');
-          setTasks((res.data || []).filter((t) => !trashIds.has(t.id)));
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [workspaceId, user?.id, visibilityRevision]);
-
-  useEffect(() => {
-    const onSharedVisibilityChange = (event) => {
-      const detail = event.detail || {};
-      if (detail.workspaceId === workspaceId || detail.kind === 'space' && detail.id === workspaceId) {
-        if (detail.kind === 'task' && detail.hidden) {
-          setSelectedTask((current) => current?.id === detail.id ? null : current);
-        }
-        if (detail.kind === 'space' && detail.hidden) setSelectedTask(null);
-        setVisibilityRevision((revision) => revision + 1);
-      }
-    };
-    window.addEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
-    return () => window.removeEventListener('ms:shared-visibility-changed', onSharedVisibilityChange);
-  }, [workspaceId]);
-
-  useLiveTasks({ workspaceId, setTasks, setSelected: setSelectedTask });
-
-  const isReadOnly = workspace?.my_role === 'viewer' || workspace?.is_readonly;
-  const canManageTask = (task) => {
-    if (!task || isReadOnly) return false;
-    const assignedToUser = isTaskAssignee(task, user?.id);
-    if (workspace?.my_role === 'owner') return true;
-    return workspace?.my_role === 'editor' && assignedToUser;
-  };
-  const canChangeTaskProgress = (task) => !isReadOnly && isTaskAssignee(task, user?.id);
-
-  const handleToggleDone = async (task) => {
-    if (!task || !user?.id || !canChangeTaskProgress(task)) return;
-    const nextStatus = task.status === 'done' ? 'todo' : 'done';
-    const updateOwnAssignment = hasAssignees(task);
-    const { data: updated, error } = updateOwnAssignment
-      ? await updateMyTaskAssignment(task.id, { status: nextStatus })
-      : await updateTask(task.id, user.id, { status: nextStatus });
-    if (error) {
-      toast({ title: t('ui.failed_to_update_task'), description: error.message, type: 'error' });
-      return;
-    }
-    setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));
-    setSelectedTask(null);
-    refreshWorkspaces(true);
-    toast({ title: t(nextStatus === 'done' ? 'tasks.toast.completed' : 'tasks.toast.reopened'), type: 'success' });
-  };
-
-  if (loading) {
-    return (
-      <Skeleton variant="list" rows={5} />
-    );
-  }
-
-  return (
-    <>
-      <div className="space-y-6">
-        <SmartPlanner
-          tasks={tasks}
-          onTasksChange={setTasks}
-          scoped
-          workspaceId={workspaceId}
-          workspaceName={workspace?.name || ''}
-          workspaceOwnerId={workspace?.user_id || null}
-          readOnly={isReadOnly}
-          onSelectTask={setSelectedTask}
-        />
-      </div>
-      <TaskDetailsModal
-        task={selectedTask}
-        onClose={() => setSelectedTask(null)}
-        onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelectedTask(u); refreshWorkspaces(true); }}
-        onMarkDone={canChangeTaskProgress(selectedTask) ? () => handleToggleDone(selectedTask) : undefined}
-      />
-    </>
-  );
-}
 
 /* ── Multi-Note Helpers ──────────────────────────────────── */
 const NOTE_COLORS = {

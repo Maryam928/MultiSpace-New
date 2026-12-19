@@ -12,6 +12,7 @@ const GO = {
   d: { to: '/app', en: 'Dashboard', ar: 'الرئيسية' },
   s: { to: '/app/spaces', en: 'Spaces', ar: 'المساحات' },
   t: { to: '/app/tasks', en: 'Tasks', ar: 'المهام' },
+  p: { to: '/app/schedule', en: 'Schedule', ar: 'الجدول' },
   f: { to: '/app/focus', en: 'Focus Timer', ar: 'مؤقت التركيز' },
   j: { to: '/app/journey', en: 'My Journey', ar: 'رحلتي' },
   m: { to: '/app/mia', en: 'MIA Assistant', ar: 'المساعد MIA' },

@@ -9,6 +9,19 @@ export function taskSizeMinutes(task) {
   return Math.max(remaining, Number(task?.original_estimated_minutes) || 0);
 }
 
+const isDone = (task) => task.status === 'done' || task.status === 'completed';
+
+/**
+ * Focus seconds that count for a task, with `liveSeconds` from a running timer not saved yet.
+ * An unfinished task stays just under its size: only finishing it gives the full weight.
+ */
+export function taskFocusCredit(task, liveSeconds = 0) {
+  const size = taskSizeMinutes(task) * 60;
+  if (isDone(task)) return size;
+  const spent = Math.max(0, Number(task?.focus_seconds) || 0) + Math.max(0, Number(liveSeconds) || 0);
+  return Math.min(spent, size * 0.99);
+}
+
 function uniqueMilestoneTasks(milestones = []) {
   const seenJourneyTasks = new Set();
   return milestones.map((milestone) => {
@@ -23,12 +36,17 @@ function uniqueMilestoneTasks(milestones = []) {
   });
 }
 
-export function journeyProgressDetails(milestones = [], mode = 'equal') {
+/**
+ * `focusCredit(task)` (seconds) makes weighted progress also count the time already spent on
+ * unfinished tasks. Without it only finished tasks count.
+ */
+export function journeyProgressDetails(milestones = [], mode = 'equal', focusCredit = null) {
+  const credit = (task) => (isDone(task) ? taskSizeMinutes(task) : mode === 'weighted' && focusCredit ? focusCredit(task) / 60 : 0);
   const tasksByMilestone = uniqueMilestoneTasks(milestones);
   const tasks = tasksByMilestone.flat();
-  const completed = tasks.filter((task) => task.status === 'done' || task.status === 'completed');
+  const completed = tasks.filter(isDone);
   const totalMinutes = tasks.reduce((sum, task) => sum + taskSizeMinutes(task), 0);
-  const completedMinutes = completed.reduce((sum, task) => sum + taskSizeMinutes(task), 0);
+  const completedMinutes = tasks.reduce((sum, task) => sum + credit(task), 0);
   const missingEstimates = mode === 'weighted'
     ? tasks.filter((task) => !taskSizeMinutes(task)).length
     : 0;
@@ -43,7 +61,7 @@ export function journeyProgressDetails(milestones = [], mode = 'equal') {
     const markedComplete = milestoneTasks.length === 0 && milestone.status === 'completed';
     const localProgress = markedComplete ? 100 : mode === 'weighted'
       ? (milestoneMissingEstimate ? null : milestoneTotalMinutes
-        ? (completedMilestoneTasks.reduce((sum, task) => sum + taskSizeMinutes(task), 0) / milestoneTotalMinutes) * 100
+        ? (milestoneTasks.reduce((sum, task) => sum + credit(task), 0) / milestoneTotalMinutes) * 100
         : 0)
       : milestoneTasks.length ? (completedMilestoneTasks.length / milestoneTasks.length) * 100 : 0;
     const taskContributions = milestoneTasks.map((task) => {

@@ -1,0 +1,234 @@
+[
+  {
+    "theme": "Lavender Dream",
+    "ar": "حلم اللافندر",
+    "brief": "#B9A0FF",
+    "accent": "#B9A0FF",
+    "light": {
+      "fill": "#6f41c1",
+      "link": "#6f41c1",
+      "tint": "#f8f6ff",
+      "surface": "#f9f8fe"
+    },
+    "dark": {
+      "fill": "#B9A0FF",
+      "onFill": "#171322",
+      "text": "#c4b1ff",
+      "bg": "#0f0d13",
+      "card": "#17161d"
+    },
+    "checks": {
+      "light: white text on button": 6.5582549786821245,
+      "light: link text on white": 6.5582549786821245,
+      "light: brand-700 text on tint": 7.884328095963968,
+      "light: accent mark vs white (non-text ≥3)": 2.2023706247747312,
+      "dark: dark text on accent button": 8.272188233526478,
+      "dark: accent text on card": 9.478703843180186,
+      "dark: accent text on page": 10.190532005271018,
+      "body text on light page": 13.893007313111687
+    }
+  },
+  {
+    "theme": "Plum",
+    "ar": "برقوقي",
+    "brief": "#C77DDA",
+    "accent": "#C985DB",
+    "light": {
+      "fill": "#7e2d92",
+      "link": "#7e2d92",
+      "tint": "#fcf4fe",
+      "surface": "#fdf7fe"
+    },
+    "dark": {
+      "fill": "#C985DB",
+      "onFill": "#1c121f",
+      "text": "#d394e4",
+      "bg": "#110c12",
+      "card": "#1a151c"
+    },
+    "checks": {
+      "light: white text on button": 7.8430113580364225,
+      "light: link text on white": 7.8430113580364225,
+      "light: brand-700 text on tint": 9.35884506818677,
+      "light: accent mark vs white (non-text ≥3)": 2.6712773469069835,
+      "dark: dark text on accent button": 6.802387529617127,
+      "dark: accent text on card": 7.813668364027743,
+      "dark: accent text on page": 8.409863741464944,
+      "body text on light page": 13.91112070851936
+    }
+  },
+  {
+    "theme": "Burgundy",
+    "ar": "برجندي",
+    "brief": "#D68BA7",
+    "accent": "#D88BA8",
+    "light": {
+      "fill": "#902558",
+      "link": "#902558",
+      "tint": "#fff4f8",
+      "surface": "#fef7f9"
+    },
+    "dark": {
+      "fill": "#D88BA8",
+      "onFill": "#1f1116",
+      "text": "#e29ab4",
+      "bg": "#130c0e",
+      "card": "#1c1517"
+    },
+    "checks": {
+      "light: white text on button": 8.103722441442036,
+      "light: link text on white": 8.103722441442036,
+      "light: brand-700 text on tint": 9.671575050260067,
+      "light: accent mark vs white (non-text ≥3)": 2.5677820689746285,
+      "dark: dark text on accent button": 7.111371584162856,
+      "dark: accent text on card": 8.139380579905334,
+      "dark: accent text on page": 8.756560079507622,
+      "body text on light page": 13.893232965090816
+    }
+  },
+  {
+    "theme": "Navy",
+    "ar": "كحلي",
+    "brief": "#91BCEB",
+    "accent": "#91BCEB",
+    "light": {
+      "fill": "#044175",
+      "link": "#044175",
+      "tint": "#f2f8ff",
+      "surface": "#f5fafe"
+    },
+    "dark": {
+      "fill": "#91BCEB",
+      "onFill": "#0f171f",
+      "text": "#a1c9f4",
+      "bg": "#0a0f14",
+      "card": "#12181e"
+    },
+    "checks": {
+      "light: white text on button": 10.405559379093573,
+      "light: link text on white": 10.405559379093573,
+      "light: brand-700 text on tint": 12.326258348427745,
+      "light: accent mark vs white (non-text ≥3)": 1.9817176090738828,
+      "dark: dark text on accent button": 9.114363241409503,
+      "dark: accent text on card": 10.361830669685514,
+      "dark: accent text on page": 11.157326428175056,
+      "body text on light page": 13.964149035475256
+    }
+  },
+  {
+    "theme": "Petrol",
+    "ar": "بترولي",
+    "brief": "#79D8D0",
+    "accent": "#72D3D6",
+    "light": {
+      "fill": "#036b6e",
+      "link": "#036b6e",
+      "tint": "#ebfbfb",
+      "surface": "#f2fbfb"
+    },
+    "dark": {
+      "fill": "#72D3D6",
+      "onFill": "#08191a",
+      "text": "#87dfe1",
+      "bg": "#081010",
+      "card": "#101919"
+    },
+    "checks": {
+      "light: white text on button": 6.302317443213551,
+      "light: link text on white": 6.302317443213551,
+      "light: brand-700 text on tint": 7.637389325467859,
+      "light: accent mark vs white (non-text ≥3)": 1.7493883488279278,
+      "dark: dark text on accent button": 10.310284640105476,
+      "dark: accent text on card": 11.63496533990578,
+      "dark: accent text on page": 12.521482410528902,
+      "body text on light page": 13.949784066958873
+    }
+  },
+  {
+    "theme": "Graphite Mint",
+    "ar": "فحمي نعناعي",
+    "brief": "#83D6B2",
+    "accent": "#86D8AE",
+    "light": {
+      "fill": "#1d7450",
+      "link": "#1d7450",
+      "tint": "#eefcf3",
+      "surface": "#f5fbf7"
+    },
+    "dark": {
+      "fill": "#86D8AE",
+      "onFill": "#0b1a12",
+      "text": "#99e4bc",
+      "bg": "#0b0f0d",
+      "card": "#141816"
+    },
+    "checks": {
+      "light: white text on button": 5.727945452204397,
+      "light: link text on white": 5.727945452204397,
+      "light: brand-700 text on tint": 7.003057809939781,
+      "light: accent mark vs white (non-text ≥3)": 1.6871248350226493,
+      "dark: dark text on accent button": 10.632083548288051,
+      "dark: accent text on card": 12.097430848060617,
+      "dark: accent text on page": 13.026802269018132,
+      "body text on light page": 13.989689496149895
+    }
+  },
+  {
+    "theme": "Monochrome",
+    "ar": "أحادي اللون",
+    "brief": "#B8C0CC",
+    "accent": "#B8C0CC",
+    "light": {
+      "fill": "#454e5b",
+      "link": "#454e5b",
+      "tint": "#f6f7fa",
+      "surface": "#f7f9fd"
+    },
+    "dark": {
+      "fill": "#B8C0CC",
+      "onFill": "#151618",
+      "text": "#c5cdd8",
+      "bg": "#0c0e12",
+      "card": "#15171b"
+    },
+    "checks": {
+      "light: white text on button": 8.420668752393658,
+      "light: link text on white": 8.420668752393658,
+      "light: brand-700 text on tint": 10.079924133889005,
+      "light: accent mark vs white (non-text ≥3)": 1.8340850258987826,
+      "dark: dark text on accent button": 9.871929385917046,
+      "dark: accent text on card": 11.192423470906792,
+      "dark: accent text on page": 12.047810791084475,
+      "body text on light page": 13.919146141973647
+    }
+  },
+  {
+    "theme": "Black",
+    "ar": "أسود",
+    "brief": "#C9B99A",
+    "accent": "#C9B99A",
+    "light": {
+      "fill": "#121110",
+      "link": "#121110",
+      "tint": "#faf7f1",
+      "surface": "#faf9f6"
+    },
+    "dark": {
+      "fill": "#C9B99A",
+      "onFill": "#181610",
+      "text": "#d5c6a9",
+      "bg": "#000000",
+      "card": "#0c0c0b"
+    },
+    "checks": {
+      "light: white text on button": 18.861463334509136,
+      "light: link text on white": 18.861463334509136,
+      "light: brand-700 text on tint": 19.639279157324054,
+      "light: accent mark vs white (non-text ≥3)": 1.928426900363301,
+      "dark: dark text on accent button": 9.378913233795249,
+      "dark: accent text on card": 11.630149637886575,
+      "dark: accent text on page": 12.479774723067333,
+      "body text on light page": 13.934768730958298
+    }
+  }
+]

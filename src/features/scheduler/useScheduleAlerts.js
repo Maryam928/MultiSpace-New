@@ -23,7 +23,7 @@ import { formatDurationLabel } from './schedulerHelpers';
 
 const REFRESH_MS = 10 * 60 * 1000;
 const ACTIVE = (e) => !['cancelled', 'canceled', 'completed', 'done'].includes(String(e.status || '').toLowerCase());
-const SCHEDULE_URL = '/app/tasks?view=schedule';
+const SCHEDULE_URL = '/app/schedule';
 
 function readStyle(userId) {
   try {

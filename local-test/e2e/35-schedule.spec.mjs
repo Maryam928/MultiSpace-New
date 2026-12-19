@@ -374,6 +374,7 @@ test('name and time never overlap while a long day scrolls', async ({ page }) =>
 });
 
 test('a task dragged over folded hours opens them and lands at an exact time', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 1000 }); // 3 PM stays on screen once the hours open
   const id = await seed({ tasks: [{ title: 'Review' }], pins: [{ task: 'Review', at: at(1, 9) }] });
   await openSchedule(page);
   const fold = page.locator('[data-fold]').first();
@@ -501,5 +502,9 @@ for (const [name, o, size] of [
     await page.waitForTimeout(200);
     await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
     expect(wide).toBeLessThanOrEqual(1);
+    // Every planned task names its Space, and nothing in the card is cut off.
+    const cards = await page.locator('[data-date] [draggable] [role=button]').evaluateAll((els) => els.map((el) => ({ space: el.querySelector('[data-task-space]')?.textContent || '', cut: el.firstElementChild.offsetHeight + 8 > el.clientHeight, text: el.textContent })));
+    expect(cards.length).toBeGreaterThan(2);
+    for (const c of cards) expect(c, c.text).toMatchObject({ space: 'Schedule Lab', cut: false });
   });
 }
