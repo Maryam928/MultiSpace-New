@@ -1,31 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Info, LayoutGrid, ListPlus, Maximize2, Plus, RefreshCw, Settings2, Target, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Info, LayoutGrid, ListPlus, Maximize2, Plus, RefreshCw, Settings2, SlidersHorizontal, Target, Users } from 'lucide-react';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
-import { Switch } from '../../../components/ui/FormControls';
+import { Select, Switch } from '../../../components/ui/FormControls';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useT } from '../../../contexts/LanguageContext';
 import { useToast } from '../../../contexts/ToastContext';
+import { useFocus } from '../../../contexts/FocusContext';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import {
   eventMinutes,
   DAY_MS,
   MINUTE_MS,
-  PLAN_STYLES,
   groupPrepLinks,
   loadAvailability,
   localDates,
+  manualSecondsToAdd,
   normalizeAvailability,
   othersOnTask,
   pinsToReplace,
   prepCutoff,
   prepLinkIssue,
+  sessionManualKey,
   summarizePreparation,
   swapTimes,
   toMs,
+  workedInSessions,
   zonedParts,
   zonedTimeToUtc,
 } from '../../../lib/planning';
@@ -41,10 +44,12 @@ import ScheduleWindow from './ScheduleWindow';
 import EventsBoard from './EventsBoard';
 import { FiltersCard, MiniMonth, NextUpCard, UnscheduledCard } from './ScheduleSidebar';
 import AvailabilityModal from './AvailabilityModal';
+import WorkStyleModal from './WorkStyleModal';
 import TaskOrderPanel from './TaskOrderPanel';
 import EventFormModal from './EventFormModal';
 import EventDetailsModal from './EventDetailsModal';
 import ScheduledTaskModal from './ScheduledTaskModal';
+import SessionModal from './SessionModal';
 import ScheduleGuideModal from './ScheduleGuideModal';
 import { useSpacePeople } from '../../tasks/components/AssigneeSelector';
 import DeleteTaskModal from '../../tasks/components/DeleteTaskModal';
@@ -64,6 +69,7 @@ const PROBLEMS = [
   'pinned_after_deadline',
   'pinned_exceeds_estimate',
   'dependency_cycle',
+  'single_split',
 ];
 const SEVERE = new Set(['overdue', 'deadline_infeasible', 'prep_at_risk', 'prep_window_passed', 'pinned_conflict', 'pinned_after_event', 'dependency_cycle']);
 // The time the user fixed isn't used (or clashes), so it can be dropped from the list itself.
@@ -90,7 +96,8 @@ export default function SmartPlanner({
   const { t, lang } = useT();
   const { toast } = useToast();
   const { user, displayName, avatarUrl } = useAuth();
-  const { getSpace, workspaces, refreshWorkspaces, planningExcludedIds } = useWorkspaces();
+  const focus = useFocus();
+  const { getSpace, workspaces, refreshWorkspaces, planningExcludedIds, tasks: allTasks } = useWorkspaces();
   const navigate = useNavigate();
   const { people: spacePeople } = useSpacePeople(scoped ? workspaceId : null);
   const scheduleTasks = tasks;
@@ -171,10 +178,6 @@ export default function SmartPlanner({
     }
   }, [viewKey]);
   const view = localView;
-  const notifyPreferenceSave = (result) => {
-    if (result?.missing) toast({ title: t('schedule.preferences.needsUpdate'), type: 'info' });
-    else if (result?.error) toast({ title: t('schedule.preferences.saveError'), description: result.error.message, type: 'error' });
-  };
   const changeView = async (next) => {
     if (next !== 'day' && next !== 'week') return;
     setLocalView(next);
@@ -199,10 +202,12 @@ export default function SmartPlanner({
   const [includeOthers, setIncludeOthers] = useState(false);
   const [expanded, setExpanded] = useState(false); // the board in a large window
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
+  const [workStyleOpen, setWorkStyleOpen] = useState(false);
   const [eventForm, setEventForm] = useState({ open: false, event: null });
   const [taskForm, setTaskForm] = useState({ open: false, task: null });
   const [deletingTask, setDeletingTask] = useState(null);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [selectedEventId, setSelectedEventId] = useState(null);
   // The guide opens by itself the first time someone visits the schedule.
   const guideKey = `ms-schedule-guide-seen:${user?.id || 'anon'}`;
@@ -257,6 +262,7 @@ export default function SmartPlanner({
     excludedSpaceIds: scoped ? null : planningExcludedIds,
     viewEnd,
     readOnly,
+    allTasks: scoped ? allTasks : null,
   });
   const { plan, availability, now } = data;
   if (availability.timeZone !== viewTz) setViewTz(availability.timeZone);
@@ -268,14 +274,25 @@ export default function SmartPlanner({
   const rangeFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: view === 'day' ? 'long' : undefined, day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }), [locale, tz, view]);
 
   const tasksById = useMemo(() => new Map(scheduleTasks.map((task) => [String(task.id), task])), [scheduleTasks]);
-  const results = useMemo(() => new Map(plan.tasks.map((r) => [String(r.taskId), r])), [plan.tasks]);
+  // The sessions of the tasks in this schedule: all of them, and those still to be worked.
+  // They stay here while a timer runs; the plan itself waits for it to end.
+  const sessions = useMemo(
+    () => data.sessions.filter((s) => tasksById.has(s.taskId)).map((s) => ({ ...s, pinned: Boolean(s.pinId) && data.pins.some((p) => p.id === s.pinId) })),
+    [data.sessions, data.pins, tasksById],
+  );
+  const ahead = useMemo(() => sessions.filter((s) => toMs(s.end) > now && (s.status === 'scheduled' || s.status === 'in_progress')), [sessions, now]);
+  const madeRoom = useMemo(() => [...new Set(ahead.filter((s) => s.madeRoom).map((s) => s.taskId))], [ahead]);
+  const results = useMemo(() => new Map(plan.tasks.map((r) => {
+    const id = String(r.taskId);
+    return [id, r.outcome === 'deferred_focus' ? { ...r, blocks: ahead.filter((s) => s.taskId === id) } : r];
+  })), [plan.tasks, ahead]);
   const titleOf = (id) => tasksById.get(String(id))?.title || '';
   // Tasks the user is not assigned to (shared tasks of teammates, or older rows created by others).
   const hasOthers = useMemo(() => !!data.userId && scheduleTasks.some((task) => !isTaskAssignee(task, data.userId)), [scheduleTasks, data.userId]);
   const showOthers = scoped || includeOthers;
   const spaceReferenceTasks = useMemo(() => {
     if (!scoped) return [];
-    const scheduledIds = new Set(plan.blocks.map((block) => String(block.taskId)));
+    const scheduledIds = new Set(ahead.map((s) => s.taskId));
     return scheduleTasks.flatMap((task) => {
       const personal = data.userId ? personalTaskView(task, data.userId) : null;
       const personalStatus = personal?.status || task.status || 'todo';
@@ -292,7 +309,7 @@ export default function SmartPlanner({
         creatorId: task.user_id || null,
       }];
     });
-  }, [scoped, scheduleTasks, plan.blocks, data.userId]);
+  }, [scoped, scheduleTasks, ahead, data.userId]);
   const teammateTasks = scoped ? spaceReferenceTasks : showOthers ? plan.teammateTasks || [] : [];
   // Events & preparation ------------------------------------------------------------
   const scopeEvents = useMemo(
@@ -333,7 +350,7 @@ export default function SmartPlanner({
     () => data.busy.filter((b) => !(b.source === 'important_event' && scopeEventIds.has(String(b.id))) && toMs(b.end) > viewStart && toMs(b.start) < viewEnd),
     [data.busy, scopeEventIds, viewStart, viewEnd],
   );
-  const viewBlocks = useMemo(() => plan.blocks.filter((b) => toMs(b.end) > viewStart && toMs(b.start) < viewEnd), [plan.blocks, viewStart, viewEnd]);
+  const viewBlocks = useMemo(() => sessions.filter((b) => toMs(b.end) > viewStart && toMs(b.start) < viewEnd), [sessions, viewStart, viewEnd]);
   const deadlines = useMemo(
     () =>
       plan.tasks
@@ -356,9 +373,9 @@ export default function SmartPlanner({
   }, [plan.warnings]);
   const sessionCount = useMemo(() => {
     const map = new Map();
-    for (const b of plan.blocks) map.set(b.taskId, [...(map.get(b.taskId) || []), b.start]);
+    for (const b of ahead) map.set(b.taskId, [...(map.get(b.taskId) || []), b.start]);
     return map;
-  }, [plan.blocks]);
+  }, [ahead]);
   const sessionLabel = (b) => {
     const list = sessionCount.get(b.taskId) || [];
     return list.length > 1 ? t('schedule.timeline.session', { i: list.indexOf(b.start) + 1, n: list.length }) : '';
@@ -384,13 +401,12 @@ export default function SmartPlanner({
     return (row) => othersOnTask(tasksById.get(String(row.taskId)), user?.id).length > 0;
   }, [sharedOnly, tasksById, user?.id]);
   const boardBlocks = useMemo(() => viewBlocks.filter(inBoard), [viewBlocks, inBoard]);
-  const boardMissed = useMemo(() => data.changes.missed.filter(inBoard), [data.changes.missed, inBoard]);
   const boardDeadlines = useMemo(() => deadlines.filter(inBoard), [deadlines, inBoard]);
 
   const nextBlockMs = useMemo(() => {
-    const future = plan.blocks.filter(inBoard).map((b) => toMs(b.start)).filter((ms) => ms >= now && (ms >= viewEnd || ms < viewStart));
+    const future = ahead.filter(inBoard).map((b) => toMs(b.start)).filter((ms) => ms >= now && (ms >= viewEnd || ms < viewStart));
     return future.length ? Math.min(...future) : null;
-  }, [plan.blocks, inBoard, now, viewStart, viewEnd]);
+  }, [ahead, inBoard, now, viewStart, viewEnd]);
 
   // Overview ------------------------------------------------------------------------
   const todayStart = useMemo(() => {
@@ -398,18 +414,18 @@ export default function SmartPlanner({
     return zonedTimeToUtc(p.year, p.month, p.day, 0, tz);
   }, [now, tz]);
   const overview = useMemo(() => {
-    const todayBlocks = plan.blocks.filter((b) => toMs(b.start) >= todayStart && toMs(b.start) < todayStart + DAY_MS);
+    const todayBlocks = ahead.filter((b) => toMs(b.start) >= todayStart && toMs(b.start) < todayStart + DAY_MS);
     const remaining = plan.tasks.reduce((sum, r) => sum + (r.remainingMinutes || 0), 0);
     const nextEvent = scopeEvents.filter((e) => ACTIVE_EVENT(e) && toMs(e.starts_at) > now).sort((a, b) => toMs(a.starts_at) - toMs(b.starts_at))[0] || null;
     return {
-      todayMinutes: todayBlocks.reduce((sum, b) => sum + b.minutes, 0),
+      todayMinutes: todayBlocks.reduce((sum, b) => sum + Math.ceil(b.leftSeconds / 60), 0),
       todayTasks: new Set(todayBlocks.map((b) => b.taskId)).size,
       planned: plan.tasks.filter((r) => r.outcome === 'scheduled').length,
       open: plan.tasks.length,
       remaining,
       nextEvent,
     };
-  }, [plan, todayStart, scopeEvents, now]);
+  }, [plan, ahead, todayStart, scopeEvents, now]);
 
   // Attention & unscheduled ---------------------------------------------------------------
   const eventTitle = (id) => data.events.find((e) => String(e.id) === String(id))?.title || '';
@@ -446,6 +462,8 @@ export default function SmartPlanner({
         return t('planner.warn.pinned_exceeds_estimate', { task });
       case 'dependency_cycle':
         return t('planner.warn.dependency_cycle', { task });
+      case 'single_split':
+        return t(w.longestMinutes < w.neededMinutes ? 'schedule.warn.single_long' : 'schedule.warn.single_taken', { task, need: dur(w.neededMinutes), longest: dur(w.longestMinutes), n: w.sessions });
       default:
         return null;
     }
@@ -476,7 +494,7 @@ export default function SmartPlanner({
         return null;
     }
   };
-  const unscheduled = plan.tasks.filter((r) => r.outcome !== 'scheduled');
+  const unscheduled = plan.tasks.filter((r) => r.outcome !== 'scheduled' && !(r.outcome === 'deferred_focus' && results.get(String(r.taskId)).blocks.length));
 
   // Actions ---------------------------------------------------------------------------
   const setTasks = (updater) => onTasksChange?.(updater);
@@ -489,6 +507,48 @@ export default function SmartPlanner({
   );
   const openTask = (id) => {
     if (tasksById.has(String(id))) setSelectedTaskId(String(id));
+  };
+
+  // Working a session ---------------------------------------------------------------
+  const selectedSession = sessions.find((s) => s.id === selectedSessionId) || null;
+  const sessionTask = selectedSession ? tasksById.get(selectedSession.taskId) : null;
+  const canWorkSession = (task) => {
+    const mine = personalTaskView(task, user?.id);
+    return canChangeTaskProgress(task) && !['done', 'cancelled', 'canceled'].includes(mine?.status);
+  };
+  const startSession = (session) => {
+    const task = tasksById.get(session.taskId);
+    if (!canWorkSession(task) || session.leftSeconds <= 0) return;
+    focus.startTaskFocus(task, { id: session.id, seconds: session.leftSeconds });
+  };
+  const savingSession = useRef(false);
+  /**
+   * Time typed by hand: the whole session, or `totalMinutes` of it. Only what the timer
+   * and earlier entries haven't saved is added, checked against the account first.
+   */
+  const saveSessionWork = async (session, totalMinutes = null) => {
+    const task = tasksById.get(session.taskId);
+    if (savingSession.current || !canWorkSession(task)) return { error: null };
+    savingSession.current = true;
+    try {
+      const rows = await focus.settleTaskWork(session.taskId, session.id);
+      if (!rows) return { error: new Error(t('schedule.session.offline')) };
+      const saved = workedInSessions(data.sessions, rows).get(session.id)?.seconds || 0;
+      const seconds = manualSecondsToAdd(session, saved, totalMinutes);
+      if (seconds > 0) {
+        const res = await focus.recordManualWork({
+          task,
+          seconds,
+          key: sessionManualKey(session.id, saved),
+          reason: totalMinutes === null ? 'completed' : 'stopped',
+        });
+        if (res.error) return { error: new Error(t('schedule.session.saveError')) };
+      }
+      toast({ title: t(totalMinutes === null ? 'schedule.session.completed' : 'schedule.session.partial.saved'), type: 'success' });
+      return { error: null };
+    } finally {
+      savingSession.current = false;
+    }
   };
 
   const updatePlan = () => {
@@ -610,7 +670,7 @@ export default function SmartPlanner({
   // Times the user chooses: a session dragged to another time, two sessions swapped,
   // a task dragged from "not scheduled", or a time typed in the task window. They all
   // go through one check first, so nothing that breaks the plan is ever saved.
-  const canDragBlock = (block) => Boolean(!readOnly && data.linksAvailable && canManageScheduleTask(tasksById.get(String(block.taskId))));
+  const canDragBlock = (block) => Boolean(!readOnly && block.status === 'scheduled' && toMs(block.end) > now && data.linksAvailable && canManageScheduleTask(tasksById.get(String(block.taskId))));
   const placeMinutes = (r) => Math.min(240, Math.max(0, Math.round(r?.unscheduledMinutes ?? r?.remainingMinutes ?? 0)));
   const canPlaceTask = (r) => Boolean(!readOnly && data.linksAvailable && canManageScheduleTask(tasksById.get(String(r.taskId))) && placeMinutes(r) > 0);
 
@@ -658,9 +718,9 @@ export default function SmartPlanner({
     const time = timeAt(r, startMs, placeMinutes(r));
     return { adds: [time], removeIds: [], moves: [{ ...time, from: null }] };
   };
-  const refusalOf = ({ adds, removeIds, moves }) => {
+  const refusalOf = ({ adds, removeIds, moves }, quick = false) => {
     if (adds.some((x) => toMs(x.start) < Date.now())) return { text: t('schedule.drag.past') };
-    const check = data.checkPins(adds, removeIds, moves);
+    const check = data.checkPins(adds, removeIds, moves, quick);
     return check.ok ? { text: '', cautions: check.cautions } : { text: refusalText(check.blockers[0]) };
   };
   const placing = useRef(false);
@@ -710,7 +770,7 @@ export default function SmartPlanner({
     return place(placeRequest(r, startMs), t('schedule.drag.moved'));
   };
   /** While dragging: why this spot won't work, or '' when it will. */
-  const checkDrop = (drag, startMs) => refusalOf(drag.kind === 'block' ? moveRequest(drag.b, startMs) : placeRequest(drag.r, startMs)).text;
+  const checkDrop = (drag, startMs) => refusalOf(drag.kind === 'block' ? moveRequest(drag.b, startMs) : placeRequest(drag.r, startMs), true).text;
 
   const dropPin = async (pinId) => {
     const res = await data.unpin(pinId);
@@ -752,10 +812,10 @@ export default function SmartPlanner({
   };
   const nextUp = (() => {
     const list = [];
-    for (const b of plan.blocks) {
+    for (const b of ahead) {
       const s = toMs(b.start);
       const e = toMs(b.end);
-      if (e > now) list.push({ kind: 'block', id: String(b.taskId), s, e, title: titleOf(b.taskId), space: getSpace?.(b.workspaceId)?.name || '' });
+      if (e > now) list.push({ kind: 'block', id: b.id, s, e, title: titleOf(b.taskId), space: getSpace?.(b.workspaceId)?.name || '' });
     }
     for (const ev of scopeEvents.filter(ACTIVE_EVENT)) {
       const s = toMs(ev.starts_at);
@@ -856,11 +916,11 @@ export default function SmartPlanner({
   // The same board and side cards, on the page or in the large window.
   const side = (
     <>
-      <MiniMonth now={now} tz={tz} locale={locale} lang={lang} days={days} blocks={plan.blocks} onPickDate={goToDate} t={t} />
+      <MiniMonth now={now} tz={tz} locale={locale} lang={lang} days={days} blocks={ahead} onPickDate={goToDate} t={t} />
       <NextUpCard
         next={nextUp}
         today={`${t('schedule.overview.today')}: ${overview.todayMinutes ? t('schedule.overview.todayValue', { time: dur(overview.todayMinutes), n: overview.todayTasks }) : t('schedule.overview.todayFree')}`}
-        onOpen={() => (nextUp?.kind === 'event' ? setSelectedEventId(nextUp.id) : nextUp && openTask(nextUp.id))}
+        onOpen={() => (nextUp?.kind === 'event' ? setSelectedEventId(nextUp.id) : nextUp && setSelectedSessionId(nextUp.id))}
         t={t}
       />
       <FiltersCard filters={filters} onChange={changeFilters} t={t} />
@@ -985,7 +1045,9 @@ export default function SmartPlanner({
 
       {data.baseline && data.changes.count > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/5">
-          <span className="text-ink-700 dark:text-ink-200">{t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}</span>
+          <span className="text-ink-700 dark:text-ink-200">{t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}
+            {madeRoom.length > 0 && <span className="block text-xs text-ink-600 dark:text-ink-300">{t('schedule.rearranged', { tasks: madeRoom.map(titleOf).join(lang === 'ar' ? '، ' : ', ') })}</span>}
+          </span>
           <Button size="sm" variant="secondary" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>{t('schedule.update')}</Button>
         </div>
       )}
@@ -996,7 +1058,6 @@ export default function SmartPlanner({
         now={now}
         lanes={lanes}
         blocks={boardBlocks}
-        missed={boardMissed}
         fixedEvents={fixedEvents}
         busy={otherBusy}
         deadlines={boardDeadlines}
@@ -1013,6 +1074,7 @@ export default function SmartPlanner({
         teamTasks={scoped ? teammateTasks : []}
         scoped={scoped}
         onSelectTask={openTask}
+        onSelectSession={setSelectedSessionId}
         onSelectEvent={setSelectedEventId}
         canDragBlock={canDragBlock}
         onMoveBlock={moveBlockTo}
@@ -1101,26 +1163,15 @@ export default function SmartPlanner({
                 </Dropdown>
               )}
               <Dropdown
-                width="w-64"
+                width="w-72"
                 trigger={({ toggle }) => (
                   <Button variant="ghost" size="sm" icon={Settings2} onClick={toggle} aria-label={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} title={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} />
                 )}
               >
                 {({ close }) => (
                   <div className="py-1">
-                    <p className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">{t('schedule.style.label')}</p>
-                    {PLAN_STYLES.map((style) => (
-                      <DropdownItem
-                        key={style}
-                        onClick={async () => { close(); if (!readOnly && style !== data.style) notifyPreferenceSave(await data.setStyle(style)); }}
-                        trailing={style === data.style ? <Check className="size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" /> : null}
-                      >
-                        <span className="block">{t(`schedule.style.${style}`)}</span>
-                        <span className="block text-[11px] font-normal text-ink-500 dark:text-ink-400">{t(`schedule.style.${style}.hint`)}</span>
-                      </DropdownItem>
-                    ))}
-                    <div className="my-1 border-t border-ink-100 dark:border-ink-800" />
-                    {!readOnly && <DropdownItem icon={Settings2} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
+                    {!readOnly && <DropdownItem icon={SlidersHorizontal} onClick={() => { close(); setWorkStyleOpen(true); }}>{t('schedule.work.title')}</DropdownItem>}
+                    {!readOnly && <DropdownItem icon={CalendarClock} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
                     <DropdownItem icon={CircleHelp} onClick={() => { close(); setGuideOpen(true); }}>{t('schedule.guide.open')}</DropdownItem>
                   </div>
                 )}
@@ -1201,6 +1252,16 @@ export default function SmartPlanner({
       )}
 
       <ScheduleGuideModal open={guideOpen && section === 'plan'} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} readOnly={readOnly} t={t} />
+      <WorkStyleModal
+        open={workStyleOpen && !readOnly}
+        onClose={() => setWorkStyleOpen(false)}
+        value={data.preferences}
+        onSave={data.setPreferences}
+        onOpenHours={() => { setWorkStyleOpen(false); setAvailabilityOpen(true); }}
+        willReplan={Boolean(data.baseline)}
+        dur={dur}
+        t={t}
+      />
       <AvailabilityModal
         open={availabilityOpen && !readOnly}
         onClose={() => setAvailabilityOpen(false)}
@@ -1208,6 +1269,7 @@ export default function SmartPlanner({
         onSave={data.updateAvailability}
         syncStatus={data.syncStatus}
         t={t}
+        lang={lang}
         locale={locale}
       />
       <EventFormModal
@@ -1272,12 +1334,32 @@ export default function SmartPlanner({
           t={t}
         />
       )}
+      {selectedSession && (
+        <SessionModal
+          session={selectedSession}
+          task={sessionTask}
+          spaceName={getSpace?.(sessionTask.workspace_id)?.name || ''}
+          canWork={canWorkSession(sessionTask)}
+          onClose={() => setSelectedSessionId(null)}
+          onStart={startSession}
+          onSave={saveSessionWork}
+          onOpenTask={() => {
+            setSelectedSessionId(null);
+            openTask(selectedSession.taskId);
+          }}
+          onOpenSession={setSelectedSessionId}
+          dateFmt={dateFmt}
+          timeFmt={timeFmt}
+          dur={dur}
+          t={t}
+        />
+      )}
       {selectedTask && (
         <ScheduledTaskModal
           key={selectedTask.id}
           task={selectedTask}
           result={results.get(String(selectedTask.id))}
-          reason={reasonOf(results.get(String(selectedTask.id)))?.text || null}
+          reason={reasonOf(results.get(String(selectedTask.id)))?.text || problemText(problems.find((w) => w.type === 'single_split' && String(w.taskId) === String(selectedTask.id)) || {})}
           event={eventOfTask(selectedTask.id)}
           canWrite={canManageScheduleTask(selectedTask)}
           canChangeStatus={canChangeTaskProgress(selectedTask)}

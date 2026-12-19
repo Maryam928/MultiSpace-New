@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, CalendarDays, ChevronsDownUp, ChevronsUpDown, Flag, MapPin, Pin, Target, Users } from 'lucide-react';
+import { CalendarClock, CalendarDays, CheckCircle2, ChevronsDownUp, ChevronsUpDown, CircleSlash2, Flag, MapPin, Pause, Pin, Play, Redo2, Target, Users } from 'lucide-react';
 import Avatar from '../../../components/ui/Avatar';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
-import { MINUTE_MS, buildBoardAxis, dayHours, foldHours, othersOnTask, toMs, zonedParts, zonedTimeToUtc } from '../../../lib/planning';
+import { MINUTE_MS, buildBoardAxis, calendarDayHours, foldHours, othersOnTask, subtractIntervals, toMs, zonedParts, zonedTimeToUtc } from '../../../lib/planning';
 import { getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 
@@ -25,7 +25,14 @@ const WEEK_TASK_PX = 50;
 const EMPTY_DAY_PX = 260;
 /** How long a dragged task waits over folded hours before they open. */
 const SPRING_MS = 300;
-const ORDER = { event: 0, busy: 1, missed: 2, block: 3 };
+const ORDER = { event: 0, busy: 1, block: 2 };
+/** How a session looks once it is more than a plan. */
+const SESSION_LOOK = {
+  in_progress: { icon: Play, text: 'text-sky-700 dark:text-sky-300', box: 'ring-1 ring-sky-400/60' },
+  completed: { icon: CheckCircle2, text: 'text-emerald-700 dark:text-emerald-300', box: 'opacity-75' },
+  missed: { icon: CircleSlash2, text: 'text-rose-600 dark:text-rose-300', box: 'border-dashed opacity-75' },
+  rescheduled: { icon: Redo2, text: 'text-amber-700 dark:text-amber-300', box: 'border-dashed opacity-75' },
+};
 
 /** The instant of a wall-clock minute of a day (right on clock-change days too). */
 const instantOf = (day, minute, tz) => zonedTimeToUtc(day.year, day.month, day.day, minute, tz);
@@ -46,7 +53,7 @@ function compactTimeRange(timeFmt, start, end) {
   return `\u2066${clock(startParts)}–${clock(endParts)}\u2069 ${startPeriod}`;
 }
 
-function useLaneItems({ blocks, missed, fixedEvents, busy, deadlines, tasksById }) {
+function useLaneItems({ blocks, fixedEvents, busy, deadlines }) {
   return (lane, from, to) => {
     const inRange = (s, e) => e > from && s < to;
     if (lane.kind === 'events') {
@@ -57,16 +64,13 @@ function useLaneItems({ blocks, missed, fixedEvents, busy, deadlines, tasksById 
     }
     const same = (ws) => String(ws) === String(lane.id);
     return [
-      ...blocks.filter((b) => same(b.workspaceId) && inRange(toMs(b.start), toMs(b.end))).map((b) => ({ type: 'block', key: `bl-${b.taskId}-${b.start}`, start: toMs(b.start), end: toMs(b.end), b })),
-      ...missed
-        .filter((m) => same(tasksById.get(String(m.taskId))?.workspace_id) && inRange(toMs(m.start), toMs(m.end)))
-        .map((m) => ({ type: 'missed', key: `ms-${m.taskId}-${m.start}`, start: toMs(m.start), end: toMs(m.end), m })),
+      ...blocks.filter((b) => same(b.workspaceId) && inRange(toMs(b.start), toMs(b.end))).map((b) => ({ type: 'block', key: `bl-${b.id}`, start: toMs(b.start), end: toMs(b.end), b })),
       ...deadlines.filter((d) => same(d.workspaceId) && toMs(d.at) >= from && toMs(d.at) < to).map((d) => ({ type: 'deadline', key: `dl-${d.taskId}`, start: toMs(d.at), end: toMs(d.at), d })),
     ];
   };
 }
 
-const FILTER_OF = { event: 'events', busy: 'busy', deadline: 'deadlines', block: 'tasks', missed: 'tasks' };
+const FILTER_OF = { event: 'events', busy: 'busy', deadline: 'deadlines', block: 'tasks' };
 
 /**
  * The schedule as a calendar: hours run down the side and every item sits at
@@ -92,12 +96,12 @@ export default function ScheduleTimeline(props) {
     }
     return days.map((day) => {
       const items = lanes.flatMap((lane) => laneItems(lane, day.startMs, day.endMs).map((it) => ({ ...it, lane }))).filter(shown);
-      const working = (availability.days[day.weekday] || []).length > 0;
+      const working = calendarDayHours(availability, day.weekday).work.length > 0;
       return { key: `day-${day.startMs}`, day, items, dayOff: !working && items.length === 0 };
     });
     // laneItems is rebuilt from these props on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dayView, days, lanes, availability, filters, props.blocks, props.missed, props.fixedEvents, props.busy, props.deadlines, props.tasksById]);
+  }, [dayView, days, lanes, availability, filters, props.blocks, props.fixedEvents, props.busy, props.deadlines, props.tasksById]);
 
   const teamTasks = props.teamTasks || [];
   const emptyDay = dayView && columns[0].lane === null;
@@ -142,7 +146,7 @@ function CalendarGrid(props) {
     let a = Infinity;
     let b = -Infinity;
     for (const day of days) {
-      for (const r of availability.days[day.weekday] || []) {
+      for (const r of calendarDayHours(availability, day.weekday).work) {
         a = Math.min(a, r.start);
         b = Math.max(b, r.end);
       }
@@ -189,7 +193,7 @@ function CalendarGrid(props) {
       const start = minuteIn(it.start, col.day);
       return { start, end: it.type === 'deadline' ? start : Math.max(minuteIn(it.end, col.day) || 1440, start + 1), minPx: !dayView && it.type === 'block' ? WEEK_TASK_PX : undefined };
     }));
-    const breaks = days.flatMap((day) => dayHours(availability, day.weekday)?.breaks || []);
+    const breaks = days.flatMap((day) => calendarDayHours(availability, day.weekday).breaks);
     const base = { lo, hi, hourPx: cfg.hourPx, opened, breaks, foldPx: emptyDay ? EMPTY_DAY_PX : undefined };
     const natural = buildBoardAxis(items, base);
     const folds = natural.folds.reduce((sum, f) => sum + f.px, 0);
@@ -522,11 +526,12 @@ function DayColumn({ col, ctx, dayView, today, lo, hi, px, bodyH, ticks, minuteI
   // Back-to-back sessions stay in one lane; only real overlaps sit side by side.
   const placed = packColumn(col.items, minuteIn, day, px, 12);
   const deadlines = col.items.filter((it) => it.type === 'deadline');
-  const hours = dayHours(availability, day.weekday);
-  const off = [];
-  if (hours && hours.start > lo) off.push([lo, Math.min(hours.start, hi)]);
-  if (hours && hours.end < hi) off.push([Math.max(hours.end, lo), hi]);
-  const breaks = (hours?.breaks || []).filter((b) => b.end > lo && b.start < hi);
+  const hours = calendarDayHours(availability, day.weekday);
+  const breaks = hours.breaks.filter((b) => b.end > lo && b.start < hi);
+  // Everything that is neither work nor a break (a late night leaves a gap in the morning).
+  const off = hours.work.length
+    ? subtractIntervals([{ start: lo, end: hi }], [...hours.work, ...hours.breaks]).map((r) => [r.start, r.end])
+    : [];
   // One-off time off, shaded like a break and named when it has a note.
   const timeOff = availability.unavailable
     .filter((u) => u.end > day.startMs && u.start < day.endMs)
@@ -601,18 +606,10 @@ function DayColumn({ col, ctx, dayView, today, lo, hi, px, bodyH, ticks, minuteI
             );
           }
           if (it.type === 'event') return <div key={it.key} style={style} className="z-20"><EventCard it={it} ctx={ctx} height={height} /></div>;
-          if (it.type === 'busy') {
-            return (
-              <div key={it.key} style={style} className="z-10 overflow-hidden rounded-xl border border-dashed border-ink-300 bg-white/80 px-2 py-1 text-[11px] text-ink-500 dark:border-ink-600 dark:bg-ink-900/70 dark:text-ink-400">
-                <span className="block truncate font-medium">{it.b.inScope && it.b.title ? it.b.title : t('schedule.timeline.busy')}</span>
-                {height > 36 && <span className="block truncate tabular-nums">{compactTimeRange(timeFmt, it.start, it.end)}</span>}
-              </div>
-            );
-          }
-          const missedLabel = t('schedule.timeline.missed', { task: ctx.tasksById.get(String(it.m.taskId))?.title || '' });
           return (
-            <div key={it.key} style={style} className="z-10 overflow-hidden rounded-xl border border-dashed border-rose-400/80 px-2 py-1 text-[11px] text-rose-600 dark:border-rose-500/60 dark:text-rose-300" title={missedLabel}>
-              <span className="line-clamp-2">{missedLabel}</span>
+            <div key={it.key} style={style} className="z-10 overflow-hidden rounded-xl border border-dashed border-ink-300 bg-white/80 px-2 py-1 text-[11px] text-ink-500 dark:border-ink-600 dark:bg-ink-900/70 dark:text-ink-400">
+              <span className="block truncate font-medium">{it.b.inScope && it.b.title ? it.b.title : t('schedule.timeline.busy')}</span>
+              {height > 36 && <span className="block truncate tabular-nums">{compactTimeRange(timeFmt, it.start, it.end)}</span>}
             </div>
           );
         })}
@@ -667,7 +664,7 @@ function DayColumn({ col, ctx, dayView, today, lo, hi, px, bodyH, ticks, minuteI
 /* ───────────────────────── cards ───────────────────────── */
 
 function TaskCard({ it, lane, ctx, height, dayView, headH }) {
-  const { tasksById, riskByTask, prepTaskIds, sessionLabel, onSelectTask, timeFmt, dayFmt, dur, t } = ctx;
+  const { tasksById, riskByTask, prepTaskIds, sessionLabel, onSelectSession, timeFmt, dayFmt, dur, t } = ctx;
   const b = it.b;
   const task = tasksById.get(String(b.taskId));
   // Only other people are shown: a card with faces is a shared task.
@@ -690,7 +687,10 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
   const range = compactTimeRange(timeFmt, it.start, it.end);
   const label = sessionLabel(b);
   const deadlineMs = ctx.deadlineByTask?.get(String(b.taskId)) ?? null;
-  const late = deadlineMs !== null && it.end > deadlineMs;
+  const look = SESSION_LOOK[b.status] || null;
+  const StatusIcon = b.paused ? Pause : look?.icon;
+  const statusText = look ? t(`schedule.session.status.${b.paused ? 'paused' : b.status}`) : '';
+  const late = !look && deadlineMs !== null && it.end > deadlineMs;
   const medium = height >= 44;
   const roomy = height >= 72;
   const large = height >= 108;
@@ -704,20 +704,22 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
     <div
       role="button"
       tabIndex={0}
-      onClick={() => onSelectTask(String(b.taskId))}
+      data-session={b.status}
+      onClick={() => onSelectSession(b.id)}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
-        onSelectTask(String(b.taskId));
+        onSelectSession(b.id);
       }}
       className={cn(
         'flex h-full w-full flex-col overflow-clip rounded-xl border bg-white text-start dark:bg-ink-900 transition hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500',
         medium ? cn('justify-start py-1.5', dayView ? 'px-3' : 'px-2.5') : 'justify-center px-2',
         late && '!border-rose-500 ring-1 ring-rose-500/40',
+        look?.box,
       )}
       style={{ backgroundImage: `linear-gradient(${accent.hex}24, ${accent.hex}24)`, borderColor: `${accent.hex}4d` }}
-      aria-label={[t('schedule.timeline.block', { task: task?.title || '', time: range }), everyone].filter(Boolean).join(' · ')}
-      title={[task?.title || '', `${range} · ${dur(b.minutes)}`, lane?.label || '', everyone, label, deadlineMs !== null ? t('schedule.card.due', { date: `${dayFmt.format(deadlineMs)} ${timeFmt.format(deadlineMs)}` }) : '', b.pinned ? t('planner.pin.pinned') : '', late ? t('schedule.timeline.lateBadge') : '', ctx.canDragBlock?.(b) ? t('schedule.drag.barHint') : '']
+      aria-label={[t('schedule.timeline.block', { task: task?.title || '', time: range }), statusText, everyone].filter(Boolean).join(' · ')}
+      title={[task?.title || '', statusText, `${range} · ${dur(b.minutes)}`, lane?.label || '', everyone, label, deadlineMs !== null ? t('schedule.card.due', { date: `${dayFmt.format(deadlineMs)} ${timeFmt.format(deadlineMs)}` }) : '', b.pinned ? t('planner.pin.pinned') : '', late ? t('schedule.timeline.lateBadge') : '', ctx.canDragBlock?.(b) ? t('schedule.drag.barHint') : '']
         .filter(Boolean)
         .join('\n')}
     >
@@ -727,8 +729,9 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
           <span dir="auto" className={cn('min-w-0 flex-1 font-semibold leading-snug text-ink-900 rtl:text-right dark:text-ink-50', dayView && roomy ? 'text-sm' : 'text-[12.5px]', roomy ? 'line-clamp-2' : 'truncate')}>{task?.title}</span>
           <span className="mt-0.5 flex shrink-0 items-center gap-1 text-ink-500 dark:text-ink-300">
             {shared && !medium && <Users className="size-3.5" aria-hidden="true" />}
-            {status === 'in_progress' && !(dayView && roomy) && <span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />}
-            {risk && <span className="size-2 rounded-full bg-rose-500" title={t('schedule.attention.title')} aria-label={t('schedule.attention.title')} />}
+            {StatusIcon && <StatusIcon className={cn('size-3.5', look.text)} aria-hidden="true" />}
+            {!look && status === 'in_progress' && !(dayView && roomy) && <span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />}
+            {!look && risk && <span className="size-2 rounded-full bg-rose-500" title={t('schedule.attention.title')} aria-label={t('schedule.attention.title')} />}
             {spaceOnly && late && <Flag className="size-3 text-rose-600 dark:text-rose-300" aria-label={t('schedule.timeline.lateBadge')} />}
             {b.pinned && <Pin className="size-3" aria-hidden="true" />}
             {prepTaskIds.has(String(b.taskId)) && <Target className="size-3 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
@@ -736,6 +739,7 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
         </span>
         {medium && !spaceOnly && (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+            {look && (dayView || roomy) && <span className={cn('shrink-0 text-[11px] font-semibold leading-tight', look.text)}>{statusText}</span>}
             <span className={cn('min-w-0 truncate text-[11px] leading-tight', late && !roomy ? 'font-semibold text-rose-600 dark:text-rose-300' : 'tabular-nums text-ink-600 dark:text-ink-300')}>
               {late && !roomy ? t('schedule.timeline.lateBadge') : dayView ? `${range} · ${dur(b.minutes)}` : range}
             </span>
@@ -764,7 +768,7 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
                 <span className="truncate">{late ? t('schedule.timeline.lateBadge') : t('schedule.card.due', { date: dayView ? `${dayFmt.format(deadlineMs)} · ${timeFmt.format(deadlineMs)}` : dayFmt.format(deadlineMs) })}</span>
               </span>
             )}
-            {label && <span className="truncate">{label}</span>}
+            {!look && label && <span className="truncate">{label}</span>}
             {dayView && task && (
               <span className="flex items-center gap-1.5">
                 <PriorityBadge priority={task.priority || 3} />

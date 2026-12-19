@@ -211,7 +211,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
           {sessions.length > 0 && (
             <div className="pt-3">
               <p className="mb-2 text-xs font-semibold text-ink-500 dark:text-ink-400">
-                {isAr ? `جلسات التركيز (${sessions.length})` : `Focus Session History (${sessions.length})`}
+                {isAr ? `سجل الشغل (${sessions.length})` : `Work history (${sessions.length})`}
               </p>
               <ul className="max-h-36 space-y-1.5 overflow-y-auto pe-1 text-xs">
                 {sessions.map((s) => (
@@ -220,7 +220,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
                     className="flex items-center justify-between rounded-xl bg-ink-50 px-3 py-1.5 dark:bg-ink-850"
                   >
                     <span className="font-medium text-ink-700 dark:text-ink-200">
-                      {formatFocusDuration(s.elapsed_seconds, lang)} · {s.ended_reason}
+                      {formatFocusDuration(s.elapsed_seconds, lang)} · {s.preset === 'manual' ? (isAr ? 'تسجيل يدوي' : 'logged by hand') : s.ended_reason}
                     </span>
                     <span className="text-[11px] text-ink-400">
                       {formatShortDate(s.ended_at)}

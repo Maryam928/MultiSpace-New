@@ -1,7 +1,7 @@
 import { AlertTriangle, CalendarClock, CalendarDays, Clock, Flag, Pin, Settings2, SlidersHorizontal, Sparkles, Target } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
-import { PLAN_STYLES } from '../../../lib/planning';
+import { TASK_SESSIONS } from '../../../lib/planning';
 
 /** Plain-language guide to the schedule page. Every section uses existing app actions only. */
 export default function ScheduleGuideModal({ open, onClose, onOpenHours, readOnly = false, t }) {
@@ -78,9 +78,9 @@ export default function ScheduleGuideModal({ open, onClose, onOpenHours, readOnl
 
         <Section icon={SlidersHorizontal} title={t('schedule.guide.style.title')}>
           <ul className="space-y-1">
-            {PLAN_STYLES.map((s) => (
+            {TASK_SESSIONS.map((s) => (
               <Item key={s}>
-                <span className="font-medium text-ink-800 dark:text-ink-100">{t(`schedule.style.${s}`)}:</span> {t(`schedule.style.${s}.hint`)}
+                <span className="font-medium text-ink-800 dark:text-ink-100">{t(`schedule.work.taskSessions.${s}`)}:</span> {t(`schedule.work.taskSessions.${s}.hint`)}
               </Item>
             ))}
           </ul>

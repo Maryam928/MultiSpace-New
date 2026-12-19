@@ -29,6 +29,7 @@ const ok = (res) => { if (res.error) throw new Error(res.error.message); return 
 
 async function seed({ tasks = [], events = [], pins = [], links = [], deps = [], hours = null } = {}) {
   for (const table of ['planning_pinned_blocks', 'important_events', 'tasks']) ok(await db.from(table).delete().eq('user_id', uid));
+  ok(await db.from('profiles').update({ ui_preferences: {} }).eq('id', uid));
   const everyDay = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ start: '09:00', end: '17:00' }]]));
   ok(await db.from('planning_availability').upsert({ user_id: uid, time_zone: TZ, days: hours || everyDay, breaks: [], unavailable: [] }));
   const id = {};
@@ -105,6 +106,11 @@ async function dragTo(page, title, target, { drop = true } = {}) {
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.waitForTimeout(80);
   if (drop) await page.mouse.up();
+}
+/** A card opens its session; the task is one more click away. */
+async function openTask(page, title) {
+  await card(page, title).click();
+  await page.getByRole('dialog', { name: title }).getByRole('button', { name: 'Task details' }).click();
 }
 const toast = (page, text) => expect(page.getByText(text).first()).toBeVisible();
 
@@ -226,7 +232,7 @@ test('older mistakes are listed with a one-click fix', async ({ page }) => {
 test('typing a time follows the same rules and replaces the earlier one', async ({ page }) => {
   const id = await seed({ tasks: [{ title: 'Review' }], events: [EXAM], links: [['Final exam', 'Review']], pins: [{ task: 'Review', at: at(1, 10) }] });
   await openSchedule(page);
-  await card(page, 'Review').click();
+  await openTask(page, 'Review');
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="datetime-local"]').fill(`${day(4)}T10:00`);
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
@@ -236,6 +242,98 @@ test('typing a time follows the same rules and replaces the earlier one', async 
   await toast(page, /Time saved/);
   expect(await pinsOf(id.Review)).toEqual([at(2, 14)]);
 });
+
+test('the connected calendar blocks time; updating the plan keeps fixed times; urgent work moves only the rest', async ({ page }) => {
+  const id = await seed({
+    tasks: [{ title: 'Essay', minutes: 1500, from: at(0, 0) }, { title: 'Fixed job', minutes: 60, from: at(0, 0) }],
+    pins: [{ task: 'Fixed job', at: at(0, 14) }],
+  });
+  ok(await db.from('connected_accounts').insert({ user_id: uid, app_id: 'google-calendar', provider: 'google', connection_status: 'active' }));
+  await page.route('**/functions/v1/app-feed', (route) => route.fulfill({
+    json: { view: { kind: 'google-calendar', timeZone: TZ, events: [{ id: 'g1', title: 'Dentist visit', start: at(0, 9), end: at(0, 12), allDay: false }] }, notifications: [] },
+  }));
+  await page.clock.setFixedTime(new Date(at(0, 9)));
+  await openSchedule(page);
+  const today = page.locator(`[data-date="${day(0)}"]`);
+  await expect(today.getByText('Dentist visit')).toBeVisible();
+  await expect(today.locator('[draggable] [role=button]').first()).toContainText('12:00');
+  await page.getByRole('button', { name: 'Update plan' }).click();
+  await toast(page, /Plan updated/);
+  const times = () => today.locator('[draggable] [role=button]', { hasText: 'Fixed job' }).innerText();
+  const fixedAt = await times();
+  expect(fixedAt).toContain('2:00');
+
+  // Fills what is left of today: 12-2 and 3-5, with the fixed hour between.
+  const urgent = ok(await db.from('tasks').insert({ user_id: uid, workspace_id: ws, title: 'Urgent fix', status: 'todo', priority: 1, estimated_minutes: 210, original_estimated_minutes: 210, deadline: at(0, 17), arrival_at: at(0, 0) }).select('id').single());
+  const has = ok(await db.from('task_assignees').select('task_id').eq('task_id', urgent.id));
+  if (!has.length) ok(await db.from('task_assignees').insert({ task_id: urgent.id, workspace_id: ws, user_id: uid, status: 'todo', estimated_minutes: 210 }));
+  await page.reload();
+  await settled(page);
+  await expect(today.locator('[draggable] [role=button]', { hasText: 'Urgent fix' }).first()).toBeVisible();
+  await expect(page.getByText(/Urgent tasks rearranged\. Moved to make room: Essay/)).toBeVisible();
+  expect(await times()).toBe(fixedAt);
+  expect(await pinsOf(id['Fixed job'])).toEqual([at(0, 14)]);
+  await page.screenshot({ path: path.join(SHOTS, 'calendar-urgent.png') });
+  ok(await db.from('connected_accounts').delete().eq('user_id', uid));
+});
+
+for (const lang of ['en', 'ar']) {
+  test(`ten tasks spread over the week, with a chosen session length (${lang})`, async ({ page }) => {
+    const minutes = [300, 120, 45, 240, 180, 90, 30, 360, 60, 150];
+    await seed({ tasks: minutes.map((m, i) => ({ title: `Job ${i + 1}`, minutes: m, from: at(0, 0), deadline: i % 2 ? at(4, 17) : at(6, 17) })) });
+    await page.clock.setFixedTime(new Date(at(0, 9)));
+    await openSchedule(page, { lang });
+    const sessions = (n) => page.locator(`[data-date="${day(n)}"] [draggable] [role=button]`);
+    for (let n = 0; n < 5; n += 1) expect(await sessions(n).count()).toBeGreaterThan(2);
+    const jobOne = page.locator('[data-date] [draggable] [role=button]', { hasText: /Job 1(?!0)/ });
+    await expect(jobOne).toHaveCount(5); // 300 minutes, an hour each
+    await page.screenshot({ path: path.join(SHOTS, `week-ten-${lang}.png`) });
+    const settings = page.getByRole('button', { name: lang === 'en' ? 'Schedule settings' : 'إعدادات الجدول' });
+    await settings.click();
+    const work = lang === 'en' ? 'How I work' : 'أسلوب العمل';
+    await page.getByText(work, { exact: true }).click();
+    const length = page.getByLabel(lang === 'en' ? 'Session length' : 'مدة جلسة العمل');
+    await expect(length).toHaveValue('60');
+    await expect(page.getByLabel(lang === 'en' ? 'Buffer time' : 'وقت احتياطي')).toHaveValue('20');
+    await length.selectOption('120');
+    await page.screenshot({ path: path.join(SHOTS, `plan-settings-${lang}.png`) });
+    await page.getByRole('dialog').getByRole('button', { name: lang === 'en' ? 'Save' : 'حفظ', exact: true }).click();
+    await expect(jobOne).toHaveCount(3); // 120, 120, 60
+    await page.reload();
+    await settled(page);
+    await expect(jobOne).toHaveCount(3);
+  });
+}
+
+for (const lang of ['en', 'ar']) {
+  test(`working until 3 AM uses the rest of tonight and moves the rest to tomorrow (${lang})`, async ({ page }) => {
+    await seed({ tasks: [{ title: 'OS questions', minutes: 600, from: at(0, 0) }] });
+    await page.clock.setFixedTime(new Date(at(0, 20)));
+    await openSchedule(page, { lang });
+    await page.getByRole('button', { name: lang === 'en' ? 'Schedule settings' : 'إعدادات الجدول' }).click();
+    await page.getByText(lang === 'en' ? 'Working hours' : 'ساعات الشغل', { exact: true }).first().click();
+    const dialog = page.getByRole('dialog');
+    const weekday = new Date(`${day(0)}T12:00:00Z`).getUTCDay();
+    const row = dialog.locator(`[data-day="${weekday}"]`);
+    await expect(row.locator('[data-total="480"]')).toBeVisible(); // 9 AM to 5 PM
+    await row.locator('input[type=time]').nth(1).fill('03:00');
+    await expect(row.locator('[data-total="1080"]')).toContainText(lang === 'en' ? /ends \w+ morning/ : /لحد فجر/);
+    await page.screenshot({ path: path.join(SHOTS, `late-hours-${lang}.png`) });
+    await dialog.getByRole('button', { name: lang === 'en' ? 'Save' : 'حفظ', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const saved = ok(await db.from('planning_availability').select('days').eq('user_id', uid).single());
+    expect(saved.days[weekday]).toEqual([{ start: '09:00', end: '27:00' }]);
+    // Tonight 8 PM to 3 AM (7 h, across midnight), then 3 h in tomorrow's own hours.
+    await expect(page.locator(`[data-date="${day(0)}"] [role=button]`, { hasText: 'OS questions' })).toHaveCount(1);
+    await expect(page.locator(`[data-date="${day(1)}"] [role=button]`, { hasText: 'OS questions' })).toHaveCount(2);
+    await page.screenshot({ path: path.join(SHOTS, `late-plan-${lang}.png`) });
+    await page.reload();
+    await settled(page);
+    await page.getByRole('button', { name: lang === 'en' ? 'Schedule settings' : 'إعدادات الجدول' }).click();
+    await page.getByText(lang === 'en' ? 'Working hours' : 'ساعات الشغل', { exact: true }).first().click();
+    await expect(row.locator('input[type=time]').nth(1)).toHaveValue('03:00');
+  });
+}
 
 test('each day keeps its own breaks', async ({ page }) => {
   await seed({ tasks: [{ title: 'Long work', minutes: 900 }] });
@@ -254,6 +352,7 @@ test('each day keeps its own breaks', async ({ page }) => {
   await expect(dialog.getByText('Breaks must be inside')).toBeVisible();
   await dialog.getByLabel('Monday Break 1 From').fill('15:00');
   await dialog.getByLabel('Monday Break 1 To').fill('15:20');
+  await expect(dialog.locator('[data-day="1"] [data-total="460"]')).toBeVisible(); // the break isn't work
   await page.screenshot({ path: path.join(SHOTS, 'hours.png') });
   await dialog.getByRole('button', { name: 'Save' }).click();
   await toast(page, /Working hours saved/);
@@ -414,7 +513,7 @@ test('shared tasks show who is on them, and can be shown alone', async ({ page }
     await settled(page);
     await expect(page.getByLabel('Shared tasks only')).toBeChecked();
     await nextDay(page);
-    await card(page, 'Together').click();
+    await openTask(page, 'Together');
     await expect(page.getByRole('dialog').getByText('Mona Ali')).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS, 'shared-details.png') });
   } finally {

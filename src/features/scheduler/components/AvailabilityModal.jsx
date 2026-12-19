@@ -13,14 +13,24 @@ import {
   parseClock,
   rangesWithBreaks,
 } from '../../../lib/planning';
+import { formatDurationLabel } from '../schedulerHelpers';
 
 const DAY_ORDER = [0, 1, 2, 3, 4, 5, 6];
 const MAX_BREAKS = 6;
 const pad = (n) => String(n).padStart(2, '0');
 const toClock = (minutes) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
 const storedClock = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-/** An end of 12:00 AM means the end of that day. */
-const endMinutes = (value) => (value === '00:00' ? 1440 : parseClock(value));
+/** An end at or before the start is on the next day: 9 AM to 3 AM, or to 12:00 AM. */
+const endMinutes = (value, start) => {
+  const end = parseClock(value);
+  return end !== null && start !== null && end < start ? end + 1440 : end;
+};
+/** A day's hours in minutes, counting on past midnight. An end equal to the start isn't valid. */
+const hoursOf = (day) => {
+  const start = parseClock(day.start);
+  // Midnight to midnight is the whole day.
+  return { start, end: start === 0 && day.end === '00:00' ? 1440 : endMinutes(day.end, start) };
+};
 
 /** Editable form state: each day has its hours and its own breaks; plus a list of time off. */
 function toForm(raw) {
@@ -42,15 +52,19 @@ function toForm(raw) {
   };
 }
 
-const breakMinutes = (b) => ({ start: parseClock(b.start), end: parseClock(b.end) });
+/** A break in the same minutes as its day: one at 1 AM of a late night comes after midnight. */
+const breakMinutes = (b, day) => {
+  const { start, end } = hoursOf(day);
+  const minutes = (value) => (end > 1440 ? endMinutes(value, start) : parseClock(value));
+  return { start: minutes(b.start), end: minutes(b.end) };
+};
 
 /** Translation key of what is wrong with one day, or null. */
 function dayError(day) {
   if (!day.on) return null;
-  const start = parseClock(day.start);
-  const end = endMinutes(day.end);
-  if (start === null || end === null || end <= start) return 'planner.avail.invalid';
-  const list = day.breaks.map(breakMinutes).sort((x, y) => x.start - y.start);
+  const { start, end } = hoursOf(day);
+  if (start === null || end === null || end <= start) return 'planner.avail.sameTime';
+  const list = day.breaks.map((b) => breakMinutes(b, day)).sort((x, y) => x.start - y.start);
   for (let i = 0; i < list.length; i += 1) {
     const b = list[i];
     if (b.start === null || b.end === null || b.end <= b.start) return 'planner.avail.breakInvalid';
@@ -60,11 +74,18 @@ function dayError(day) {
   return null;
 }
 
+/** Working minutes of a day without its breaks, or null while its times aren't valid. */
+function workMinutes(day) {
+  if (!day.on || dayError(day)) return null;
+  const { start, end } = hoursOf(day);
+  return rangesWithBreaks(start, end, day.breaks.map((b) => breakMinutes(b, day))).reduce((sum, r) => sum + r.end - r.start, 0);
+}
+
 /** A sensible time for one more break: 1 PM when free, else the middle of the longest stretch. */
 function suggestBreak(day) {
-  const start = parseClock(day.start) ?? 540;
-  const end = endMinutes(day.end) ?? 1020;
-  const free = rangesWithBreaks(start, end, day.breaks.map(breakMinutes).filter((b) => b.start !== null && b.end > b.start));
+  const start = hoursOf(day).start ?? 540;
+  const end = hoursOf(day).end ?? 1020;
+  const free = rangesWithBreaks(start, end, day.breaks.map((b) => breakMinutes(b, day)).filter((b) => b.start !== null && b.end > b.start));
   if (free.some((r) => r.start < 780 && r.end > 810)) return { start: '13:00', end: '13:30' };
   const longest = [...free].sort((a, b) => b.end - b.start - (a.end - a.start))[0];
   if (!longest || longest.end - longest.start < 30) return null;
@@ -77,8 +98,9 @@ function fromForm(form) {
   const days = {};
   for (const d of DAY_ORDER) {
     const day = form.days[d];
+    const { start, end } = hoursOf(day);
     days[d] = day.on
-      ? rangesWithBreaks(parseClock(day.start), endMinutes(day.end), day.breaks.map(breakMinutes)).map((r) => ({ start: storedClock(r.start), end: storedClock(r.end) }))
+      ? rangesWithBreaks(start, end, day.breaks.map((b) => breakMinutes(b, day))).map((r) => ({ start: storedClock(r.start), end: storedClock(r.end) }))
       : [];
   }
   // Breaks now live inside each day, so the older every-day list stays empty.
@@ -87,7 +109,7 @@ function fromForm(form) {
 
 const EMPTY_OFF = { start: '', end: '', label: '' };
 
-export default function AvailabilityModal({ open, onClose, value, onSave, syncStatus = 'local', t, locale }) {
+export default function AvailabilityModal({ open, onClose, value, onSave, syncStatus = 'local', t, lang, locale }) {
   const [form, setForm] = useState(() => toForm(value));
   const [offDraft, setOffDraft] = useState(EMPTY_OFF);
   const [offError, setOffError] = useState('');
@@ -203,6 +225,7 @@ export default function AvailabilityModal({ open, onClose, value, onSave, syncSt
             {DAY_ORDER.map((d) => {
               const day = form.days[d];
               const error = dayError(day);
+              const total = workMinutes(day);
               return (
                 <div key={d} className="px-3 py-2.5" data-day={d}>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -237,6 +260,12 @@ export default function AvailabilityModal({ open, onClose, value, onSave, syncSt
                       <span className="text-xs text-ink-500 dark:text-ink-400">{t('planner.timeline.dayOff')}</span>
                     )}
                   </div>
+                  {total !== null && (
+                    <p className="mt-1.5 text-xs text-ink-500 sm:ps-39 dark:text-ink-400" data-total={total} aria-live="polite">
+                      <span className="font-semibold text-brand-700 dark:text-brand-300">{t('planner.avail.total', { time: formatDurationLabel(total, lang) })}</span>
+                      {hoursOf(day).end > 1440 && ` · ${t('planner.avail.nextDay', { day: dayName((d + 1) % 7) })}`}
+                    </p>
+                  )}
                   {day.on && day.breaks.length > 0 && (
                     <ul className="mt-2 space-y-1.5 sm:ps-39">
                       {day.breaks.map((b, i) => (

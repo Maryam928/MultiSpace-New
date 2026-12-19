@@ -4,8 +4,8 @@
  * When the user accepts a plan we keep a small snapshot ("baseline"):
  * its blocks plus, for each task, the values that matter for planning.
  * Comparing the baseline with today's data tells us what changed:
- *   - missed sessions: a planned block ended, the task is still open and
- *     no focus time was recorded for it since the plan was accepted
+ *   - missed sessions: a planned block ended, the task is still open and the
+ *     focus time recorded since the plan was accepted doesn't reach it
  *   - new tasks, finished/cancelled tasks
  *   - edited deadline / estimate / Available From
  *   - tasks whose first planned time moved noticeably
@@ -74,14 +74,23 @@ export function relocateBaseline(baseline, moves = []) {
   return { ...baseline, blocks: [...blocks, ...added].sort((a, b) => toMs(a.start) - toMs(b.start)) };
 }
 
-/** Future blocks of the baseline, to pass to buildPlan({ keepBlocks }). */
+/**
+ * Future blocks of the baseline, to pass to buildPlan({ keepBlocks }). A session that
+ * ended after a deadline that has since passed was already given up for an earlier one.
+ */
 export function baselineKeepBlocks(baseline, now = Date.now()) {
   if (!isValidBaseline(baseline)) return [];
   const nowMs = toMs(now);
-  return baseline.blocks.filter((b) => toMs(b.end) > nowMs);
+  const gaveUp = (b) => {
+    const deadline = toMs(baseline.tasks[b.taskId]?.deadline);
+    return deadline !== null && deadline > toMs(baseline.acceptedAt) && deadline <= nowMs && toMs(b.end) > deadline;
+  };
+  return baseline.blocks.filter((b) => toMs(b.end) > nowMs && !gaveUp(b));
 }
 
 /**
+ * `focusTaskId` has an open focus session: its time is held, not moved, and while the
+ * session runs (its minutes aren't saved yet) nothing of it counts as missed.
  * @returns {{
  *   missed: Array<{taskId,start,end,minutes}>,
  *   added: string[], finished: string[], removed: string[],
@@ -90,20 +99,24 @@ export function baselineKeepBlocks(baseline, now = Date.now()) {
  *   count: number
  * }}
  */
-export function diffBaseline(baseline, plan, tasks = [], now = Date.now()) {
+export function diffBaseline(baseline, plan, tasks = [], now = Date.now(), focusTaskId = null, focusRunning = true) {
   const empty = { missed: [], added: [], finished: [], removed: [], edited: [], moved: [], count: 0 };
   if (!isValidBaseline(baseline)) return empty;
   const nowMs = toMs(now);
   const byId = new Map(tasks.filter(Boolean).map((t) => [String(t.id), t]));
   const out = { missed: [], added: [], finished: [], removed: [], edited: [], moved: [], count: 0 };
 
-  // Missed sessions.
+  // Missed sessions. Recorded focus time covers a task's sessions in order, so working
+  // on one of them doesn't hide the others that were skipped.
+  const worked = new Map();
   for (const b of baseline.blocks) {
-    if (toMs(b.end) > nowMs) continue;
+    if (toMs(b.end) > nowMs || (focusRunning && b.taskId === String(focusTaskId))) continue;
     const task = byId.get(b.taskId);
     const snap = baseline.tasks[b.taskId];
     if (!task || !snap || !isOpen(task.status)) continue;
-    if ((Number(task.focus_seconds) || 0) > snap.focus_seconds) continue; // some work was recorded
+    const left = worked.get(b.taskId) ?? ((Number(task.focus_seconds) || 0) - snap.focus_seconds) / 60;
+    worked.set(b.taskId, left - b.minutes);
+    if (left > 0) continue; // at least part of this session was worked
     out.missed.push({ taskId: b.taskId, start: b.start, end: b.end, minutes: b.minutes });
   }
 
@@ -145,7 +158,7 @@ export function diffBaseline(baseline, plan, tasks = [], now = Date.now()) {
   const after = firstUpcoming(plan.blocks);
   for (const [id, from] of before) {
     const task = byId.get(id);
-    if (!task || !isOpen(task.status)) continue;
+    if (!task || !isOpen(task.status) || id === String(focusTaskId)) continue;
     const to = after.has(id) ? after.get(id) : null;
     if (to === null || Math.abs(to - from) >= MOVE_THRESHOLD_MIN * MINUTE_MS) {
       out.moved.push({ taskId: id, from: iso(from), to: iso(to) });

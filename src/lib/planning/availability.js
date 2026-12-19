@@ -14,8 +14,11 @@
  *
  * A day's own breaks are the gaps between its ranges: 09:00–17:00 with a break at
  * 13:00 is stored as [09:00–13:00, 13:30–17:00]. Each day can have several.
+ *
+ * Work past midnight belongs to the day it started on and counts on past 24:00:
+ * 09:00 until 3 AM the next morning is stored as 09:00–27:00.
  */
-import { DAY_MS, MINUTE_MS, defaultTimeZone, isValidTimeZone, localDates, parseClock, toMs, zonedTimeToUtc } from './time.js';
+import { DAY_MS, MINUTE_MS, defaultTimeZone, isValidTimeZone, localDates, toMs, zonedTimeToUtc } from './time.js';
 
 // Device-wide key used before SEC-02 (full audit 2026-12-15). It was shared by
 // every account on the browser, so a new account could import the previous
@@ -37,10 +40,16 @@ export function defaultAvailability(timeZone = defaultTimeZone()) {
   };
 }
 
-/** Accepts "HH:MM" or minutes since midnight, so normalizing twice is safe. */
+const DAY_MINUTES = 1440;
+
+/** Accepts "HH:MM" (up to 48:00) or minutes since midnight, so normalizing twice is safe. */
 function clockOrMinutes(value) {
-  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 && value <= 1440 ? value : null;
-  return parseClock(value);
+  let minutes = value;
+  if (typeof value === 'string') {
+    const match = /^(\d{1,2}):([0-5]\d)$/.exec(value.trim());
+    minutes = match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  }
+  return Number.isInteger(minutes) && minutes >= 0 && minutes <= 2 * DAY_MINUTES ? minutes : null;
 }
 
 function cleanRanges(ranges) {
@@ -141,8 +150,8 @@ export function subtractIntervals(free, busy) {
         next.push(f);
         continue;
       }
-      if (b.start > f.start) next.push({ start: f.start, end: b.start });
-      if (b.end < f.end) next.push({ start: b.end, end: f.end });
+      if (b.start > f.start) next.push({ ...f, end: b.start });
+      if (b.end < f.end) next.push({ ...f, start: b.end });
     }
     result = next;
   }
@@ -164,6 +173,25 @@ export function dayHours(availability, weekday) {
   return { start: work[0].start, end: work[work.length - 1].end, breaks };
 }
 
+/**
+ * What one calendar day looks like, 00:00–24:00: its own hours cut at midnight, plus
+ * the early hours that belong to the day before (its work that went past midnight).
+ * @returns {{ work: Array<{start,end}>, breaks: Array<{start,end}> }}  in minutes, sorted
+ */
+export function calendarDayHours(availability, weekday) {
+  const work = [];
+  const breaks = [];
+  for (const [day, shift] of [[(weekday + 6) % 7, DAY_MINUTES], [weekday, 0]]) {
+    const cut = (r) => ({ start: Math.max(0, r.start - shift), end: Math.min(DAY_MINUTES, r.end - shift) });
+    work.push(...subtractIntervals(availability.days[day] || [], availability.breaks || []).map(cut));
+    breaks.push(...(dayHours(availability, day)?.breaks || []).map(cut));
+  }
+  const real = (list) => list.filter((r) => r.end > r.start).sort((a, b) => a.start - b.start);
+  const merged = mergeRanges(real(work));
+  // Time that is a break for one day and work for the other is work.
+  return { work: merged, breaks: subtractIntervals(real(breaks), merged) };
+}
+
 /** The ranges to store for a day with these hours and breaks (all in minutes). */
 export function rangesWithBreaks(start, end, breaks = []) {
   return subtractIntervals([{ start, end }], [...breaks].sort((a, b) => a.start - b.start));
@@ -173,7 +201,9 @@ export function rangesWithBreaks(start, end, breaks = []) {
  * Free working intervals between `fromMs` and `toMs`, after removing breaks,
  * one-off unavailable periods and every busy interval (calendar, important events).
  *
- * @returns {Array<{start:number,end:number,minutes:number}>}
+ * `day` is the day the work belongs to: 1 AM of a late night is still the day before.
+ *
+ * @returns {Array<{start:number,end:number,minutes:number,day:string}>}
  */
 export function buildFreeSlots(availabilityInput, { fromMs, toMs: untilMs, busy = [] }) {
   const availability = normalizeAvailability(availabilityInput);
@@ -184,6 +214,7 @@ export function buildFreeSlots(availabilityInput, { fromMs, toMs: untilMs, busy 
     const ranges = availability.days[date.weekday] || [];
     for (const r of ranges) {
       raw.push({
+        day: `${date.year}-${date.month}-${date.day}`,
         start: zonedTimeToUtc(date.year, date.month, date.day, r.start, timeZone),
         end: zonedTimeToUtc(date.year, date.month, date.day, r.end, timeZone),
       });
@@ -198,9 +229,15 @@ export function buildFreeSlots(availabilityInput, { fromMs, toMs: untilMs, busy 
     }
   }
   const window = raw
-    .map((r) => ({ start: Math.max(r.start, fromMs), end: Math.min(r.end, untilMs) }))
+    .map((r) => ({ ...r, start: Math.max(r.start, fromMs), end: Math.min(r.end, untilMs) }))
     .filter((r) => r.end > r.start)
-    .sort((a, b) => a.start - b.start);
+    .sort((a, b) => a.start - b.start)
+    // A late night can run into the next day's hours: never count that time twice.
+    .reduce((out, r) => {
+      const start = Math.max(r.start, out[out.length - 1]?.end ?? r.start);
+      if (r.end > start) out.push({ ...r, start });
+      return out;
+    }, []);
   const allBusy = busy
     .concat(availability.unavailable)
     .map((b) => ({ start: toMs(b.start), end: toMs(b.end) }))

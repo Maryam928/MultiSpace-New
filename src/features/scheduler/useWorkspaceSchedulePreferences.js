@@ -4,7 +4,9 @@ import {
   saveWorkspaceSchedulePreferences,
   subscribeWorkspaceSchedulePreferences,
 } from '../../services/workspaceSchedulePreferences.service';
-import { PLAN_STYLES } from '../../lib/planning';
+
+// Values the shared table accepts. No screen uses them: each person's way of working is their own.
+const PLAN_STYLES = ['balanced', 'priority', 'deadline', 'spread'];
 
 const DEFAULTS = Object.freeze({ plan_style: 'balanced', view_mode: 'week' });
 

@@ -457,28 +457,21 @@ describe('Important Event preparation', () => {
   });
 });
 
-describe('Scheduling styles', () => {
+describe('Order when tasks compete', () => {
   const order = (plan) => [...new Set(plan.blocks.map((b) => b.taskId))];
-  it('deadline-first and priority-first give different orders', () => {
-    const tasks = [task({ id: 'important', priority: 1 }), task({ id: 'due-soon', priority: 5, deadline: '2026-12-10T17:00:00Z' })];
-    assert.deepEqual(order(buildPlan(tasks, { now: NOW, availability: UTC_WEEK, style: 'balanced' })), ['important', 'due-soon']);
-    assert.deepEqual(order(buildPlan(tasks, { now: NOW, availability: UTC_WEEK, style: 'deadline' })), ['due-soon', 'important']);
+  const solo = { now: NOW, availability: UTC_WEEK };
+  it('importance first, then the close deadline, then the shorter task', () => {
+    const tasks = [task({ id: 'important', priority: 1 }), task({ id: 'far', priority: 5, deadline: '2026-12-10T17:00:00Z' })];
+    assert.deepEqual(order(buildPlan(tasks, solo)), ['important', 'far']);
+    const same = { deadline: '2026-12-10T17:00:00Z' };
+    assert.deepEqual(order(buildPlan([task({ id: 'long', estimated_minutes: 90, ...same }), task({ id: 'short', estimated_minutes: 30, ...same })], solo)), ['short', 'long']);
   });
-
-  it('priority-first ignores waiting-time boosts', () => {
+  it('a task that has waited for days moves up', () => {
     const tasks = [task({ id: 'old', priority: 4, arrival_at: '2026-11-27T08:00:00Z' }), task({ id: 'high', priority: 2 })];
-    assert.deepEqual(order(buildPlan(tasks, { now: NOW, availability: UTC_WEEK, style: 'balanced' })), ['old', 'high']);
-    assert.deepEqual(order(buildPlan(tasks, { now: NOW, availability: UTC_WEEK, style: 'priority' })), ['high', 'old']);
+    assert.deepEqual(order(buildPlan(tasks, solo)), ['old', 'high']);
   });
-
-  it('spread-out limits one task per day but never makes it late', () => {
-    const big = [task({ id: 'big', estimated_minutes: 300 })];
-    const spread = buildPlan(big, { now: NOW, availability: UTC_WEEK, style: 'spread' });
-    assert.deepEqual(spread.blocks.map((b) => [b.start.slice(0, 16), b.minutes]), [['2026-12-06T09:00', 120], ['2026-12-07T09:00', 120], ['2026-12-08T09:00', 60]]);
-    const balanced = buildPlan(big, { now: NOW, availability: UTC_WEEK });
-    assert.deepEqual(balanced.blocks.map((b) => b.minutes), [300]);
-    const due = buildPlan([task({ id: 'big', estimated_minutes: 300, deadline: '2026-12-06T17:00:00Z' })], { now: NOW, availability: UTC_WEEK, style: 'spread' });
-    assert.equal(result(due, 'big').finishAt, '2026-12-06T14:00:00.000Z');
-    assert.equal(due.style, 'spread');
+  it('no choice of algorithm reaches the planner: an old saved style changes nothing', () => {
+    const tasks = [task({ id: 'a', priority: 1 }), task({ id: 'b', priority: 5, deadline: '2026-12-10T17:00:00Z' })];
+    for (const style of ['priority', 'deadline', 'spread']) assert.deepEqual(buildPlan(tasks, { ...solo, style }), buildPlan(tasks, solo));
   });
 });

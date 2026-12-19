@@ -17,7 +17,6 @@ import {
   unlinkPrepTask,
 } from '../../services/importantEvents.service';
 import { withoutSpaces } from '../../lib/spacePreferences';
-import { fetchAppFeed, listConnectedAccounts } from '../../services/integrations.service';
 import { getPlanningAvailability, savePlanningAvailability } from '../../services/planning.service';
 import {
   addTaskDependency,
@@ -29,40 +28,59 @@ import {
 } from '../../services/planningLinks.service';
 import {
   DAY_MS,
-  baselineKeepBlocks,
   buildPlan,
   createBaseline,
+  describeSession,
   diffBaseline,
+  finishedNow,
   isValidBaseline,
-  calendarViewToBusy,
   checkPlacement,
   discardLegacyAvailability,
   hasStoredAvailability,
   importantEventsToBusy,
   loadAvailability,
+  moveSessions,
   normalizeAvailability,
-  PLAN_STYLES,
+  pinsLeft,
   relocateBaseline,
   saveAvailability,
+  sessionKeepBlocks,
+  syncSessions,
+  toMs,
+  withUnsavedWork,
+  workedInSessions,
 } from '../../lib/planning';
 import { personalTaskView } from '../../lib/taskAssignees';
+import { useCalendarBusy } from './useCalendarBusy';
+import { planSessionsKey, readPlanSessions, savePlanSessions } from './planPreferences';
+import { usePlanPreferences } from './usePlanPreferences';
 
 const MAX_HORIZON_DAYS = 60;
+const CLOSED = new Set(['done', 'cancelled', 'canceled']);
 
 export function usePlanningData({
   excludedSpaceIds = null,
-  tasks = [],
+  tasks: savedTasks = [],
   scoped = false,
   workspaceId = null,
   includeOthers = false,
   viewEnd = null,
   readOnly = false,
+  allTasks = null,
 }) {
   const { user } = useAuth();
-  const { activeTask, phase, running, unfinalizedSessionSeconds } = useFocus();
+  const {
+    activeTask, phase, running, unfinalizedSessionSeconds, secondsLeft, sessionKey, sessionStartedAt,
+    workHistory, allWork, savingWork, loadFocusHistory,
+  } = useFocus();
   const userId = user?.id || null;
   // Every Space member plans against their own work hours, calendar and task assignments.
   const planningUserId = userId;
+
+  // `savedTasks` and `savingWork` are here because what waits to be sent changes with them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const work = useMemo(() => (workHistory ? allWork(workHistory) : null), [workHistory, allWork, savedTasks, savingWork]);
+  const tasks = useMemo(() => withUnsavedWork(savedTasks, work, userId), [savedTasks, work, userId]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -180,6 +198,7 @@ export function usePlanningData({
   // Preparation tasks (important_event_tasks; optional until its migration is applied)
   const [prepLinks, setPrepLinks] = useState([]);
   const [prepAvailable, setPrepAvailable] = useState(false);
+  const [prepLoadedFor, setPrepLoadedFor] = useState(null);
   useEffect(() => {
     let active = true;
     if (!userId) return undefined;
@@ -187,6 +206,7 @@ export function usePlanningData({
       if (!active) return;
       setPrepAvailable(!res.missing && !res.error);
       setPrepLinks(res.data);
+      setPrepLoadedFor(res.error && !res.missing ? null : userId);
     });
     return () => {
       active = false;
@@ -203,33 +223,8 @@ export function usePlanningData({
     return res;
   }, []);
 
-  // Scheduling style (saved on this device, per user) ------------------------------
-  const styleKey = userId ? `ms-schedule-style:${userId}` : null;
-  const [styleState, setStyleState] = useState({ key: null, value: 'balanced' });
-  if (styleState.key !== styleKey) {
-    let value = 'balanced';
-    try {
-      const raw = styleKey ? globalThis.localStorage?.getItem(styleKey) : null;
-      if (PLAN_STYLES.includes(raw)) value = raw;
-    } catch {
-      value = 'balanced';
-    }
-    setStyleState({ key: styleKey, value });
-  }
-  const style = styleState.value;
-  const setStyle = useCallback(
-    async (value) => {
-      if (!PLAN_STYLES.includes(value)) return;
-      try {
-        if (styleKey) globalThis.localStorage?.setItem(styleKey, value);
-      } catch {
-        /* keep it for this session only */
-      }
-      setStyleState({ key: styleKey, value });
-      return { error: null };
-    },
-    [styleKey],
-  );
+  // How this person likes to work (their account) ------------------------------------
+  const [preferences, savePreferences] = usePlanPreferences(userId);
   const setViewMode = useCallback(
     (value) => {
       if (!userId || !['day', 'week'].includes(value)) return;
@@ -240,31 +235,8 @@ export function usePlanningData({
   );
 
   // Google Calendar ------------------------------------------------------------
-  const [calendarConnected, setCalendarConnected] = useState(false);
-  const [calendar, setCalendar] = useState({ status: 'not_loaded', busy: [], coverageEnd: null });
-  useEffect(() => {
-    let active = true;
-    if (!userId) return undefined;
-    listConnectedAccounts().then(({ data }) => {
-      if (!active) return;
-      const account = (data || []).find((a) => a.app_id === 'google-calendar');
-      setCalendarConnected(Boolean(account && account.connection_status !== 'disconnected'));
-    });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
-
-  const loadCalendar = useCallback(async () => {
-    setCalendar((c) => ({ ...c, status: 'loading' }));
-    const { data, error } = await fetchAppFeed('google-calendar');
-    if (error || !data?.view) {
-      setCalendar({ status: 'error', busy: [], coverageEnd: null });
-      return;
-    }
-    const result = calendarViewToBusy(data.view, { status: 'connected' });
-    setCalendar({ status: result.status, busy: result.busy, coverageEnd: result.coverageEnd, loadedAt: Date.now() });
-  }, []);
+  // The copy the app already syncs every few minutes for connected accounts.
+  const calendar = useCalendarBusy();
 
   // Plan ------------------------------------------------------------------------
   const focusTaskId =
@@ -282,25 +254,61 @@ export function usePlanningData({
   }, [events, userId, scoped, workspaceId]);
 
   const busy = useMemo(() => {
-    const cal = calendar.status === 'connected' ? calendar.busy.map((b) => ({ ...b, inScope: true })) : [];
-    return [...eventBusy, ...cal];
+    return [...eventBusy, ...calendar.busy.map((b) => ({ ...b, inScope: true }))];
   }, [eventBusy, calendar]);
 
-  const horizonDays = useMemo(() => {
-    if (!viewEnd) return 14;
-    return Math.min(MAX_HORIZON_DAYS, Math.max(14, Math.ceil((viewEnd - now) / DAY_MS) + 1));
-  }, [viewEnd, now]);
+  // Sessions: their ids, original times and history, one list per account on this device.
+  // The same list serves the whole schedule and each Space, so they never disagree.
+  const scope = `${scoped ? workspaceId : 'all'}${includeOthers ? ':team' : ''}`;
+  const [sessionState, setSessionState] = useState({ userId: null, list: [] });
+  if (sessionState.userId !== userId) setSessionState({ userId, list: readPlanSessions(userId, scope) });
+  const sessions = sessionState.list;
+  const storeSessions = useCallback((list) => {
+    if (!userId || readOnly) return;
+    savePlanSessions(userId, list);
+    setSessionState({ userId, list });
+  }, [userId, readOnly]);
+  useEffect(() => {
+    // Another tab of the same account changed them.
+    const onStorage = (e) => {
+      if (userId && e.key === planSessionsKey(userId)) setSessionState({ userId, list: readPlanSessions(userId, scope) });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [userId, scope]);
 
-  const calendarState = useMemo(() => {
-    if (!calendarConnected) return { status: 'not_connected' };
-    if (calendar.status === 'connected') return { status: 'connected', coverageEnd: calendar.coverageEnd };
-    return { status: calendar.status };
-  }, [calendarConnected, calendar]);
+  // The open timer as a piece of work that isn't saved yet.
+  const focusRunning = focusTaskId !== null && running;
+  const live = useMemo(
+    () => (focusTaskId === null || !sessionKey ? null : {
+      task_id: focusTaskId,
+      client_session_key: sessionKey,
+      elapsed_seconds: Math.max(1, unfinalizedSessionSeconds),
+      started_at: sessionStartedAt,
+      ended_at: new Date(now).toISOString(),
+    }),
+    // While it runs, once a minute is enough here; the session window counts every second.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [focusTaskId, sessionKey, sessionStartedAt, running, now, running ? 0 : unfinalizedSessionSeconds],
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const focusMinutesLeft = useMemo(() => Math.ceil(secondsLeft / 60), [sessionKey, running, now]);
+  const saved = useMemo(() => (work ? workedInSessions(sessions, work) : null), [sessions, work]);
+  const withLive = useMemo(() => (work && live ? workedInSessions(sessions, [...work, live]) : saved), [sessions, work, live, saved]);
+  // A running timer isn't settled yet; a paused one holds no time, so its minutes count as worked.
+  const done = focusRunning ? saved : withLive;
+
+  const horizonDays = useMemo(() => {
+    const last = Math.max(viewEnd || 0, ...sessions.filter((s) => s.accepted).map((s) => toMs(s.end)));
+    if (last <= now) return 14;
+    return Math.min(MAX_HORIZON_DAYS, Math.max(14, Math.ceil((last - now) / DAY_MS) + 1));
+  }, [viewEnd, now, sessions]);
 
   // Dependencies & pinned blocks (Phase 5 tables; optional until applied) ---------
   const [dependencies, setDependencies] = useState([]);
   const [pins, setPins] = useState([]);
   const [linksAvailable, setLinksAvailable] = useState(false);
+  const [linksLoadedFor, setLinksLoadedFor] = useState(null);
   useEffect(() => {
     let active = true;
     if (!userId) return undefined;
@@ -309,6 +317,7 @@ export function usePlanningData({
       setLinksAvailable(!deps.missing && !pinned.missing);
       setDependencies(deps.data);
       setPins(pinned.data);
+      setLinksLoadedFor((deps.error && !deps.missing) || (pinned.error && !pinned.missing) ? null : userId);
     });
     return () => {
       active = false;
@@ -342,7 +351,7 @@ export function usePlanningData({
   // Saved on this device per user and scope. Keeps the schedule steady between
   // changes and lets us show what changed (missed sessions, new tasks, edits).
   const baselineKey = userId
-    ? `ms-planning-baseline:${userId}:${scoped ? workspaceId : 'all'}${includeOthers ? ':team' : ''}`
+    ? `ms-planning-baseline:${userId}:${scope}`
     : null;
   const [baselineState, setBaselineState] = useState({ key: null, value: null });
   if (baselineState.key !== baselineKey) {
@@ -357,36 +366,104 @@ export function usePlanningData({
   }
   const baseline = !readOnly && baselineState.key === baselineKey ? baselineState.value : null;
 
+  // Planning one Space: times fixed or accepted for open tasks of other Spaces are taken too.
+  const busyElsewhere = useMemo(() => {
+    if (!scoped || !allTasks) return busy;
+    const here = new Set(tasks.map((x) => String(x.id)));
+    const open = new Set(allTasks.map((x) => personalTaskView(x, userId)).filter((x) => x && !['done', 'cancelled', 'canceled'].includes(x.status)).map((x) => String(x.id)));
+    const elsewhere = (id) => !here.has(String(id)) && open.has(String(id));
+    const fixed = pins.filter((p) => elsewhere(p.task_id)).map((p) => ({ start: p.starts_at, end: p.ends_at }));
+    const accepted = sessionKeepBlocks(sessions.filter((s) => !s.pinId && elsewhere(s.taskId)), now, { done });
+    return busy.concat([...fixed, ...accepted].map((x) => ({ start: x.start, end: x.end, source: 'other_space', inScope: false })));
+  }, [scoped, allTasks, tasks, pins, busy, userId, sessions, now, done]);
+
   const planOptions = useMemo(
     () => ({
       now,
       availability,
-      busy,
-      calendar: calendarState,
+      busy: [...busyElsewhere, ...finishedNow(sessions, now, done)],
+      calendar,
       userId: planningUserId,
       includeOthers,
       workspaceId: scoped ? workspaceId : null,
-      unfinalizedFocusTaskId: focusTaskId,
+      unfinalizedFocusTaskId: focusRunning ? focusTaskId : null,
+      focusMinutesLeft,
+      pausedMinutes: live && !focusRunning ? { [focusTaskId]: Math.floor(live.elapsed_seconds / 60) } : undefined,
+      holdCurrent: true,
       horizonDays,
       dependencies,
-      pinnedBlocks: pins,
+      pinnedBlocks: pinsLeft(pins, sessions, done),
       events,
       eventPrep: prepLinks,
-      style,
+      ...preferences,
     }),
-    [now, availability, busy, calendarState, planningUserId, includeOthers, scoped, workspaceId, focusTaskId, horizonDays, dependencies, pins, events, prepLinks, style],
+    [now, availability, busyElsewhere, calendar, planningUserId, includeOthers, scoped, workspaceId, focusTaskId, focusRunning, focusMinutesLeft, live, sessions, done, horizonDays, dependencies, pins, events, prepLinks, preferences],
   );
-  const freshPlan = useMemo(() => buildPlan(tasks, planOptions), [tasks, planOptions]);
+  const runningTaskId = focusRunning ? String(focusTaskId) : null;
   const plan = useMemo(
-    () => (baseline ? buildPlan(tasks, { ...planOptions, keepBlocks: baselineKeepBlocks(baseline, now) }) : freshPlan),
-    [baseline, tasks, planOptions, now, freshPlan],
+    () => buildPlan(tasks, { ...planOptions, keepBlocks: sessionKeepBlocks(sessions, now, { done, focusTaskId: runningTaskId }) }),
+    [tasks, planOptions, sessions, now, done, runningTaskId],
   );
   // A viewer sees the Space owner's task perspective, while task controls stay read-only.
   const personalTasks = useMemo(() => tasks.flatMap((task) => {
     const personal = personalTaskView(task, planningUserId);
     return personal ? [personal] : [];
   }), [tasks, planningUserId]);
-  const changes = useMemo(() => diffBaseline(baseline, plan, personalTasks, now), [baseline, plan, personalTasks, now]);
+  const syncContext = useMemo(() => ({
+    userId,
+    now,
+    done,
+    runningTaskId,
+    closedTaskIds: new Set(personalTasks.filter((x) => CLOSED.has(x.status)).map((x) => String(x.id))),
+  }), [userId, now, done, runningTaskId, personalTasks]);
+  const accepted = Boolean(baseline);
+  const nextSessions = useMemo(() => syncSessions(sessions, plan, { ...syncContext, accepted }), [sessions, plan, syncContext, accepted]);
+
+  // They are remembered only once everything they depend on has loaded, including the work
+  // saved up to the tasks' present state: half the facts would move sessions for nothing.
+  const workKey = `${userId}:${personalTasks.reduce((sum, x) => sum + (Number(x.focus_seconds) || 0), 0)}`;
+  const [loadedWorkKey, setLoadedWorkKey] = useState(null);
+  const workLoaded = loadedWorkKey === workKey;
+  const retryAt = workLoaded ? 0 : now;
+  useEffect(() => {
+    let active = true;
+    if (!userId || workLoaded) return undefined;
+    loadFocusHistory().then((rows) => {
+      if (active && rows) setLoadedWorkKey(workKey);
+    });
+    return () => { active = false; };
+  }, [userId, workKey, workLoaded, retryAt, loadFocusHistory]);
+  const ready = Boolean(userId) && !readOnly && syncStatus !== 'loading' && !eventsLoading && !eventsError && calendar.settled
+    && linksLoadedFor === userId && prepLoadedFor === userId && workLoaded && work !== null && !savingWork;
+  const settling = useRef({ context: null, rounds: 0 });
+  useEffect(() => {
+    if (!ready || nextSessions === sessions) return undefined;
+    if (settling.current.context !== syncContext.now) settling.current = { context: syncContext.now, rounds: 0 };
+    if (settling.current.rounds >= 12) return undefined; // two tabs that disagree: wait for the next minute
+    const id = setTimeout(() => {
+      settling.current.rounds += 1;
+      storeSessions(nextSessions);
+    }, 200);
+    return () => clearTimeout(id);
+  }, [ready, nextSessions, sessions, storeSessions, syncContext]);
+
+  /** Every session, past and ahead, as the board and its window show it. */
+  const sessionList = useMemo(() => {
+    const byId = new Map(nextSessions.map((s) => [s.id, s]));
+    let timer = null;
+    if (live) {
+      const id = nextSessions.find((s) => (withLive?.get(s.id)?.seconds || 0) > (saved?.get(s.id)?.seconds || 0))?.id;
+      if (id) timer = { sessionId: id, running: focusRunning, seconds: live.elapsed_seconds };
+    }
+    return nextSessions.map((s) => describeSession(s, { done: saved, now, byId, timer }));
+  }, [nextSessions, saved, withLive, live, focusRunning, now]);
+  const changes = useMemo(() => {
+    // A session finished before its time is progress, not a change to the plan.
+    const finished = new Set(sessionList.filter((s) => s.status === 'completed').flatMap((s) => [`${s.taskId}|${s.start}`, `${s.taskId}|${s.plannedStart}`]));
+    const before = baseline && { ...baseline, blocks: baseline.blocks.filter((b) => !finished.has(`${b.taskId}|${b.start}`)) };
+    const ahead = { ...plan, blocks: sessionList.filter((s) => toMs(s.end) > now && (s.status === 'scheduled' || s.status === 'in_progress')) };
+    return diffBaseline(before, ahead, personalTasks, now, runningTaskId, focusRunning);
+  }, [baseline, plan, sessionList, personalTasks, now, runningTaskId, focusRunning]);
 
   const storeBaseline = useCallback(
     (value) => {
@@ -407,13 +484,13 @@ export function usePlanningData({
    * saved first, so a failed save never loses the old one.
    */
   const checkPins = useCallback(
-    (adds, removeIds = [], moves = []) => checkPlacement(
+    (adds, removeIds = [], moves = [], quick = false) => checkPlacement(
       tasks,
-      { ...planOptions, now: Date.now(), keepBlocks: baseline ? baselineKeepBlocks(relocateBaseline(baseline, moves), now) : [] },
+      { ...planOptions, quick, now: Date.now(), keepBlocks: sessionKeepBlocks(moveSessions(nextSessions, moves), now, { done, focusTaskId: runningTaskId }) },
       adds,
       removeIds,
     ),
-    [tasks, planOptions, baseline, now],
+    [tasks, planOptions, nextSessions, now, done, runningTaskId],
   );
   const placePins = useCallback(async (adds, removeIds = [], moves = []) => {
     const gone = new Set(removeIds.map(String));
@@ -450,16 +527,34 @@ export function usePlanningData({
     }
     setPins((old) => [...old.filter((p) => !gone.has(String(p.id)) || kept.has(String(p.id))), ...saved]);
     if (baseline && moves.length) storeBaseline(relocateBaseline(baseline, moves));
+    if (moves.length) storeSessions(moveSessions(nextSessions, moves));
     return { error: null };
-  }, [pins, baseline, storeBaseline]);
+  }, [pins, baseline, storeBaseline, nextSessions, storeSessions]);
 
-  /** Accept what is shown now (keeps steady blocks). */
-  const acceptPlan = useCallback(() => storeBaseline(createBaseline(plan, personalTasks, Date.now())), [storeBaseline, plan, personalTasks]);
-  /** Throw away the accepted plan and accept a freshly computed one. */
-  const replanFromScratch = useCallback(
-    () => storeBaseline(createBaseline(freshPlan, personalTasks, Date.now())),
-    [storeBaseline, freshPlan, personalTasks],
-  );
+  /**
+   * Plans the sessions ahead again and accepts the result. Finished, missed and begun
+   * sessions, fixed times and everything already worked stay as they are.
+   */
+  const replanFromScratch = useCallback(({ restart = false } = {}) => {
+    const fresh = buildPlan(tasks, { ...planOptions, keepBlocks: sessionKeepBlocks(nextSessions, now, { fresh: true, restart, done, focusTaskId: runningTaskId }) });
+    const list = syncSessions(nextSessions, fresh, { ...syncContext, accepted: true, restart }).map((s) => (s.madeRoom ? { ...s, madeRoom: false } : s));
+    const ahead = list.filter((s) => toMs(s.end) > now && !fresh.tasks.every((r) => String(r.taskId) !== s.taskId));
+    storeSessions(list);
+    storeBaseline(createBaseline({ ...fresh, blocks: ahead }, personalTasks, Date.now()));
+  }, [tasks, planOptions, nextSessions, now, done, runningTaskId, syncContext, storeSessions, storeBaseline, personalTasks]);
+
+  // New preferences are a clear reason to plan again: sessions ahead follow them at once.
+  const [replanDue, setReplanDue] = useState(false);
+  const setPreferences = useCallback(async (next) => {
+    const res = await savePreferences(next);
+    if (!res.error) setReplanDue(true);
+    return res;
+  }, [savePreferences]);
+  useEffect(() => {
+    if (!replanDue) return;
+    setReplanDue(false);
+    if (baseline) replanFromScratch({ restart: true });
+  }, [replanDue, baseline, replanFromScratch]);
 
   return {
     now,
@@ -477,8 +572,8 @@ export function usePlanningData({
     prepAvailable,
     linkPrep,
     unlinkPrep,
-    style,
-    setStyle,
+    preferences,
+    setPreferences,
     setViewMode,
     schedulePreferenceStatus: 'local',
     dependencies,
@@ -488,18 +583,17 @@ export function usePlanningData({
     unpin,
     checkPins,
     placePins,
-    acceptPlan,
+    sessions: sessionList,
+    sessionsReady: ready,
     replanFromScratch,
     availability,
     availabilityRaw,
     updateAvailability,
     syncStatus,
-    busy,
+    busy: busyElsewhere,
     eventsError,
     eventsLoading,
-    calendarConnected,
     calendar,
-    loadCalendar,
     userId,
   };
 }

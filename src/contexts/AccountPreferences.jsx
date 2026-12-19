@@ -66,7 +66,17 @@ export function AccountPreferencesProvider({ children }) {
     return res;
   }, [saveUi]);
 
-  const value = useMemo(() => ({ notifications, setNotifications }), [notifications, setNotifications]);
+  // How this person likes their schedule; null until the account has a copy.
+  const schedule = (profile?.id === userId && profile?.ui_preferences?.schedule) || null;
+  const setSchedule = useCallback(async (next) => {
+    const res = await saveUi({ schedule: next });
+    if (!res.error) setLocalRevision((n) => n + 1);
+    return res;
+  }, [saveUi]);
+
+  // localRevision: an account that can't keep them yet reads this device's copy again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const value = useMemo(() => ({ notifications, setNotifications, schedule, setSchedule }), [notifications, setNotifications, schedule, setSchedule, localRevision]);
   return <AccountPreferencesContext.Provider value={value}>{children}</AccountPreferencesContext.Provider>;
 }
 

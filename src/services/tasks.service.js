@@ -857,7 +857,7 @@ export async function listMyFocusSessions(userId, sinceIso) {
   if (!supabase) return { data: localRows(), error: null };
   const res = await supabase
     .from('focus_sessions')
-    .select('id, user_id, task_id, elapsed_seconds, ended_reason, client_session_key, started_at, ended_at')
+    .select('id, user_id, task_id, preset, elapsed_seconds, ended_reason, client_session_key, started_at, ended_at')
     .eq('user_id', userId)
     .gte('ended_at', sinceIso)
     .order('ended_at', { ascending: false })

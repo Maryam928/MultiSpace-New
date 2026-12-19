@@ -36,20 +36,16 @@ test('SEC-02 (negative) planning availability is stored per account and never sh
   kind(testInfo, 'real app (planning availability storage) + real local Supabase');
   const F = ids();
   await login(page, 'owner');
-  await page.goto('app/tasks');
-  await settled(page);
-  await page.locator('main').getByText('Smart Scheduling', { exact: true }).first().click();
+  await page.goto('app/schedule');
   await settled(page);
   const keysOwner = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ms-planning-availability')));
   const ownerValue = await page.evaluate((k) => localStorage.getItem(k), `ms-planning-availability:${F.uid.owner}`);
-  // Smart Scheduling opens a one-time "How to use your schedule" help dialog; close it before signing out.
+  // The schedule opens a one-time "How to use your schedule" help dialog; close it before signing out.
   if (await page.getByRole('dialog', { name: 'How to use your schedule' }).count()) await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'How to use your schedule' })).toHaveCount(0);
   await logout(page);
   await login(page, 'editor');
-  await page.goto('app/tasks');
-  await settled(page);
-  await page.locator('main').getByText('Smart Scheduling', { exact: true }).first().click();
+  await page.goto('app/schedule');
   await settled(page);
   const keysEditor = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ms-planning-availability')));
   const ownerValueAfter = await page.evaluate((k) => localStorage.getItem(k), `ms-planning-availability:${F.uid.owner}`);

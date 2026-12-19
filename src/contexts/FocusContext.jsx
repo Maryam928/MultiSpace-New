@@ -26,6 +26,7 @@ import {
   focusStateOwner,
   persistAsOwner,
 } from '../features/focus/focusOwnership';
+import { MANUAL_PRESET, sessionOfKey } from '../lib/planning';
 import { focusTotalsForDay, localDayKey, startOfLocalDay, uniqueSessions } from '../lib/dashboardStats';
 import {
   addPendingFocus,
@@ -166,7 +167,9 @@ export function FocusProvider({ children }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [localStats, setLocalStats] = useState(() => readTodayStats(userId));
   // The user's own focus_sessions for the last HISTORY_DAYS local days (null = not loaded / unavailable).
-  const [focusHistory, setFocusHistory] = useState(null);
+  // Everything saved, with time typed by hand in the schedule; that part is never focus time.
+  const [workHistory, setWorkHistory] = useState(null);
+  const focusHistory = useMemo(() => workHistory && workHistory.filter((s) => s.preset !== MANUAL_PRESET), [workHistory]);
   const soundEnabledRef = useRef(true);
 
   useEffect(() => {
@@ -176,17 +179,19 @@ export function FocusProvider({ children }) {
   const loadFocusHistory = useCallback(async () => {
     const uid = userIdRef.current;
     if (!uid) {
-      setFocusHistory(null);
-      return;
+      setWorkHistory(null);
+      return null;
     }
     const since = startOfLocalDay(new Date(), -(HISTORY_DAYS - 1)).toISOString();
     const { data, error } = await listMyFocusSessions(uid, since);
-    if (userIdRef.current !== uid) return; // signed out / switched account meanwhile
-    setFocusHistory(error ? null : uniqueSessions(data || [], uid));
+    if (userIdRef.current !== uid) return null; // signed out / switched account meanwhile
+    const rows = error ? null : uniqueSessions(data || [], uid);
+    setWorkHistory(rows);
+    return rows;
   }, []);
 
   useEffect(() => {
-    setFocusHistory(null);
+    setWorkHistory(null);
     loadFocusHistory();
   }, [userId, loadFocusHistory]);
 
@@ -205,8 +210,10 @@ export function FocusProvider({ children }) {
 
   // Sends a finished session for its owner, and only while the owner is signed in. It is
   // stored on the device first and removed once the database has dealt with it.
+  const [savingWork, setSavingWork] = useState(0); // finished sessions on their way to the database
   const sendFinishedSession = useCallback(async (kind, session, owner) => {
     addPendingFocus(owner, kind, session);
+    setSavingWork((n) => n + 1);
     const save = kind === 'untasked'
       ? (uid) => recordUntaskedFocusSession(session, uid)
       : () => finalizeFocusSession({ ...session, ownerUserId: owner });
@@ -217,6 +224,7 @@ export function FocusProvider({ children }) {
       res = { data: null, error, recorded: false };
     }
     if (isFocusSaveSettled(res)) removePendingFocus(owner, session.clientSessionKey);
+    setSavingWork((n) => n - 1);
     return res;
   }, [finalizeFocusSession]);
 
@@ -590,12 +598,68 @@ export function FocusProvider({ children }) {
   );
 
   const startTaskFocus = useCallback(
-    (task) => {
-      const result = startFocusForTask(pullSharedState(), task || null, Date.now());
+    (task, planSession = null) => {
+      const result = startFocusForTask(pullSharedState(), task || null, Date.now(), planSession);
       runTransition(result);
     },
     [runTransition],
   );
+
+  // Work of this account: saved rows, and what still waits on this device to be sent.
+  const allWork = useCallback((rows) => {
+    const uid = userIdRef.current;
+    const saved = new Set((rows || []).map((s) => s.client_session_key));
+    const waiting = readPendingFocus(uid)
+      .filter(({ kind, session }) => kind === 'task' && !saved.has(session.clientSessionKey))
+      .map(({ session }) => ({
+        user_id: uid,
+        waiting: true,
+        task_id: session.taskId,
+        preset: session.preset,
+        elapsed_seconds: session.sessionElapsedSeconds,
+        client_session_key: session.clientSessionKey,
+        started_at: session.startedAt,
+        ended_at: session.endedAt,
+      }));
+    return [...(rows || []), ...waiting];
+  }, []);
+
+  /** Ends the timer if it is on this session, saves it, and returns all saved work, fresh from the database. */
+  const settleTaskWork = useCallback(async (taskId, sessionId) => {
+    const state = pullSharedState();
+    const owner = focusStateOwner(state);
+    if (owner && state.phase === 'focus' && state.activeTaskId === String(taskId) && state.sessionKey
+      && (sessionOfKey(state.sessionKey) ?? sessionId) === sessionId) {
+      const result = stopFocusTimer(state, Date.now());
+      applyTransition(result.state);
+      await dispatchSideEffects(result, owner);
+    }
+    const rows = await loadFocusHistory();
+    return rows ? allWork(rows) : null;
+  }, [pullSharedState, applyTransition, dispatchSideEffects, loadFocusHistory, allWork]);
+
+  /** Saves time typed by hand. It takes the same way as the timer: once, and later if offline. */
+  const recordManualWork = useCallback(async ({ task, seconds, key, reason }) => {
+    const owner = userIdRef.current;
+    if (!owner) return { error: new Error('Not signed in') };
+    const endedAt = new Date();
+    const res = await sendFinishedSession('task', {
+      taskId: String(task.id),
+      workspaceId: task.workspace_id || null,
+      preset: MANUAL_PRESET,
+      plannedSeconds: seconds,
+      sessionElapsedSeconds: seconds,
+      unsavedFocusSeconds: seconds,
+      checkpointSeconds: 0,
+      endedReason: reason,
+      clientSessionKey: key,
+      startedAt: new Date(endedAt - seconds * 1000).toISOString(),
+      endedAt: endedAt.toISOString(),
+      taskSnapshot: null,
+    }, owner);
+    await loadFocusHistory();
+    return res || { error: null };
+  }, [sendFinishedSession, loadFocusHistory]);
 
   // Called before signing out on purpose: the running session is stopped and saved for
   // its owner while still signed in (Stop semantics). The timer is detached first, so
@@ -677,6 +741,14 @@ export function FocusProvider({ children }) {
       sessionGoal: timerState.sessionGoal,
       stats,
       focusHistory,
+      planSessionId: timerState.phase === 'focus' ? sessionOfKey(timerState.sessionKey) : null,
+      sessionStartedAt: timerState.sessionStartedAt,
+      workHistory,
+      loadFocusHistory,
+      allWork,
+      savingWork,
+      settleTaskWork,
+      recordManualWork,
       selectPreset,
       toggleRunning,
       pauseTimer,
@@ -703,6 +775,13 @@ export function FocusProvider({ children }) {
       activeTask,
       stats,
       focusHistory,
+      timerState.sessionStartedAt,
+      workHistory,
+      loadFocusHistory,
+      allWork,
+      savingWork,
+      settleTaskWork,
+      recordManualWork,
       selectPreset,
       toggleRunning,
       pauseTimer,

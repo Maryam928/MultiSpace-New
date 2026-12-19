@@ -15,6 +15,18 @@
  *   tasks due within the urgent window are treated as top priority.
  * - Tasks may be split across free slots [preemption at slot boundaries], never into
  *   pieces shorter than minBlockMinutes unless that is all that remains.
+ * - How the person likes to work decides the shape of the plan (see TASK_SESSIONS and
+ *   BALANCES): one sitting or several, even days or finishing early. The rules here only
+ *   settle who gets the time when several tasks want it, and no preference makes a task late.
+ * - With a session length, long tasks are cut into sessions, spread over the week: tasks of
+ *   equal importance take turns, one session each [round robin]. A task gets one session a
+ *   day, and a second one only when the other days it could use have their fair share of
+ *   the week's work already [load balancing].
+ * - Part of every day can be held back for surprises [resource allocation]. Only a task
+ *   that would otherwise be late, or have no place at all, may use it.
+ * - A task others wait for takes over their importance and deadline [priority inheritance].
+ * - When a task that can still make its deadline would be late, it goes first and may take
+ *   accepted times from others [preemption]. Times the user fixed are never touched.
  * - Deadlines are never changed; the engine only reports risk or infeasibility.
  * - Multi-assignee tasks: each person gets an independent plan. A shared task is planned
  *   only for its assignees, with THEIR status and remaining estimate. Other members'
@@ -22,25 +34,36 @@
  *   Dependencies always use the shared status: a prerequisite stays open until every
  *   assignee has finished it.
  */
-import { buildFreeSlots, normalizeAvailability } from './availability.js';
+import { buildFreeSlots, normalizeAvailability, subtractIntervals } from './availability.js';
 import { DAY_MS, MINUTE_MS, toMs, zonedParts } from './time.js';
 import { hasAssignees, personalTaskView } from '../taskAssignees.js';
 
 /**
- * Scheduling styles (user-facing names live in i18n, never algorithm names):
- * - balanced: priority with aging, urgent deadlines first, then shorter work.
- * - priority: strict priority; no aging and no urgency boost.
- * - deadline: earliest deadline first (preparation cut-offs count as deadlines).
- * - spread:   balanced order, but at most SPREAD_DAILY_CAP minutes of one task per
- *             day while that is still possible before its deadline.
+ * How the person likes to work through a task:
+ * - smart:  the engine decides, from the task's length, its deadline and how full the days are.
+ * - single: the whole task in one sitting. When no free stretch before its deadline is long
+ *           enough: one day with breaks, else as few sittings as possible, and it says so.
+ * - split:  one session a day, on as many days as the task has; a second one on the same
+ *           day only when its deadline leaves no other.
  */
-export const PLAN_STYLES = Object.freeze(['balanced', 'priority', 'deadline', 'spread']);
-export const SPREAD_DAILY_CAP = 120;
+export const TASK_SESSIONS = Object.freeze(['smart', 'single', 'split']);
+/** even: every day gets its fair share of the work. early: the first days are filled first. */
+export const BALANCES = Object.freeze(['even', 'early']);
+export const SESSION_LENGTHS = Object.freeze([25, 30, 45, 60, 90, 120, 180]);
+export const RESERVE_PERCENTS = Object.freeze([0, 10, 20, 30]);
+/** What the app plans with until the person chooses (the engine itself applies neither). */
+export const DEFAULT_SESSION_MINUTES = 60;
+export const DEFAULT_RESERVE_PERCENT = 20;
+/** How far ahead the balanced style evens out the work. */
+const BALANCE_DAYS = 7;
+/** Tries at saving tasks that would be late; each one re-plans, so keep it small. */
+const RESCUE_ROUNDS = 8;
 const INACTIVE_EVENT = new Set(['cancelled', 'canceled', 'completed', 'done']);
 
 export const PLAN_DEFAULTS = Object.freeze({
   horizonDays: 14,
-  style: 'balanced',
+  taskSessions: 'smart',
+  balance: 'even',
   minBlockMinutes: 15,
   agingDays: 3,
   urgentWindowHours: 48,
@@ -82,19 +105,110 @@ const iso = (ms) => new Date(ms).toISOString();
  * @param {boolean} [options.includeOthers=false]
  * @param {string|null} [options.workspaceId]       plan a single space
  * @param {string|null} [options.unfinalizedFocusTaskId]
+ * @param {boolean} [options.focusRunning=true]  false while that session is paused: now is free again
  * @param {Array<{task_id, depends_on_task_id}>} [options.dependencies]  task_id waits for depends_on_task_id
  * @param {Array<{id?, task_id, starts_at, ends_at}>} [options.pinnedBlocks]  times the user fixed
  * @param {Array<{taskId, start, end}>} [options.keepBlocks]  future blocks of the accepted plan
+ * @param {number|null} [options.sessionMinutes]  longest single session; null = no limit
+ * @param {number} [options.focusMinutesLeft]  what the running timer still has to go
+ * @param {Object<string, number>} [options.pausedMinutes]  task id -> minutes of its paused focus session
+ * @param {boolean} [options.holdCurrent]  a session keeps its time until it is over
+ * @param {boolean} [options.quick]  one pass, no second tries: for feedback while dragging
+ * @param {number} [options.reservePercent=0]  share of each day's hours kept free
  */
 export function buildPlan(tasks = [], options = {}) {
   const now = toMs(options.now) ?? Date.now();
+  const keepBlocks = Array.isArray(options.keepBlocks) ? options.keepBlocks : [];
+  // The same for every try below, and the slowest part, so worked out once.
+  const range = { fromMs: now, toMs: now + (options.horizonDays ?? PLAN_DEFAULTS.horizonDays) * DAY_MS };
+  const freeSlots = buildFreeSlots(options.availability, { ...range, busy: options.busy || [] });
+  const workSlots = options.reservePercent ? buildFreeSlots(options.availability, range) : [];
+  const shared = { ...options, now, freeSlots, workSlots };
+  if (options.quick) return planOnce(tasks, { ...shared, keepBlocks }, new Set(), new Set());
+  let best = settle(tasks, { ...shared, keepBlocks });
+  // Something is still late that need not be. Give up, one step at a time, what is in its way:
+  // accepted sessions up to the last missed deadline, all of them, the time kept free until then.
+  const steps = [['soon', false], ['all', false], ['none', true], ['all', true]];
+  for (const [drop, openReserve] of steps) {
+    const late = lateTasks(best, now);
+    if (!late.length) break;
+    if (openReserve ? !options.reservePercent : !keepBlocks.length) continue;
+    const until = Math.max(...late.map((r) => toMs(r.deadline)));
+    const kept = drop === 'none' ? keepBlocks : keepBlocks.filter((b) => b.begun || (drop === 'soon' && toMs(b.start) >= until));
+    const plan = settle(tasks, { ...shared, keepBlocks: kept, noReserveUntil: openReserve ? until : now });
+    if (lateness(plan, now) >= lateness(best, now)) continue;
+    const still = new Set(plan.blocks.map((b) => `${b.taskId}|${b.start}`));
+    const moved = keepBlocks.filter((b) => toMs(b.start) > now && !still.has(`${b.taskId}|${iso(toMs(b.start))}`)).map((b) => String(b.taskId));
+    best = drop === 'none' ? plan : { ...plan, rearranged: [...new Set(moved)].filter((id) => plan.tasks.some((r) => r.taskId === id)) };
+  }
+  return best;
+}
+
+/** Plans, then re-plans with the tasks in trouble first: late ones, then ones eating the time kept free. */
+function settle(tasks, options) {
+  const { now } = options;
+  const rush = new Set();
+  const urgent = new Set(); // may also take accepted times
+  const givenUp = new Set();
+  let plan = planOnce(tasks, options, rush, urgent);
+  let best = plan;
+  const better = (a, b) => lateness(a, now) - lateness(b, now) || a.totals.reserveMinutes - b.totals.reserveMinutes;
+  for (let round = 0; round < RESCUE_ROUNDS; round += 1) {
+    const before = rush.size + urgent.size;
+    const byId = new Map(plan.tasks.map((r) => [r.taskId, r]));
+    const add = (id, isLate) => {
+      if ((rush.has(id) && (!isLate || urgent.has(id))) || givenUp.has(id) || !byId.has(id)) return;
+      rush.add(id);
+      if (isLate) urgent.add(id);
+      (byId.get(id).waitsFor || []).forEach((x) => add(x, isLate));
+    };
+    const late = lateTasks(plan, now);
+    late.forEach((r) => add(r.taskId, true));
+    if (!late.length) plan.tasks.filter((r) => r.usesReserve && r.deadline).forEach((r) => add(r.taskId, false));
+    if (rush.size + urgent.size === before) {
+      if (!late.length) break;
+      // They don't all fit: give up the least important one, if it is less important.
+      const top = Math.min(...late.map((r) => r.priority));
+      const needed = new Set([...rush].flatMap((id) => byId.get(id).waitsFor || []));
+      const [victim] = [...rush].map((id) => byId.get(id)).filter((r) => r.priority > top && !needed.has(r.taskId))
+        .sort((x, y) => y.priority - x.priority || y.remainingMinutes - x.remainingMinutes);
+      if (!victim) break;
+      rush.delete(victim.taskId);
+      urgent.delete(victim.taskId);
+      givenUp.add(victim.taskId);
+    }
+    plan = planOnce(tasks, options, rush, urgent);
+    if (better(plan, best) < 0) best = plan;
+  }
+  return best;
+}
+
+/** Tasks that miss a deadline they have enough free time for. */
+function lateTasks(plan, now) {
+  const hopeless = new Set(plan.warnings.filter((w) => w.type === 'deadline_infeasible').map((w) => w.taskId));
+  return plan.tasks.filter((r) => r.deadline && toMs(r.deadline) > now && !hopeless.has(r.taskId) && r.outcome !== 'blocked'
+    && (r.unscheduledMinutes > 0 || toMs(r.finishAt) > toMs(r.deadline)));
+}
+
+/** How bad a plan's delays are: an important late task weighs more. */
+const lateness = (plan, now) => lateTasks(plan, now).reduce((sum, r) => sum + 6 - r.priority, 0);
+
+/** One pass over all tasks. `rush`: tasks to place first; `urgent`: those that may take accepted times. */
+function planOnce(tasks, options, rush, urgentNow) {
+  const { now } = options;
   const horizonDays = options.horizonDays ?? PLAN_DEFAULTS.horizonDays;
   const minBlock = Math.max(1, options.minBlockMinutes ?? PLAN_DEFAULTS.minBlockMinutes);
   const agingDays = options.agingDays ?? PLAN_DEFAULTS.agingDays;
   const urgentWindowMs = (options.urgentWindowHours ?? PLAN_DEFAULTS.urgentWindowHours) * 60 * MINUTE_MS;
   const horizonEnd = now + horizonDays * DAY_MS;
   const { userId = null, includeOthers = false, workspaceId = null, unfinalizedFocusTaskId = null } = options;
-  const style = PLAN_STYLES.includes(options.style) ? options.style : 'balanced';
+  const taskSessions = TASK_SESSIONS.includes(options.taskSessions) ? options.taskSessions : PLAN_DEFAULTS.taskSessions;
+  const balance = BALANCES.includes(options.balance) ? options.balance : PLAN_DEFAULTS.balance;
+  const single = taskSessions === 'single';
+  const inSessions = Number(options.sessionMinutes) > 0; // without a length the plan just fills in order
+  const session = inSessions && !single ? Math.max(minBlock, Math.round(options.sessionMinutes)) : null;
+  const reserveShare = Math.min(90, Math.max(0, Number(options.reservePercent) || 0)) / 100;
+  const balancing = balance === 'even' && inSessions;
   const timeZone = normalizeAvailability(options.availability).timeZone;
 
   // Important Event preparation: task -> the (active, future) event it prepares for.
@@ -156,6 +270,7 @@ export function buildPlan(tasks = [], options = {}) {
 
   // 2) Classify.
   const candidates = [];
+  let focusNow = 0; // minutes the running focus session is expected to take from now
   for (const task of scoped) {
     const id = String(task.id);
     const status = normalizeStatus(task.status);
@@ -173,9 +288,16 @@ export function buildPlan(tasks = [], options = {}) {
     }
     if (unfinalizedFocusTaskId !== null && String(unfinalizedFocusTaskId) === id) {
       results.push({ ...base, outcome: 'deferred_focus', scheduledMinutes: 0, remainingMinutes: null, blocks: [] });
+      if (options.focusRunning !== false) focusNow = options.focusMinutesLeft ?? Math.min(session ?? 0, Math.max(0, Number(task.estimated_minutes) || 0));
       continue;
     }
-    const remaining = Number(task.estimated_minutes);
+    // Minutes of a paused focus session are worked, though not taken off the task yet.
+    const paused = options.pausedMinutes?.[id] || 0;
+    const remaining = Number(task.estimated_minutes) - paused;
+    if (paused > 0 && remaining <= 0) {
+      results.push({ ...base, outcome: 'deferred_focus', scheduledMinutes: 0, remainingMinutes: null, blocks: [] });
+      continue;
+    }
     if (!Number.isFinite(remaining) || remaining <= 0) {
       results.push({ ...base, outcome: 'needs_estimate', scheduledMinutes: 0, remainingMinutes: null, blocks: [] });
       warnings.push({ type: 'needs_estimate', taskId: id });
@@ -188,8 +310,8 @@ export function buildPlan(tasks = [], options = {}) {
     // A preparation task's cut-off acts as its deadline, and it is a hard limit.
     const due = prep ? Math.min(deadline ?? Infinity, prep.cutoff) : deadline;
     const waitedDays = arrival !== null && arrival < now ? (now - arrival) / DAY_MS : 0;
-    const aged = agingDays > 0 && style !== 'priority' ? Math.floor(waitedDays / agingDays) : 0;
-    const urgent = style !== 'priority' && due !== null && due - now <= urgentWindowMs;
+    const aged = agingDays > 0 ? Math.floor(waitedDays / agingDays) : 0;
+    const urgent = due !== null && due - now <= urgentWindowMs;
     const effectivePriority = urgent ? 1 : Math.max(1, priority - aged);
     if (prep && prep.cutoff <= earliestStart) {
       warnings.push({ type: 'prep_window_passed', taskId: id, eventId: prep.eventId });
@@ -205,22 +327,18 @@ export function buildPlan(tasks = [], options = {}) {
       priority,
       effectivePriority,
       urgent,
+      // Used for ordering; a task others wait for takes these from them (step 4).
+      rank: effectivePriority,
+      dueBy: due ?? Infinity,
+      rush: rush.has(id),
+      forgiven: 0,
+      held: 0, // minutes of the session whose time is now that passed without work
     });
   }
 
-  // 3) Order.
-  candidates.sort((a, b) =>
-    (style === 'deadline' ? (a.deadline ?? Infinity) - (b.deadline ?? Infinity) : 0) ||
-    a.effectivePriority - b.effectivePriority ||
-    (a.deadline ?? Infinity) - (b.deadline ?? Infinity) ||
-    a.remaining - b.remaining ||
-    (a.arrival ?? -Infinity) - (b.arrival ?? -Infinity) ||
-    a.base.taskId.localeCompare(b.base.taskId),
-  );
-
-  // 4) Free time.
-  const originalSlots = buildFreeSlots(options.availability, { fromMs: now, toMs: horizonEnd, busy: options.busy || [] });
-  let slots = originalSlots.map((s) => ({ start: s.start, end: s.end }));
+  // 3) Free time.
+  const originalSlots = options.freeSlots;
+  let slots = originalSlots.map((s) => ({ start: s.start, end: s.end, day: s.day }));
   const blocks = [];
   const byId = new Map(candidates.map((c) => [c.base.taskId, c]));
   const allById = new Map((Array.isArray(tasks) ? tasks : []).filter((t) => t && t.id != null).map((t) => [String(t.id), t]));
@@ -240,6 +358,41 @@ export function buildPlan(tasks = [], options = {}) {
       return st !== 'done' && st !== 'cancelled';
     });
 
+  // 4) Order. First, a task takes over the importance of the tasks waiting for it, and
+  //    must be done while they can still make their own deadline.
+  const latestStart = (dueMs, minutes) => {
+    let need = minutes * MINUTE_MS;
+    for (let i = originalSlots.length - 1; i >= 0; i -= 1) {
+      const end = Math.min(originalSlots[i].end, dueMs);
+      const length = end - originalSlots[i].start;
+      if (length <= 0) continue;
+      if (length >= need) return end - need;
+      need -= length;
+    }
+    return now;
+  };
+  for (let changed = true, pass = 0; changed && pass <= candidates.length; pass += 1) {
+    changed = false;
+    for (const c of candidates) {
+      const startBy = Number.isFinite(c.dueBy) && c.dueBy > now ? latestStart(c.dueBy, c.remaining) : Infinity;
+      for (const id of openPrereqs(c.base.taskId)) {
+        const before = byId.get(id);
+        if (!before || (before.rank <= c.rank && before.dueBy <= startBy)) continue;
+        before.rank = Math.min(before.rank, c.rank);
+        before.dueBy = Math.min(before.dueBy, startBy);
+        changed = true;
+      }
+    }
+  }
+  candidates.sort((a, b) =>
+    Number(b.rush) - Number(a.rush) || (a.rush ? a.dueBy - b.dueBy : 0) ||
+    a.rank - b.rank ||
+    a.dueBy - b.dueBy ||
+    a.remaining - b.remaining ||
+    (a.arrival ?? -Infinity) - (b.arrival ?? -Infinity) ||
+    a.base.taskId.localeCompare(b.base.taskId),
+  );
+
   // Removes [start,end) from the free slots.
   const reserve = (start, end) => {
     const next = [];
@@ -248,11 +401,21 @@ export function buildPlan(tasks = [], options = {}) {
         next.push(slot);
         continue;
       }
-      if (start > slot.start) next.push({ start: slot.start, end: start });
-      if (end < slot.end) next.push({ start: end, end: slot.end });
+      if (start > slot.start) next.push({ ...slot, end: start });
+      if (end < slot.end) next.push({ ...slot, start: end });
     }
     slots = next;
   };
+  // A session that should have begun minutes ago: those minutes don't become a session of their own.
+  const forgiveLateStart = (c, plannedStart, unplanned) => {
+    const late = Math.floor((now - plannedStart) / MINUTE_MS);
+    if (late > 0 && late < minBlock && unplanned > 0 && unplanned <= late) c.forgiven = unplanned;
+  };
+
+  // With `holdCurrent`, a session keeps its time until it is over: what it lost so far is
+  // planned again then, and not minute by minute.
+  const hold = (x) => Boolean(options.holdCurrent) && x.start < now;
+  const owed = (x) => Math.min(x.minutes, Math.round((x.end - x.start) / MINUTE_MS));
 
   // 4a) Pinned blocks: the user fixed this time themselves, so it is used as-is
   //     (even outside working hours). Conflicts are reported, never silently moved.
@@ -260,21 +423,24 @@ export function buildPlan(tasks = [], options = {}) {
   const busyList = (options.busy || []).map((x) => ({ start: toMs(x.start), end: toMs(x.end), kind: x.source === 'important_event' ? 'event' : 'busy', title: x.inScope === false ? '' : x.title || '' })).filter((x) => x.start !== null && x.end !== null);
   const fixedTimes = []; // pins already placed
   const pins = (Array.isArray(options.pinnedBlocks) ? options.pinnedBlocks : [])
-    .map((p) => ({ id: p.id ?? null, taskId: String(p.task_id ?? p.taskId ?? ''), start: toMs(p.starts_at ?? p.start), end: toMs(p.ends_at ?? p.end) }))
+    .map((p) => ({ id: p.id ?? null, taskId: String(p.task_id ?? p.taskId ?? ''), start: toMs(p.starts_at ?? p.start), end: toMs(p.ends_at ?? p.end), minutes: p.minutes ?? Infinity }))
     .filter((p) => p.start !== null && p.end !== null && p.end > now && p.end > p.start)
     .sort((x, y) => x.start - y.start);
   for (const pin of pins) {
     const c = byId.get(pin.taskId);
-    if (!c) continue;
+    if (!c) {
+      if (pin.taskId === String(unfinalizedFocusTaskId)) reserve(Math.max(pin.start, now), pin.end);
+      continue;
+    }
     const already = fixedByTask.get(pin.taskId) || [];
     const used = already.reduce((sum, x) => sum + x.minutes, 0);
     const start = Math.max(pin.start, now);
-    const minutes = Math.min(Math.floor((pin.end - start) / MINUTE_MS), c.remaining - used);
+    const minutes = Math.min(Math.max(hold(pin) ? 1 : 0, Math.floor((pin.end - start) / MINUTE_MS)), c.remaining - used, pin.minutes);
     if (minutes <= 0) {
       warnings.push({ type: 'pinned_exceeds_estimate', taskId: c.base.taskId, pinId: pin.id });
       continue;
     }
-    const end = start + minutes * MINUTE_MS;
+    const end = Math.min(pin.end, start + minutes * MINUTE_MS);
     if (end > c.hardEnd) {
       warnings.push({ type: 'pinned_after_event', taskId: c.base.taskId, pinId: pin.id, eventId: c.base.prepEventId });
       continue;
@@ -294,32 +460,70 @@ export function buildPlan(tasks = [], options = {}) {
     reserve(start, end);
     already.push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(start), end: iso(end), minutes, pinned: true, pinId: pin.id });
     fixedByTask.set(pin.taskId, already);
+    if (hold(pin)) c.held += owed(pin) - minutes;
+    else forgiveLateStart(c, pin.start, c.remaining - used - minutes);
   }
 
   // 4b) Keep blocks from the accepted plan that are still valid, so a small change
   //     (one new task, one edited estimate) doesn't reshuffle the whole schedule.
   //     A kept block must still be in the future, inside free time, after the task's
-  //     Available From, and within the task's remaining estimate. Missed (past) blocks
-  //     are never kept: their work is simply planned again below. Tasks still waiting
-  //     for another task are re-placed after it instead.
+  //     Available From, before its deadline, and within the task's remaining estimate. Missed (past) blocks
+  //     are never kept: their work is simply planned again below.
   const keepBlocks = (Array.isArray(options.keepBlocks) ? options.keepBlocks : [])
-    .map((x) => ({ taskId: String(x.taskId), start: toMs(x.start), end: toMs(x.end) }))
+    .map((x) => ({ id: x.id ?? null, taskId: String(x.taskId), start: toMs(x.start), end: toMs(x.end), minutes: x.minutes ?? Infinity, begun: Boolean(x.begun) }))
     .filter((x) => x.start !== null && x.end !== null && x.end > now)
     .sort((x, y) => x.start - y.start);
+  // The task in a running focus session keeps its time: now, and the sessions it has later.
+  if (focusNow > 0) reserve(now, now + focusNow * MINUTE_MS);
+
+  // Urgent work that has no room before its deadline takes accepted times from others,
+  // the least important first, and no more than it needs.
+  const released = new Set();
+  for (const c of candidates.filter((x) => urgentNow.has(x.base.taskId) && Number.isFinite(x.dueBy))) {
+    const until = Math.min(c.dueBy, c.hardEnd);
+    const held = keepBlocks.filter((x) => !released.has(x) && x.taskId !== c.base.taskId && byId.has(x.taskId));
+    const open = held.reduce((free, x) => subtractIntervals(free, [x]), slots);
+    let missing = c.remaining - sumMinutesBetween(open, c.earliestStart, until);
+    const rankOf = (x) => byId.get(x.taskId).rank;
+    for (const x of held
+      .filter((k) => k.end > c.earliestStart && k.start < until && !k.begun && !urgentNow.has(k.taskId))
+      .sort((a, b) => rankOf(b) - rankOf(a) || b.start - a.start)) {
+      if (missing <= 0) break;
+      released.add(x);
+      missing -= (Math.min(x.end, until) - Math.max(x.start, c.earliestStart)) / MINUTE_MS;
+    }
+  }
+  // A task waiting for another keeps its time only while the other one is fully placed before it.
+  const doneBy = (id, ms) => {
+    const before = byId.get(id);
+    const placed = fixedByTask.get(id) || [];
+    return Boolean(before) && placed.reduce((sum, x) => sum + x.minutes, before.forgiven + before.held) >= before.remaining && placed.every((x) => toMs(x.end) <= ms);
+  };
   for (const kb of keepBlocks) {
+    if (released.has(kb)) continue;
     const c = byId.get(kb.taskId);
-    if (!c || openPrereqs(kb.taskId).length) continue;
+    if (!c && kb.taskId === String(unfinalizedFocusTaskId)) reserve(Math.max(kb.start, now), kb.end);
+    if (!c || !openPrereqs(kb.taskId).every((id) => doneBy(id, kb.start))) continue;
     const already = fixedByTask.get(kb.taskId) || [];
     const used = already.reduce((sum, x) => sum + x.minutes, 0);
     const start = Math.max(kb.start, now, c.earliestStart);
-    const minutes = Math.min(Math.floor((kb.end - start) / MINUTE_MS), c.remaining - used);
-    if (minutes <= 0 || minutes < Math.min(minBlock, c.remaining - used)) continue;
-    const end = start + minutes * MINUTE_MS;
+    const minutes = Math.min(Math.max(hold(kb) ? 1 : 0, Math.floor((kb.end - start) / MINUTE_MS)), c.remaining - used, kb.minutes);
+    if (minutes <= 0 || (!hold(kb) && minutes < Math.min(minBlock, c.remaining - used, kb.minutes))) continue;
+    const end = Math.min(kb.end, start + minutes * MINUTE_MS);
     if (end > c.hardEnd) continue;
+    // Never hold a task in a place that makes it late: look for an earlier one below.
+    if (c.deadline !== null && c.deadline > now && end > c.deadline) continue;
     if (!slots.some((x) => x.start <= start && x.end >= end)) continue;
-    reserve(start, end);
-    already.push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(start), end: iso(end), minutes, kept: true });
+    reserve(start, Number.isFinite(kb.minutes) ? kb.end : end);
+    already.push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(start), end: iso(end), minutes, kept: true, ...(kb.id ? { sessionId: kb.id } : {}) });
     fixedByTask.set(kb.taskId, already);
+    if (hold(kb)) c.held += owed(kb) - minutes;
+    else forgiveLateStart(c, kb.start, c.remaining - used - minutes);
+  }
+  for (const c of candidates) {
+    if (!c.held) continue;
+    const placed = (fixedByTask.get(c.base.taskId) || []).reduce((sum, x) => sum + x.minutes, 0);
+    c.forgiven = Math.max(0, Math.min(c.held, c.remaining - placed));
   }
 
   // 5) Allocate in priority order; a task waiting for others goes after them.
@@ -328,52 +532,168 @@ export function buildPlan(tasks = [], options = {}) {
   const finished = new Map();
   const pending = [...candidates];
 
-  const dayKey = (ms) => {
+  // What each day can take: its free time, less the part kept for surprises.
+  const firstOf = new Map(originalSlots.map((s) => [s.day, s.start]).reverse());
+  const sumByDay = (list) => {
+    const out = new Map();
+    for (const s of list) out.set(s.day, (out.get(s.day) || 0) + (s.end - s.start) / MINUTE_MS);
+    return out;
+  };
+  const reserved = sumByDay(reserveShare ? options.workSlots : []);
+  reserved.forEach((minutes, day) => reserved.set(day, firstOf.get(day) < options.noReserveUntil ? 0 : minutes * reserveShare));
+  const freeAtFirst = sumByDay(originalSlots);
+  const capacity = (day) => Math.max(0, (freeAtFirst.get(day) || 0) - (reserved.get(day) || 0));
+
+  // Even days: how much work each day of the coming week should get. The same for
+  // every day, however long it is; a day too short for that takes what it can, and all
+  // days take more only when the deadlines up to some day demand it.
+  const balanceEnd = now + BALANCE_DAYS * DAY_MS;
+  const fairShare = new Map();
+  if (balancing) {
+    const week = [...new Map(originalSlots.filter((s) => s.start < balanceEnd).map((s) => [s.day, s.start]))];
+    const need = (until) => {
+      const work = candidates.filter((c) => (until === Infinity ? c.earliestStart < balanceEnd : c.dueBy <= until)).reduce((sum, c) => sum + c.remaining, 0);
+      const rooms = week.filter(([, start]) => start < until).map(([day]) => capacity(day)).sort((x, y) => x - y);
+      let left = work;
+      for (const [i, room] of rooms.entries()) {
+        const each = left / (rooms.length - i);
+        if (room >= each) return each;
+        left -= room;
+      }
+      return Infinity;
+    };
+    const pressure = [Infinity, ...new Set(candidates.map((c) => c.dueBy).filter((x) => x > now && x < balanceEnd))].map((until) => [until, need(until)]);
+    for (const [day, start] of week) fairShare.set(day, Math.min(capacity(day), Math.max(...pressure.filter(([until]) => until > start).map(([, share]) => share))));
+  }
+
+  // Minutes of each task still to place, so a task with time to spare leaves the early
+  // days to equally important ones that are due sooner.
+  const toPlace = new Map(candidates.map((c) => [c, c.remaining]));
+  const leavesRoom = (c, piece, used) => {
+    const sooner = candidates.filter((x) => x !== c && x.rank <= c.rank && x.dueBy < c.dueBy && x.dueBy > piece.start && toPlace.get(x) > 0);
+    return [...new Set(sooner.map((x) => x.dueBy))].every((until) => {
+      const room = [...fairShare].filter(([day]) => firstOf.get(day) < until).reduce((sum, [day, share]) => sum + Math.max(0, share - used(day)), 0);
+      return room - piece.minutes >= sooner.filter((x) => x.dueBy <= until).reduce((sum, x) => sum + toPlace.get(x), 0);
+    });
+  };
+
+  /**
+   * Distribution: the day of the next session of a task, among the days that can hold it
+   * before its deadline. Who goes first when several tasks want time is decided separately,
+   * by their order and turns (step 5).
+   */
+  const pickDay = (c, inTime, size, freeNow, perDay) => {
+    const used = (day) => (freeAtFirst.get(day) || 0) - (freeNow.get(day) || 0);
+    const sessions = (p) => perDay.get(p.day)?.count || 0;
+    const fewest = (ps) => { const min = Math.min(...ps.map(sessions)); return ps.filter((p) => sessions(p) === min); };
+    const whole = inTime.filter((p) => p.minutes === size);
+    for (const all of [whole, inTime]) {
+      // Split over days: a day without this task always comes first, however far it is.
+      const list = taskSessions === 'split' && all.length ? fewest(all) : all;
+      if (list.length && !balancing) return list[0];
+      const week = list.filter((p) => p.start < balanceEnd);
+      // Among the days below their fair share, those with the fewest sessions of this task,
+      // earliest first; when every day has its share, the emptiest of them.
+      const below = fewest(week.filter((p) => used(p.day) + p.minutes / 2 < (fairShare.get(p.day) || 0)));
+      if (below.length) return below.find((p) => leavesRoom(c, p, used)) || below[0];
+      const load = (p) => used(p.day) / (capacity(p.day) || 1);
+      if (week.length) return fewest(week).sort((x, y) => load(x) - load(y) || x.start - y.start)[0];
+      if (list.length) return fewest(list)[0];
+    }
+    return null;
+  };
+
+  /** One sitting: a stretch that holds it all; else one day with gaps; else the longest stretch. */
+  const oneSitting = (c, inTime, left, freeNow, perDay) => {
+    const whole = inTime.filter((p) => p.minutes >= left);
+    const begun = whole.find((p) => perDay.has(p.day));
+    if (begun) return begun;
+    if (whole.length) return (balancing && !c.rush && pickDay(c, whole, left, freeNow, perDay)) || whole[0];
+    const room = new Map();
+    for (const p of inTime) room.set(p.day, (room.get(p.day) || 0) + p.minutes);
+    const fits = (day) => Math.min(room.get(day), (freeNow.get(day) || 0) - (reserved.get(day) || 0)) >= left;
+    const oneDay = inTime.find((p) => perDay.has(p.day) && fits(p.day)) || inTime.find((p) => fits(p.day));
+    if (oneDay) return oneDay;
+    const longest = inTime.reduce((best, p) => (p.minutes > best.minutes ? p : best));
+    // Never leave a crumb for the next sitting.
+    const crumb = minBlock - (left - longest.minutes);
+    return crumb > 0 && crumb < minBlock && longest.minutes - crumb >= minBlock ? { ...longest, minutes: longest.minutes - crumb } : longest;
+  };
+
+  /** The next piece of a task: where it starts and how long it is, or null when nothing is left. */
+  const nextPiece = (c, from, left, perDay) => {
+    // A short remainder joins the last session instead of becoming a tiny one.
+    const size = session && left - session >= minBlock ? session : left;
+    const freeNow = sumByDay(slots);
+    const pieces = (until, { reserve: useReserve = false } = {}) => {
+      const out = [];
+      for (const slot of slots) {
+        const start = Math.max(slot.start, from);
+        const fits = Math.min(size, Math.floor((Math.min(slot.end, c.hardEnd, until) - start) / MINUTE_MS));
+        let minutes = fits;
+        if (!useReserve && reserveShare) {
+          const allowed = Math.floor((freeNow.get(slot.day) || 0) - (reserved.get(slot.day) || 0));
+          // A few minutes over is better than cutting a session for them.
+          if (allowed <= 0 || fits - allowed >= minBlock) minutes = Math.min(fits, allowed);
+        }
+        if (minutes > 0 && minutes >= Math.min(minBlock, left)) out.push({ start, minutes, day: slot.day, cut: minutes < fits, reserve: useReserve });
+      }
+      return out;
+    };
+    const due = c.dueBy > from ? c.dueBy : Infinity;
+
+    const inTime = pieces(due);
+    if (single && inTime.length) return oneSitting(c, inTime, left, freeNow, perDay);
+    // First decide the day of the session, then its time in that day.
+    if ((balancing || (taskSessions === 'split' && inSessions)) && !c.rush && (c.deadline === null || c.deadline > now)) {
+      const piece = pickDay(c, inTime, size, freeNow, perDay);
+      if (piece) return piece;
+    }
+    // A whole session on another day, rather than one cut short by the time kept free.
+    const first = (list) => list.find((p) => !p.cut) || list[0];
+    if (due === Infinity && c.dueBy === Infinity) return first(inTime) || pieces(Infinity, { reserve: true }).pop() || null;
+    return first(inTime) || pieces(due, { reserve: true })[0] || first(pieces(Infinity)) || pieces(Infinity, { reserve: true })[0] || null;
+  };
+
+  const openWork = (c, notBefore) => {
+    const taskBlocks = (fixedByTask.get(c.base.taskId) || []).slice();
+    const work = { c, notBefore, from: Math.max(c.earliestStart, notBefore), taskBlocks, perDay: new Map(), left: c.remaining - c.forgiven - taskBlocks.reduce((sum, x) => sum + x.minutes, 0) };
+    for (const x of taskBlocks) count(work, dayOf(toMs(x.start)), x.minutes);
+    toPlace.set(c, work.left);
+    return work;
+  };
+  const dayOf = (ms) => {
+    const slot = originalSlots.find((s) => s.start <= ms && s.end > ms);
+    if (slot) return slot.day;
     const p = zonedParts(ms, timeZone);
     return `${p.year}-${p.month}-${p.day}`;
   };
-
-  const allocate = (c, notBefore) => {
-    const fixed = (fixedByTask.get(c.base.taskId) || []).slice();
-    const taskBlocks = [...fixed];
-    let left = c.remaining - fixed.reduce((sum, x) => sum + x.minutes, 0);
-    const from = Math.max(c.earliestStart, notBefore);
-    const perDay = new Map();
-    for (const x of fixed) perDay.set(dayKey(toMs(x.start)), (perDay.get(dayKey(toMs(x.start))) || 0) + x.minutes);
-    // "Spread out" first tries a daily cap, then fills any rest without it.
-    for (const capped of style === 'spread' ? [true, false] : [false]) {
-      if (left <= 0) break;
-      const nextSlots = [];
-      for (const slot of slots) {
-        // The capped pass stays before the deadline so spreading never causes lateness.
-        const limit = Math.min(slot.end, c.hardEnd, capped && c.deadline !== null ? c.deadline : Infinity);
-        if (left <= 0 || limit <= from) {
-          nextSlots.push(slot);
-          continue;
-        }
-        const start = Math.max(slot.start, from);
-        let available = Math.floor((limit - start) / MINUTE_MS);
-        if (capped) available = Math.min(available, SPREAD_DAILY_CAP - (perDay.get(dayKey(start)) || 0));
-        if (available <= 0 || available < Math.min(minBlock, left)) {
-          nextSlots.push(slot);
-          continue;
-        }
-        const take = Math.min(available, left);
-        const end = start + take * MINUTE_MS;
-        taskBlocks.push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(start), end: iso(end), minutes: take });
-        perDay.set(dayKey(start), (perDay.get(dayKey(start)) || 0) + take);
-        left -= take;
-        if (start > slot.start) nextSlots.push({ start: slot.start, end: start });
-        if (end < slot.end) nextSlots.push({ start: end, end: slot.end });
-      }
-      slots = nextSlots.sort((x, y) => x.start - y.start);
-    }
+  const count = (work, day, minutes) => {
+    const old = work.perDay.get(day) || { minutes: 0, count: 0 };
+    work.perDay.set(day, { minutes: old.minutes + minutes, count: old.count + 1 });
+  };
+  const reserveUse = new Map(); // minutes each task takes from the time kept free
+  /** Places one more piece of a task. False when it is finished or has no room left. */
+  const placeNext = (work) => {
+    const { c } = work;
+    const piece = work.left > 0 ? nextPiece(c, work.from, work.left, work.perDay) : null;
+    if (!piece) return false;
+    const end = piece.start + piece.minutes * MINUTE_MS;
+    reserve(piece.start, end);
+    work.taskBlocks.push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(piece.start), end: iso(end), minutes: piece.minutes });
+    count(work, piece.day, piece.minutes);
+    work.left -= piece.minutes;
+    if (piece.reserve) reserveUse.set(c.base.taskId, (reserveUse.get(c.base.taskId) || 0) + piece.minutes);
+    toPlace.set(c, work.left);
+    return true;
+  };
+  const closeWork = ({ taskBlocks, left }) => {
     // Merge touching pieces of the same task (two passes can leave neighbours).
     taskBlocks.sort((x, y) => x.start.localeCompare(y.start));
     const merged = [];
     for (const x of taskBlocks) {
       const last = merged[merged.length - 1];
-      if (last && !last.pinned && !last.kept && !x.pinned && !x.kept && last.end === x.start) {
+      if (last && !last.pinned && !last.kept && !x.pinned && !x.kept && last.end === x.start && (!session || last.minutes + x.minutes <= session)) {
         last.end = x.end;
         last.minutes += x.minutes;
       } else merged.push({ ...x });
@@ -405,6 +725,7 @@ export function buildPlan(tasks = [], options = {}) {
       finishAt: outcome === 'scheduled' && finishMs !== null ? iso(finishMs) : null,
       waitsFor: [...(prereqsOf.get(c.base.taskId) || [])],
       blockedBy,
+      usesReserve: reserveUse.has(c.base.taskId),
       blocks: taskBlocks,
     });
 
@@ -415,16 +736,23 @@ export function buildPlan(tasks = [], options = {}) {
     } else if (left > 0) {
       warnings.push({ type: 'insufficient_capacity', taskId: c.base.taskId, unscheduledMinutes: left });
     }
+    const own = taskBlocks.filter((x) => !x.pinned && !keepBlocks.some((k) => k.begun && k.id && k.id === x.sessionId));
+    if (single && own.length > 1) {
+      // Asked for one sitting and it can't be: say what stands in the way, never hide it.
+      const until = c.dueBy > now ? Math.min(c.dueBy, c.hardEnd) : Infinity;
+      const longest = Math.max(0, ...originalSlots.map((s) => Math.floor((Math.min(s.end, until) - Math.max(s.start, c.earliestStart)) / MINUTE_MS)));
+      warnings.push({ type: 'single_split', taskId: c.base.taskId, neededMinutes: c.remaining, longestMinutes: longest, sessions: taskBlocks.length });
+    }
     if (c.deadline !== null && Number.isFinite(c.deadline) && c.deadline >= now) {
       // Infeasible even if this task had all free time to itself.
-      const capacity = sumMinutesBetween(originalSlots, c.earliestStart, c.deadline);
-      if (capacity < c.remaining && !taskBlocks.some((x) => x.pinned)) {
+      const available = sumMinutesBetween(originalSlots, c.earliestStart, c.deadline);
+      if (available < c.remaining && !taskBlocks.some((x) => x.pinned)) {
         warnings.push({
           type: 'deadline_infeasible',
           taskId: c.base.taskId,
           deadline: iso(c.deadline),
           neededMinutes: c.remaining,
-          availableMinutes: capacity,
+          availableMinutes: available,
         });
       } else if (finishMs === null || left > 0 || finishMs > c.deadline) {
         warnings.push({ type: 'deadline_at_risk', taskId: c.base.taskId, deadline: iso(c.deadline) });
@@ -459,15 +787,27 @@ export function buildPlan(tasks = [], options = {}) {
       finish(c, { taskBlocks: fixed, left: c.remaining - fixed.reduce((sum, x) => sum + x.minutes, 0) }, unknown);
       continue;
     }
-    const notBefore = open.reduce((max, p) => Math.max(max, finished.get(p)), now);
-    const outcome = allocate(c, notBefore);
-    for (const x of outcome.taskBlocks) {
-      if (x.pinned && toMs(x.start) < notBefore) {
-        const last = open.find((p) => finished.get(p) === notBefore);
-        warnings.push({ type: 'pinned_before_prerequisite', taskId: c.base.taskId, pinId: x.pinId, prerequisiteId: last ?? null, finishAt: iso(notBefore) });
+    // Equally important tasks that can start now take turns, one session each.
+    const turn = [c];
+    if (inSessions && !c.rush) {
+      for (let i = 0; i < pending.length;) {
+        const x = pending[i];
+        if (x.rank === c.rank && !x.rush && openPrereqs(x.base.taskId).every((p) => finished.get(p) != null)) turn.push(...pending.splice(i, 1));
+        else i += 1;
       }
     }
-    finish(c, outcome);
+    const works = turn.map((x) => openWork(x, openPrereqs(x.base.taskId).reduce((max, p) => Math.max(max, finished.get(p)), now)));
+    for (let active = works; active.length;) active = active.filter(placeNext);
+    for (const work of works) {
+      const outcome = closeWork(work);
+      for (const x of outcome.taskBlocks) {
+        if (x.pinned && toMs(x.start) < work.notBefore) {
+          const last = openPrereqs(work.c.base.taskId).find((p) => finished.get(p) === work.notBefore);
+          warnings.push({ type: 'pinned_before_prerequisite', taskId: work.c.base.taskId, pinId: x.pinId, prerequisiteId: last ?? null, finishAt: iso(work.notBefore) });
+        }
+      }
+      finish(work.c, outcome);
+    }
   }
 
   // 5b) Preparation that does not fully fit before its event.
@@ -500,12 +840,16 @@ export function buildPlan(tasks = [], options = {}) {
     generatedAt: iso(now),
     horizon: { start: iso(now), end: iso(horizonEnd) },
     scope: { workspaceId, userId, includeOthers },
-    style,
+    taskSessions,
+    balance,
     blocks,
     tasks: results,
     teammateTasks,
     warnings,
+    // Tasks whose accepted times made room for urgent work.
+    rearranged: [...new Set([...released].map((x) => x.taskId))],
     totals: {
+      reserveMinutes: [...reserveUse.values()].reduce((sum, x) => sum + x, 0),
       freeMinutes: originalSlots.reduce((sum, s) => sum + s.minutes, 0),
       plannedMinutes: blocks.reduce((sum, b) => sum + b.minutes, 0),
       tasksPlanned: results.filter((r) => r.outcome === 'scheduled').length,

@@ -6,6 +6,8 @@
  * checkpoints and atomic finalization payloads without side effects.
  */
 
+import { sessionTimerKey } from '../../lib/planning/sessions.js';
+
 export const FOCUS_PRESETS = {
   pomodoro: { id: 'pomodoro', focusMin: 25, breakMin: 5 },
   deep:     { id: 'deep',     focusMin: 50, breakMin: 10 },
@@ -87,8 +89,17 @@ export function createInitialFocusState(overrides = {}) {
     sessionStartedAt: overrides.sessionStartedAt || null,
     activeTaskId: overrides.activeTaskId ? String(overrides.activeTaskId) : null,
     activeTaskSnapshot: overrides.activeTaskSnapshot || null,
+    planPreset: overrides.planPreset || null,
     sessionGoal: typeof overrides.sessionGoal === 'string' ? overrides.sessionGoal : '',
   };
+}
+
+/**
+ * The timer choices to go back to after a session of the schedule, which uses its own
+ * length. Empty when the timer wasn't started from the schedule.
+ */
+function ownPreset(state) {
+  return state.planPreset ? { ...state.planPreset, planPreset: null } : {};
 }
 
 /**
@@ -279,13 +290,14 @@ export function toggleFocusTimer(state, nowMs = Date.now()) {
  * back to the preset focus duration. Does not alter tasks during break phase.
  */
 export function stopFocusTimer(state, nowMs = Date.now()) {
+  const own = { ...state, ...ownPreset(state) };
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'stopped', elapsed, nowMs);
-  const focusSec = getPresetDurationSeconds(state.preset, 'focus', state.customMinutes);
+  const focusSec = getPresetDurationSeconds(own.preset, 'focus', own.customMinutes);
 
   return {
     state: {
-      ...state,
+      ...own,
       phase: 'focus',
       durationSec: focusSec,
       secondsLeft: focusSec,
@@ -310,17 +322,20 @@ export function stopFocusTimer(state, nowMs = Date.now()) {
  *   focus time and applies remaining-duration/status rules ('todo' or 'done').
  */
 export function resetFocusTimer(state, nowMs = Date.now()) {
+  const own = { ...state, ...ownPreset(state) };
+  const durationSec = state.planPreset ? getPresetDurationSeconds(own.preset, 'focus', own.customMinutes) : state.durationSec;
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'reset', elapsed, nowMs);
 
   return {
     state: {
-      ...state,
+      ...own,
       running: false,
       startedAtMs: null,
       accumulatedPhaseSec: 0,
       checkpointFlushedSec: 0,
-      secondsLeft: state.durationSec,
+      durationSec,
+      secondsLeft: durationSec,
       sessionKey: null,
       sessionStartedAt: null,
     },
@@ -338,14 +353,15 @@ export function resetFocusTimer(state, nowMs = Date.now()) {
  * - Break phase: never modifies task time or status, returns to focus phase.
  */
 export function completeFocusPhase(state, nowMs = Date.now()) {
+  const own = { ...state, ...ownPreset(state) };
   if (state.phase === 'focus') {
     const completedMin = Math.max(1, Math.round(state.durationSec / 60));
     const finalizedFocus = buildFinalizedFocusPayload(state, 'completed', state.durationSec, nowMs);
-    const breakSec = getPresetDurationSeconds(state.preset, 'break', state.customMinutes);
+    const breakSec = getPresetDurationSeconds(own.preset, 'break', own.customMinutes);
 
     return {
       state: {
-        ...state,
+        ...own,
         phase: 'break',
         durationSec: breakSec,
         secondsLeft: breakSec,
@@ -391,15 +407,16 @@ export function completeFocusPhase(state, nowMs = Date.now()) {
  * - Skipping a break never modifies any task.
  */
 export function skipFocusPhase(state, nowMs = Date.now()) {
+  const own = { ...state, ...ownPreset(state) };
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus =
     state.phase === 'focus' ? buildFinalizedFocusPayload(state, 'skipped', elapsed, nowMs) : null;
   const nextPhase = state.phase === 'focus' ? 'break' : 'focus';
-  const nextDurationSec = getPresetDurationSeconds(state.preset, nextPhase, state.customMinutes);
+  const nextDurationSec = getPresetDurationSeconds(own.preset, nextPhase, own.customMinutes);
 
   return {
     state: {
-      ...state,
+      ...own,
       phase: nextPhase,
       durationSec: nextDurationSec,
       secondsLeft: nextDurationSec,
@@ -421,17 +438,18 @@ export function skipFocusPhase(state, nowMs = Date.now()) {
  * Selects a preset or custom duration, finalizing any active focus session first.
  */
 export function selectFocusPreset(state, nextPreset, nextCustomMin, nowMs = Date.now()) {
+  const own = { ...state, ...ownPreset(state) };
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'stopped', elapsed, nowMs);
   const customMinutes =
     nextPreset === 'custom' && nextCustomMin !== undefined
       ? clampCustomMinutes(nextCustomMin, state.customMinutes)
-      : state.customMinutes;
+      : own.customMinutes;
   const focusSec = getPresetDurationSeconds(nextPreset, 'focus', customMinutes);
 
   return {
     state: {
-      ...state,
+      ...own,
       preset: nextPreset,
       customMinutes,
       phase: 'focus',
@@ -473,14 +491,15 @@ export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
     };
   }
 
+  const own = { ...state, ...ownPreset(state) };
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'switched', elapsed, nowMs);
-  const focusSec = getPresetDurationSeconds(state.preset, 'focus', state.customMinutes);
+  const focusSec = getPresetDurationSeconds(own.preset, 'focus', own.customMinutes);
   const continuesSession = state.phase === 'focus' && !state.activeTaskId && Boolean(state.sessionKey);
 
   return {
     state: {
-      ...state,
+      ...own,
       phase: finalizedFocus ? 'focus' : state.phase,
       durationSec: finalizedFocus ? focusSec : state.durationSec,
       secondsLeft: finalizedFocus ? focusSec : state.secondsLeft,
@@ -506,20 +525,27 @@ export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
 /**
  * Links a task and immediately starts a focus session (moving it to 'in_progress'),
  * finalizing any previous task's active session first.
+ * @param {{id: string, seconds: number}|null} [planSession]  the schedule session being worked
  */
-export function startFocusForTask(state, nextTask, nowMs = Date.now()) {
+export function startFocusForTask(state, nextTask, nowMs = Date.now(), planSession = null) {
   const nextTaskId = nextTask?.id !== undefined && nextTask?.id !== null ? String(nextTask.id) : null;
   const nextSnapshot = buildTaskSnapshot(nextTask);
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'switched', elapsed, nowMs);
-  const focusSec = getPresetDurationSeconds(state.preset, 'focus', state.customMinutes);
+  // A session of the schedule runs for what is left of it, whatever preset is chosen.
+  const own = { ...state, ...ownPreset(state) };
+  const focusSec = planSession ? Math.max(1, Math.round(planSession.seconds)) : getPresetDurationSeconds(own.preset, 'focus', own.customMinutes);
+  const timer = planSession
+    ? { preset: 'custom', customMinutes: clampCustomMinutes(focusSec / 60), planPreset: { preset: own.preset, customMinutes: own.customMinutes } }
+    : {};
 
-  const sessionKey = nextTaskId ? createSessionKey(nowMs) : null;
+  const sessionKey = nextTaskId ? (planSession ? sessionTimerKey(planSession.id, createSessionKey(nowMs)) : createSessionKey(nowMs)) : null;
   const sessionStartedAt = nextTaskId ? new Date(nowMs).toISOString() : null;
 
   return {
     state: {
-      ...state,
+      ...own,
+      ...timer,
       phase: 'focus',
       durationSec: focusSec,
       secondsLeft: focusSec,
