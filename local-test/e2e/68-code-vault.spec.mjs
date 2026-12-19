@@ -59,3 +59,38 @@ test('the repository link and the current version survive a reload', async ({ pa
   await page.getByRole('button', { name: 'Edit Project' }).click();
   await expect(page.getByRole('dialog').getByLabel('GitHub Repository URL')).toHaveValue(LINK);
 });
+
+test('an Editor uploads a version to a project created by the owner', async ({ page }) => {
+  const email = `vault.editor.${Date.now()}.${process.pid}@multispace.test`;
+  const editor = ok(await db.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true, user_metadata: { display_name: 'Vault Editor' } })).user.id;
+  try {
+    const client = createClient(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const signedIn = ok(await client.auth.signInWithPassword({ email, password: TEST_PASSWORD })).session;
+    const { workspace_id } = ok(await me.from('code_projects').select('workspace_id').eq('id', project).single());
+    ok(await db.from('workspace_members').insert({ workspace_id, user_id: editor, role: 'editor', invited_by: uid }));
+
+    await page.addInitScript(([key, value]) => {
+      localStorage.setItem('ms-lang', 'en');
+      if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+    }, [`sb-${new URL(env.url).hostname.split('.')[0]}-auth-token`, JSON.stringify(signedIn)]);
+    await page.goto(`app/w/${workspace_id}/vault?project=${project}`);
+    await settled(page);
+    await page.getByRole('button', { name: 'Upload Version', exact: true }).first().click();
+    const dialog = page.getByRole('dialog');
+    // The smallest valid ZIP: an empty archive.
+    const zip = Buffer.concat([Buffer.from('PK\x05\x06', 'latin1'), Buffer.alloc(18)]);
+    await dialog.locator('input[type="file"]').setInputFiles({ name: 'weather.zip', mimeType: 'application/zip', buffer: zip });
+    await dialog.getByLabel('Version Label / Tag').fill('v3.0');
+    await dialog.getByRole('button', { name: 'Upload Version', exact: true }).click();
+    await expect(page.getByText('Version uploaded', { exact: true })).toBeVisible();
+
+    // The owner sees it as the current version, with its author, and can open the file.
+    const row = ok(await me.from('code_versions').select('id, user_id, storage_path').eq('project_id', project).eq('version_name', 'v3.0').single());
+    expect(row.user_id).toBe(editor);
+    expect((await current()).pointer).toBe(row.id);
+    ok(await me.storage.from('space-files').createSignedUrl(row.storage_path, 60));
+    ok(await client.storage.from('space-files').remove([row.storage_path]));
+  } finally {
+    await db.auth.admin.deleteUser(editor);
+  }
+});

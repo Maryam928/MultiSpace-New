@@ -308,7 +308,6 @@ export async function deleteVersion({ projectId, version, userId }) {
       .from('code_versions')
       .select('id')
       .eq('project_id', projectId)
-      .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(1);
     if (next?.[0]?.id) {
