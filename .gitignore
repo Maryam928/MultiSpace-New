@@ -9,3 +9,6 @@ supabase/.temp
 # Local UI review output (screenshots, mockups)
 docs/ui-preview/
 docs/mockups/
+
+# Theme comparison screenshots (about 63 MB): made again with theme-preview/shoot.mjs
+theme-preview/shots/
