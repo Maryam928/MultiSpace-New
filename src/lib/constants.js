@@ -133,33 +133,6 @@ export const ACCENTS = {
     ring: 'ring-pink-200 dark:ring-pink-500/30',
     gradient: 'from-pink-500 to-pink-700',
   },
-  rose: {
-    label: 'Rose',
-    hex: '#f43f5e',
-    solid: 'bg-rose-500',
-    soft: 'bg-rose-50 dark:bg-rose-500/10',
-    text: 'text-rose-700 dark:text-rose-300',
-    ring: 'ring-rose-200 dark:ring-rose-500/30',
-    gradient: 'from-rose-400 to-rose-600',
-  },
-  red: {
-    label: 'Red',
-    hex: '#dc2626',
-    solid: 'bg-red-600',
-    soft: 'bg-red-50 dark:bg-red-500/10',
-    text: 'text-red-700 dark:text-red-300',
-    ring: 'ring-red-200 dark:ring-red-500/30',
-    gradient: 'from-red-500 to-red-700',
-  },
-  wine: {
-    label: 'Wine',
-    hex: '#881337',
-    solid: 'bg-rose-900',
-    soft: 'bg-rose-50 dark:bg-rose-500/10',
-    text: 'text-rose-800 dark:text-rose-300',
-    ring: 'ring-rose-200 dark:ring-rose-500/30',
-    gradient: 'from-rose-800 to-rose-950',
-  },
   peach: {
     label: 'Peach',
     hex: '#fb923c',
@@ -316,8 +289,18 @@ export const ACCENTS = {
   },
 };
 
+/**
+ * Red shades were taken out of the palette because a red card reads as
+ * overdue. Spaces saved with one show the closest soft color instead.
+ */
+const RETIRED_ACCENTS = { rose: 'blush', red: 'peach', wine: 'plum' };
+
+export function accentKey(key) {
+  return RETIRED_ACCENTS[key] || key;
+}
+
 export function getAccent(key) {
-  return ACCENTS[key] || ACCENTS.violet;
+  return ACCENTS[accentKey(key)] || ACCENTS.violet;
 }
 
 /** Hex colors used by charts, in a fixed order so every chart matches. */

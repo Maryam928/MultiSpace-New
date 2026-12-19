@@ -107,6 +107,8 @@ export function friendlyTaskError(error) {
   const details = String(error?.details || '');
   const combined = `${rawMessage} ${details}`;
   const hint = String(error?.hint || '');
+  // Already translated to one of the app's own codes.
+  if (/^(space_suspended|task_[a-z_]+)$/.test(String(error?.code || ''))) return error;
 
   // Suspended Space: frozen by 20261231150000_space_suspension_freeze.sql.
   if (/space_suspended/.test(`${combined} ${hint}`)) {
@@ -125,6 +127,13 @@ export function friendlyTaskError(error) {
   }
   if (hint === 'task_assignees_forbidden') {
     return Object.assign(new Error('Only the Space owner and editors can manage assignees.'), { code: 'task_assignees_forbidden' });
+  }
+
+  if (hint === 'task_conflict') {
+    return Object.assign(new Error('Someone else changed this task after it was opened. Nothing was overwritten.'), { code: 'task_conflict' });
+  }
+  if (hint === 'task_dates_order') {
+    return Object.assign(new Error('The deadline must be after the "Available from" time.'), { code: 'task_dates_order' });
   }
 
   if (/tasks_title_check|title_check/i.test(combined)) {

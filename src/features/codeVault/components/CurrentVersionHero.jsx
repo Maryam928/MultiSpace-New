@@ -129,9 +129,9 @@ export default function CurrentVersionHero({
       : currentVersion.size_bytes || 0;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-brand-500/25 bg-gradient-to-br from-white via-brand-50/30 to-violet-50/20 p-5 shadow-soft sm:p-6 dark:border-brand-500/35 dark:from-ink-900 dark:via-ink-900 dark:to-brand-950/20">
+    <div className="relative overflow-hidden rounded-2xl border border-brand-500/25 bg-gradient-to-br from-white via-brand-50/30 to-brand-50/20 p-5 shadow-soft sm:p-6 dark:border-brand-500/35 dark:from-ink-900 dark:via-ink-900 dark:to-brand-950/20">
       {/* Accent gradient bar */}
-      <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-brand-500 via-sky-500 to-violet-600" />
+      <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-brand-400 via-brand-500 to-brand-700" />
 
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div>

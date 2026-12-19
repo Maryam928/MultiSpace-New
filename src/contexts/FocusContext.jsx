@@ -8,6 +8,8 @@
  * - Stop / Natural Completion / Skip / Reset-while-active finalizes elapsed work,
  *   logs a deduplicated focus_sessions row, deducts estimated_minutes, and sets
  *   status to 'todo' (if remaining > 0) or 'done' (if remaining === 0).
+ * - A finished session is stored on the device until the database has it
+ *   (see pendingFocusSaves.js), so a lost connection does not lose it.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from './ToastContext';
@@ -25,6 +27,13 @@ import {
   persistAsOwner,
 } from '../features/focus/focusOwnership';
 import { focusTotalsForDay, localDayKey, startOfLocalDay, uniqueSessions } from '../lib/dashboardStats';
+import {
+  addPendingFocus,
+  isFocusSaveSettled,
+  isRetryableFocusError,
+  readPendingFocus,
+  removePendingFocus,
+} from '../features/focus/pendingFocusSaves';
 import {
   FOCUS_PRESETS,
   completeFocusPhase,
@@ -54,6 +63,8 @@ const SESSION_KEY = 'ms-focus-session';
 // keyed by user and by the device-local day (it used the UTC day and was shared by
 // every account on the browser: audit DASH-02).
 const HISTORY_DAYS = 60;
+// Sessions that could not be sent are tried again this often (and when back online).
+const PENDING_RETRY_MS = 60 * 1000;
 
 function todayIso() {
   return localDayKey(new Date());
@@ -192,12 +203,80 @@ export function FocusProvider({ children }) {
   // Still the same session owner in this tab (not signed out / switched meanwhile)?
   const isCurrentOwner = useCallback((owner) => Boolean(owner) && focusStateOwner(stateRef.current) === owner, []);
 
-  // Saved for the session's owner, and only while the owner is signed in (never retried).
+  // Sends a finished session for its owner, and only while the owner is signed in. It is
+  // stored on the device first and removed once the database has dealt with it.
+  const sendFinishedSession = useCallback(async (kind, session, owner) => {
+    addPendingFocus(owner, kind, session);
+    const save = kind === 'untasked'
+      ? (uid) => recordUntaskedFocusSession(session, uid)
+      : () => finalizeFocusSession({ ...session, ownerUserId: owner });
+    let res;
+    try {
+      res = await persistAsOwner(owner, getSignedInUserId, save);
+    } catch (error) {
+      res = { data: null, error, recorded: false };
+    }
+    if (isFocusSaveSettled(res)) removePendingFocus(owner, session.clientSessionKey);
+    return res;
+  }, [finalizeFocusSession]);
+
+  // The session is safe on this device and will be sent later, or it was refused.
+  const reportUnsavedSession = useCallback((error) => {
+    const ar = lang === 'ar';
+    if (isRetryableFocusError(error)) {
+      toast({
+        type: 'info',
+        title: ar ? 'الجلسة محفوظة على هذا الجهاز' : 'Session kept on this device',
+        description: ar ? 'سيتم حفظها في الحساب عند عودة الاتصال.' : 'It will be saved to your account when the connection is back.',
+      });
+      return;
+    }
+    toast({
+      type: 'error',
+      title: ar ? 'تعذر حفظ جلسة التركيز' : 'Could not save focus session',
+      description: error.message,
+    });
+  }, [toast, lang]);
+
   const logUntaskedSession = useCallback(async (session, owner) => {
     if (!session || !owner) return;
-    const res = await persistAsOwner(owner, getSignedInUserId, (uid) => recordUntaskedFocusSession(session, uid));
-    if (!res?.skipped && !res?.error && isCurrentOwner(owner)) loadFocusHistory();
-  }, [loadFocusHistory, isCurrentOwner]);
+    const res = await sendFinishedSession('untasked', session, owner);
+    if (res?.skipped || !isCurrentOwner(owner)) return;
+    if (res?.error) reportUnsavedSession(res.error);
+    else loadFocusHistory();
+  }, [sendFinishedSession, reportUnsavedSession, loadFocusHistory, isCurrentOwner]);
+
+  // Sends what an earlier attempt could not. Quiet: a failure just waits for the next try.
+  const flushingRef = useRef(false);
+  const flushPendingSessions = useCallback(async () => {
+    const owner = userIdRef.current;
+    if (!owner || flushingRef.current) return;
+    flushingRef.current = true;
+    let saved = 0;
+    try {
+      for (const { kind, session } of readPendingFocus(owner)) {
+        if (userIdRef.current !== owner) break;
+        const res = await sendFinishedSession(kind, session, owner);
+        if (!isFocusSaveSettled(res)) break; // still offline: no point trying the rest
+        if (!res.error) saved += 1;
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+    if (saved > 0 && userIdRef.current === owner) loadFocusHistory();
+  }, [sendFinishedSession, loadFocusHistory]);
+
+  // Once the account's own tasks are loaded, when the connection returns, and regularly.
+  useEffect(() => {
+    if (!userId || workspacesLoading || dataUserId !== userId) return undefined;
+    flushPendingSessions();
+    window.addEventListener('online', flushPendingSessions);
+    const id = setInterval(flushPendingSessions, PENDING_RETRY_MS);
+    return () => {
+      window.removeEventListener('online', flushPendingSessions);
+      clearInterval(id);
+    };
+  }, [userId, workspacesLoading, dataUserId, flushPendingSessions]);
 
   // Take the latest copy written by any tab of the same account before acting on it
   // (localStorage is shared and read synchronously). See adoptExternalFocusState.
@@ -252,8 +331,8 @@ export function FocusProvider({ children }) {
       }
 
       if (finalizedFocus) {
-        const res = await persistAsOwner(owner, getSignedInUserId, () => finalizeFocusSession({ ...finalizedFocus, ownerUserId: owner }));
-        // Owner signed out / switched: the save was dropped, and a late answer touches nothing.
+        const res = await sendFinishedSession('task', finalizedFocus, owner);
+        // Owner signed out / switched: it waits for the owner, and a late answer touches nothing.
         if (res?.skipped || !isCurrentOwner(owner)) return;
         if (res?.deleted) {
           // Linked task was deleted while active; unlink cleanly without orphaned records.
@@ -273,11 +352,7 @@ export function FocusProvider({ children }) {
           return;
         }
         if (res?.error) {
-          toast({
-            type: 'error',
-            title: lang === 'ar' ? 'تعذر حفظ جلسة التركيز' : 'Could not save focus session',
-            description: res.error.message,
-          });
+          reportUnsavedSession(res.error);
           return;
         }
         if (res?.recorded || res?.data) loadFocusHistory();
@@ -328,7 +403,8 @@ export function FocusProvider({ children }) {
     [
       commitSessionStats,
       loadFocusHistory,
-      finalizeFocusSession,
+      sendFinishedSession,
+      reportUnsavedSession,
       saveFocusCheckpoint,
       startTaskFocusSession,
       applyTransition,
@@ -371,10 +447,17 @@ export function FocusProvider({ children }) {
   }, [restoreTick, workspacesLoading, dataUserId, dispatchSideEffects, logUntaskedSession]);
 
   // If a linked task is deleted (or manually marked done/cancelled) externally, keep state safe.
-  // Only judged against the timer owner's own task list.
+  // Only judged against the timer owner's own task list. Focus time already spent is saved
+  // first; the database keeps a manual Done / Cancelled as it is.
   useEffect(() => {
     if (workspacesLoading || !timerState.activeTaskId || !userId || dataUserId !== userId) return;
     const found = tasks.find((t) => String(t.id) === timerState.activeTaskId);
+    const closed = !found || found.status === 'done' || found.status === 'cancelled';
+    if (closed && stateRef.current.running && stateRef.current.phase === 'focus') {
+      const result = stopFocusTimer(stateRef.current, Date.now());
+      runTransition({ ...result, state: { ...result.state, activeTaskId: null, activeTaskSnapshot: null } });
+      return;
+    }
     if (!found) {
       applyTransition({
         ...stateRef.current,
@@ -405,7 +488,7 @@ export function FocusProvider({ children }) {
         });
       }
     }
-  }, [tasks, workspacesLoading, timerState.activeTaskId, applyTransition, userId, dataUserId]);
+  }, [tasks, workspacesLoading, timerState.activeTaskId, applyTransition, runTransition, userId, dataUserId]);
 
   // Live 1-second tick while timer is running.
   useEffect(() => {
@@ -517,7 +600,7 @@ export function FocusProvider({ children }) {
   // Called before signing out on purpose: the running session is stopped and saved for
   // its owner while still signed in (Stop semantics). The timer is detached first, so
   // nothing can continue it; if saving does not finish within a few seconds, sign-out
-  // goes ahead and any later save is dropped (the owner is no longer signed in).
+  // goes ahead and the session waits on this device for the owner's next sign-in.
   const prepareSignOut = useCallback(async () => {
     const prev = pullSharedState();
     const owner = focusStateOwner(prev);
@@ -538,21 +621,19 @@ export function FocusProvider({ children }) {
     const saves = [];
     if (result.finalizedFocus) {
       saves.push(
-        persistAsOwner(owner, getSignedInUserId, () => finalizeFocusSession({ ...result.finalizedFocus, ownerUserId: owner }))
+        sendFinishedSession('task', result.finalizedFocus, owner)
           .then((res) => ok(res) || Boolean(res?.deleted)), // a deleted task has nothing left to save
       );
     }
     if (untasked) {
-      saves.push(
-        persistAsOwner(owner, getSignedInUserId, (uid) => recordUntaskedFocusSession(untasked, uid)).then(ok),
-      );
+      saves.push(sendFinishedSession('untasked', untasked, owner).then(ok));
     }
     if (saves.length === 0) return { hadSession: true, saved: true };
     const work = Promise.all(saves).then((all) => all.every(Boolean)).catch(() => false);
     const timedOut = new Promise((resolve) => setTimeout(() => resolve(false), 4000));
     const saved = await Promise.race([work, timedOut]);
     return { hadSession: true, saved };
-  }, [finalizeFocusSession, pullSharedState]);
+  }, [sendFinishedSession, pullSharedState]);
 
   const setSessionGoal = useCallback(
     (goal) => {

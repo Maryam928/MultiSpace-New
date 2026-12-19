@@ -184,7 +184,7 @@ export default function UploadVersionModal({
           {selectedFile ? (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-500/30 dark:bg-brand-950/20">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="grid size-10 place-items-center rounded-xl bg-brand-500 text-white shrink-0">
+                <div className="grid size-10 place-items-center rounded-xl bg-brand-500 text-on-brand shrink-0">
                   <Archive className="size-5" />
                 </div>
                 <div className="min-w-0">

@@ -7,7 +7,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 
 /** Shared link styles for the public pages (landing, privacy, terms). */
 export const PUBLIC_BTN = {
-  primary: 'inline-flex h-10 shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
+  primary: 'inline-flex h-10 shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-on-brand transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
   secondary: 'inline-flex h-10 shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-lg border border-ink-200 bg-white px-4 text-sm font-semibold text-ink-800 transition hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100 dark:hover:bg-ink-800',
   light: 'inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-white px-5 text-sm font-semibold text-ink-950 transition hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
   ghostDark: 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',

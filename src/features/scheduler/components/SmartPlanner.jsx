@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ListPlus, Plus, RefreshCw, Settings2, Target, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CircleHelp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Info, LayoutGrid, ListPlus, Maximize2, Plus, RefreshCw, Settings2, Target, Users } from 'lucide-react';
 import Dropdown, { DropdownItem } from '../../../components/ui/Dropdown';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
@@ -11,6 +11,7 @@ import { useT } from '../../../contexts/LanguageContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import {
+  eventMinutes,
   DAY_MS,
   MINUTE_MS,
   PLAN_STYLES,
@@ -18,12 +19,17 @@ import {
   loadAvailability,
   localDates,
   normalizeAvailability,
+  othersOnTask,
+  pinsToReplace,
+  prepCutoff,
+  prepLinkIssue,
   summarizePreparation,
+  swapTimes,
   toMs,
   zonedParts,
   zonedTimeToUtc,
 } from '../../../lib/planning';
-import { assignTaskToMe, createTask, friendlyTaskError, removeMyTaskAssignment, softDeleteTask, updateMyTaskAssignment, updateTask } from '../../../services/tasks.service';
+import { assignTaskToMe, createTask, friendlyTaskError, taskErrorMessage, removeMyTaskAssignment, softDeleteTask, updateMyTaskAssignment, updateTask } from '../../../services/tasks.service';
 import { hasAssignees, isTaskAssignee, personalTaskView } from '../../../lib/taskAssignees';
 import { cn } from '../../../utils/cn';
 import { formatDurationLabel } from '../schedulerHelpers';
@@ -31,6 +37,9 @@ import { usePlanningData } from '../usePlanningData';
 import { listSpacePeople } from '../../../services/invites.service';
 import TaskModal from '../../tasks/components/TaskModal';
 import ScheduleTimeline from './ScheduleTimeline';
+import ScheduleWindow from './ScheduleWindow';
+import EventsBoard from './EventsBoard';
+import { FiltersCard, MiniMonth, NextUpCard, UnscheduledCard } from './ScheduleSidebar';
 import AvailabilityModal from './AvailabilityModal';
 import TaskOrderPanel from './TaskOrderPanel';
 import EventFormModal from './EventFormModal';
@@ -46,6 +55,7 @@ const PROBLEMS = [
   'deadline_infeasible',
   'prep_at_risk',
   'prep_window_passed',
+  'prep_deadline_after_event',
   'deadline_at_risk',
   'pinned_conflict',
   'pinned_after_event',
@@ -56,6 +66,8 @@ const PROBLEMS = [
   'dependency_cycle',
 ];
 const SEVERE = new Set(['overdue', 'deadline_infeasible', 'prep_at_risk', 'prep_window_passed', 'pinned_conflict', 'pinned_after_event', 'dependency_cycle']);
+// The time the user fixed isn't used (or clashes), so it can be dropped from the list itself.
+const PIN_PROBLEMS = new Set(['pinned_after_event', 'pinned_conflict', 'pinned_before_prerequisite', 'pinned_before_available', 'pinned_after_deadline', 'pinned_exceeds_estimate']);
 const RISK_TYPES = new Set(['deadline_infeasible', 'deadline_at_risk', 'insufficient_capacity', 'overdue']);
 
 /**
@@ -72,11 +84,13 @@ export default function SmartPlanner({
   workspaceOwnerId = null,
   readOnly = false,
   onSelectTask = null,
+  section = 'plan', // 'plan' (the board) | 'events' (every event as cards)
+  onSectionChange = () => {},
 }) {
   const { t, lang } = useT();
   const { toast } = useToast();
   const { user, displayName, avatarUrl } = useAuth();
-  const { getSpace, workspaces, refreshWorkspaces } = useWorkspaces();
+  const { getSpace, workspaces, refreshWorkspaces, planningExcludedIds } = useWorkspaces();
   const navigate = useNavigate();
   const { people: spacePeople } = useSpacePeople(scoped ? workspaceId : null);
   const scheduleTasks = tasks;
@@ -167,7 +181,23 @@ export default function SmartPlanner({
     try { localStorage.setItem(viewKey, next); } catch { /* per-user view preference is optional */ }
   };
   const [offsetDays, setOffsetDays] = useState(0);
+  // What the board shows (tasks, events, deadlines, busy time), kept per person.
+  const filtersKey = `ms-schedule-filters:${user?.id || 'anon'}`;
+  const [filters, setFilters] = useState({});
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(filtersKey) || '{}');
+      setFilters(saved && typeof saved === 'object' ? saved : {});
+    } catch {
+      setFilters({});
+    }
+  }, [filtersKey]);
+  const changeFilters = (next) => {
+    setFilters(next);
+    try { localStorage.setItem(filtersKey, JSON.stringify(next)); } catch { /* optional */ }
+  };
   const [includeOthers, setIncludeOthers] = useState(false);
+  const [expanded, setExpanded] = useState(false); // the board in a large window
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [eventForm, setEventForm] = useState({ open: false, event: null });
   const [taskForm, setTaskForm] = useState({ open: false, task: null });
@@ -191,14 +221,25 @@ export default function SmartPlanner({
       /* storage unavailable: the guide simply opens again next time */
     }
   };
-  const [nowForView] = useState(() => Date.now());
+  const [nowForView, setNowForView] = useState(() => Date.now());
+  // "Today" follows the date when the page stays open past midnight.
+  useEffect(() => {
+    const id = setInterval(() => setNowForView((old) => {
+      const p = zonedParts(old, viewTz);
+      const q = zonedParts(Date.now(), viewTz);
+      return p.day === q.day && p.month === q.month && p.year === q.year ? old : Date.now();
+    }), 60 * 1000);
+    return () => clearInterval(id);
+  });
   const [viewTz, setViewTz] = useState(() => normalizeAvailability(loadAvailability(user?.id)).timeZone);
 
   const days = useMemo(() => {
     const tz = viewTz;
-    const anchor = nowForView + offsetDays * DAY_MS;
-    const first = anchor; // the week view always starts today, then the next 6 days
-    return localDates(first, view === 'week' ? 7 : 1, tz).map((d) => {
+    // The week starts today, then the next 6 days. Counted in calendar days, not
+    // 24-hour steps, so a clock change never skips or repeats a date.
+    const [today] = localDates(nowForView, 1, tz);
+    const first = Date.UTC(today.year, today.month - 1, today.day) + offsetDays * DAY_MS;
+    return localDates(first, view === 'week' ? 7 : 1, 'UTC').map((d) => {
       const startMs = zonedTimeToUtc(d.year, d.month, d.day, 0, tz);
       const next = new Date(Date.UTC(d.year, d.month - 1, d.day) + DAY_MS);
       const endMs = zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, tz);
@@ -213,6 +254,7 @@ export default function SmartPlanner({
     scoped,
     workspaceId,
     includeOthers: scoped || includeOthers,
+    excludedSpaceIds: scoped ? null : planningExcludedIds,
     viewEnd,
     readOnly,
   });
@@ -281,8 +323,7 @@ export default function SmartPlanner({
         .filter(ACTIVE_EVENT)
         .map((e) => {
           const start = toMs(e.starts_at);
-          const minutes = Number(e.duration_minutes) > 0 ? Number(e.duration_minutes) : 30;
-          return { id: e.id, title: e.title, location: e.location, start, end: start + minutes * MINUTE_MS, prepState: prepSummaries.get(String(e.id))?.state };
+          return { id: e.id, title: e.title, location: e.location, start, end: start + eventMinutes(e) * MINUTE_MS, prepState: prepSummaries.get(String(e.id))?.state };
         })
         .filter((e) => e.end > viewStart && e.start < viewEnd),
     [scopeEvents, prepSummaries, viewStart, viewEnd],
@@ -300,6 +341,14 @@ export default function SmartPlanner({
         .map((r) => ({ taskId: r.taskId, at: r.ownDeadline, workspaceId: r.workspaceId, title: r.title })),
     [plan.tasks, viewStart, viewEnd],
   );
+  const deadlineByTask = useMemo(() => {
+    const map = new Map();
+    for (const r of plan.tasks) {
+      const ms = toMs(r.ownDeadline);
+      if (ms !== null) map.set(String(r.taskId), ms);
+    }
+    return map;
+  }, [plan.tasks]);
   const riskByTask = useMemo(() => {
     const map = new Map();
     for (const w of plan.warnings) if (RISK_TYPES.has(w.type) && w.taskId) map.set(String(w.taskId), w.type);
@@ -328,10 +377,20 @@ export default function SmartPlanner({
     return [{ id: 'events', kind: 'events', label: t('schedule.timeline.fixedLane') }, ...spaces];
   }, [scoped, workspaceId, plan.tasks, viewBlocks, getSpace, t]);
 
+  // "Shared tasks only" hides the tasks nobody else is on.
+  const sharedOnly = filters.shared === true;
+  const inBoard = useMemo(() => {
+    if (!sharedOnly) return () => true;
+    return (row) => othersOnTask(tasksById.get(String(row.taskId)), user?.id).length > 0;
+  }, [sharedOnly, tasksById, user?.id]);
+  const boardBlocks = useMemo(() => viewBlocks.filter(inBoard), [viewBlocks, inBoard]);
+  const boardMissed = useMemo(() => data.changes.missed.filter(inBoard), [data.changes.missed, inBoard]);
+  const boardDeadlines = useMemo(() => deadlines.filter(inBoard), [deadlines, inBoard]);
+
   const nextBlockMs = useMemo(() => {
-    const future = plan.blocks.map((b) => toMs(b.start)).filter((ms) => ms >= now && (ms >= viewEnd || ms < viewStart));
+    const future = plan.blocks.filter(inBoard).map((b) => toMs(b.start)).filter((ms) => ms >= now && (ms >= viewEnd || ms < viewStart));
     return future.length ? Math.min(...future) : null;
-  }, [plan.blocks, now, viewStart, viewEnd]);
+  }, [plan.blocks, inBoard, now, viewStart, viewEnd]);
 
   // Overview ------------------------------------------------------------------------
   const todayStart = useMemo(() => {
@@ -369,6 +428,8 @@ export default function SmartPlanner({
         return w.unscheduledMinutes > 0
           ? t('schedule.warn.prep_at_risk', { event: eventTitle(w.eventId), time: dur(w.unscheduledMinutes) })
           : t('schedule.warn.prep_unknown', { event: eventTitle(w.eventId) });
+      case 'prep_deadline_after_event':
+        return t('schedule.warn.prep_deadline_after_event', { task, event: eventTitle(w.eventId), date: dateFmt.format(toMs(w.cutoff)) });
       case 'prep_window_passed':
         return t('schedule.warn.prep_window_passed', { task, event: eventTitle(w.eventId) });
       case 'pinned_after_event':
@@ -440,6 +501,13 @@ export default function SmartPlanner({
     if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     if (initialTask) {
       if (!canManageScheduleTask(initialTask)) return { error: new Error(t('ui.assign_this_task_to_yourself_before_editing_it')) };
+      // A task that prepares for an event can't be given dates after it.
+      const prepEvent = eventOfTask(initialTask.id);
+      const issue = prepEvent && prepLinkIssue(prepEvent, { arrival_at: form.arrivalAt, deadline: form.deadline });
+      const changed = (a, b) => toMs(a) !== toMs(b);
+      if (issue && ((issue.type === 'deadline_after' && changed(form.deadline, initialTask.deadline)) || (issue.type === 'starts_after' && changed(form.arrivalAt, initialTask.arrival_at)))) {
+        return { error: new Error(t(`schedule.prep.issue.${issue.type}`, { event: prepEvent.title, date: dateFmt.format(issue.cutoff) })) };
+      }
       const { data: updated, error } = await updateTask(initialTask.id, user.id, {
         title: form.title,
         description: form.description,
@@ -451,10 +519,12 @@ export default function SmartPlanner({
         arrivalAt: form.arrivalAt,
         assigneeIds: form.assigneeIds,
         myAssignment: form.myAssignment,
+        base: form.base,
+        overwrite: form.overwrite,
       });
       if (error) {
         const friendly = friendlyTaskError(error);
-        toast({ title: t('schedule.task.saveError'), description: friendly.message, type: 'error' });
+        toast({ title: t('schedule.task.saveError'), description: taskErrorMessage(friendly, t), type: 'error' });
         return { error: friendly, reported: true };
       }
       setTasks((prev) => prev.map((x) => (x.id === initialTask.id ? updated : x)));
@@ -475,10 +545,11 @@ export default function SmartPlanner({
       arrivalAt: form.arrivalAt,
       assigneeIds: form.assigneeIds,
       myAssignment: form.myAssignment,
+      requestId: form.requestId,
     });
     if (error) {
       const friendly = friendlyTaskError(error);
-      toast({ title: t('schedule.task.createError'), description: friendly.message, type: 'error' });
+      toast({ title: t('schedule.task.createError'), description: taskErrorMessage(friendly, t), type: 'error' });
       return { error: friendly, reported: true };
     }
     setTasks((prev) => [created, ...prev]);
@@ -536,14 +607,165 @@ export default function SmartPlanner({
     if (res.error) toast({ title: t(block.pinned ? 'planner.pin.unpinError' : 'planner.pin.error'), description: res.error.message, type: 'error' });
     return res;
   };
-  const moveTask = async (block) => {
-    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
-    if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error(t('ui.only_the_task_assignees_can_change_its_schedule')) };
-    const res = await data.pin(block);
-    if (res.error) toast({ title: t('schedule.task.move.error'), description: res.error.message, type: 'error' });
-    else toast({ title: t('schedule.task.move.done'), type: 'success' });
+  // Times the user chooses: a session dragged to another time, two sessions swapped,
+  // a task dragged from "not scheduled", or a time typed in the task window. They all
+  // go through one check first, so nothing that breaks the plan is ever saved.
+  const canDragBlock = (block) => Boolean(!readOnly && data.linksAvailable && canManageScheduleTask(tasksById.get(String(block.taskId))));
+  const placeMinutes = (r) => Math.min(240, Math.max(0, Math.round(r?.unscheduledMinutes ?? r?.remainingMinutes ?? 0)));
+  const canPlaceTask = (r) => Boolean(!readOnly && data.linksAvailable && canManageScheduleTask(tasksById.get(String(r.taskId))) && placeMinutes(r) > 0);
+
+  /** Why a chosen time can't be used, in words. */
+  const refusalText = (w) => {
+    const task = titleOf(w.taskId);
+    switch (w.type) {
+      case 'pinned_after_event': {
+        const event = data.events.find((e) => String(e.id) === String(w.eventId));
+        return t('schedule.place.after_event', { task, event: event?.title || '', date: dateFmt.format(prepCutoff(event)) });
+      }
+      case 'pinned_conflict':
+        if (w.with === 'task') return t('schedule.place.conflict_task', { task, other: titleOf(w.withTaskId) });
+        return w.withTitle ? t('schedule.place.conflict_event', { event: w.withTitle }) : t('schedule.place.conflict_busy');
+      case 'pinned_before_available':
+        return t('schedule.place.before_available', { task, date: dateFmt.format(toMs(tasksById.get(String(w.taskId))?.arrival_at) ?? now) });
+      case 'pinned_before_prerequisite':
+        return w.finishAt
+          ? t('schedule.place.before_prerequisite', { task, before: titleOf(w.prerequisiteId) || t('planner.warn.hiddenTask'), date: dateFmt.format(toMs(w.finishAt)) })
+          : t('schedule.place.prerequisite_unplanned', { task, before: titleOf(w.prerequisiteId) || t('planner.warn.hiddenTask') });
+      case 'pinned_exceeds_estimate':
+        return t('schedule.place.exceeds_estimate', { task });
+      default:
+        return t('schedule.drag.unavailable');
+    }
+  };
+  const timeAt = (item, startMs, minutes) => ({
+    taskId: String(item.taskId),
+    workspaceId: item.workspaceId,
+    start: new Date(startMs).toISOString(),
+    end: new Date(startMs + minutes * MINUTE_MS).toISOString(),
+  });
+  const pinIdsOf = (...blocks) => blocks.filter((b) => b.pinned && b.pinId).map((b) => b.pinId);
+  const moveRequest = (block, startMs) => {
+    const time = timeAt(block, startMs, block.minutes);
+    return { adds: [time], removeIds: pinIdsOf(block), moves: [{ ...time, from: block.start }] };
+  };
+  const swapRequest = (a, b) => {
+    const next = swapTimes(a, b);
+    const first = timeAt(a, next.a, a.minutes);
+    const second = timeAt(b, next.b, b.minutes);
+    return { adds: [first, second], removeIds: pinIdsOf(a, b), moves: [{ ...first, from: a.start }, { ...second, from: b.start }] };
+  };
+  const placeRequest = (r, startMs) => {
+    const time = timeAt(r, startMs, placeMinutes(r));
+    return { adds: [time], removeIds: [], moves: [{ ...time, from: null }] };
+  };
+  const refusalOf = ({ adds, removeIds, moves }) => {
+    if (adds.some((x) => toMs(x.start) < Date.now())) return { text: t('schedule.drag.past') };
+    const check = data.checkPins(adds, removeIds, moves);
+    return check.ok ? { text: '', cautions: check.cautions } : { text: refusalText(check.blockers[0]) };
+  };
+  const placing = useRef(false);
+  const place = async (request, done, { quiet = false } = {}) => {
+    if (placing.current) return { error: null, skipped: true };
+    const { text, cautions = [] } = refusalOf(request);
+    if (text) {
+      if (!quiet) toast({ title: t('schedule.place.refused'), description: text, type: 'error' });
+      return { error: new Error(text), refused: true };
+    }
+    placing.current = true;
+    const res = await data.placePins(request.adds, request.removeIds, request.moves);
+    placing.current = false;
+    if (res.error) {
+      toast({ title: t('schedule.task.move.error'), description: res.error.message, type: 'error' });
+      return res;
+    }
+    const notes = [...new Set(cautions.map((w) => (w.type === 'outside_hours' ? t('schedule.place.outside_hours') : problemText(w))).filter(Boolean))];
+    toast({ title: done, description: notes.slice(0, 2).join(' ') || undefined, type: notes.length ? 'info' : 'success' });
     return res;
   };
+  const moveTask = async (block) => {
+    const task = tasksById.get(String(block.taskId));
+    if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
+    if (!canManageScheduleTask(task)) return { error: new Error(t('ui.only_the_task_assignees_can_change_its_schedule')) };
+    // Typing a new time replaces the task's earlier fixed times when both don't fit its estimate.
+    const remaining = results.get(String(block.taskId))?.remainingMinutes ?? 0;
+    const start = toMs(block.start);
+    const minutes = Math.min(Math.round((toMs(block.end) - start) / MINUTE_MS), remaining || Infinity);
+    const removeIds = pinsToReplace(data.pins, block.taskId, minutes, remaining);
+    const time = timeAt(block, start, minutes);
+    const moves = [{ ...time, from: null }];
+    return place({ adds: [time], removeIds, moves }, t('schedule.task.move.done'), { quiet: true });
+  };
+  const moveBlockTo = (block, startMs) => {
+    if (!canDragBlock(block)) return toast({ title: t('schedule.drag.unavailable'), type: 'info' });
+    if (startMs === toMs(block.start)) return null;
+    return place(moveRequest(block, startMs), t('schedule.drag.moved'));
+  };
+  const swapBlocks = (a, b) => {
+    if (!canDragBlock(a) || !canDragBlock(b)) return toast({ title: t('schedule.drag.unavailable'), type: 'info' });
+    if (String(a.taskId) === String(b.taskId)) return toast({ title: t('schedule.place.same_task'), type: 'info' });
+    return place(swapRequest(a, b), t('schedule.drag.swapped'));
+  };
+  const placeTask = (r, startMs) => {
+    if (!canPlaceTask(r)) return toast({ title: placeMinutes(r) > 0 ? t('schedule.drag.unavailable') : t('schedule.drag.needsEstimate'), type: 'info' });
+    return place(placeRequest(r, startMs), t('schedule.drag.moved'));
+  };
+  /** While dragging: why this spot won't work, or '' when it will. */
+  const checkDrop = (drag, startMs) => refusalOf(drag.kind === 'block' ? moveRequest(drag.b, startMs) : placeRequest(drag.r, startMs)).text;
+
+  const dropPin = async (pinId) => {
+    const res = await data.unpin(pinId);
+    if (res.error) toast({ title: t('planner.pin.unpinError'), description: res.error.message, type: 'error' });
+    else toast({ title: t('schedule.problem.pinRemoved'), type: 'success' });
+  };
+  const setTaskDeadline = async (taskId, ms) => {
+    const { data: updated, error } = await updateTask(taskId, user.id, { deadline: new Date(ms).toISOString() });
+    if (error) {
+      const friendly = friendlyTaskError(error);
+      toast({ title: t('schedule.task.saveError'), description: taskErrorMessage(friendly, t), type: 'error' });
+      return { error: friendly };
+    }
+    setTasks((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+    return { error: null };
+  };
+  /** One-click fix shown next to a problem, when there is an obvious one. */
+  const problemFix = (w) => {
+    const task = tasksById.get(String(w.taskId));
+    if (!canManageScheduleTask(task)) return null;
+    if (PIN_PROBLEMS.has(w.type) && w.pinId) return { label: t('schedule.problem.removePin'), run: () => dropPin(w.pinId) };
+    if (w.type === 'prep_deadline_after_event' && toMs(w.cutoff) > now) {
+      return {
+        label: t('schedule.problem.moveDeadline'),
+        run: async () => {
+          const res = await setTaskDeadline(task.id, toMs(w.cutoff));
+          if (!res.error) toast({ title: t('schedule.problem.deadlineMoved'), type: 'success' });
+        },
+      };
+    }
+    return null;
+  };
+
+  // Side column helpers -------------------------------------------------------------
+  const goToDate = (dayStartMs) => {
+    const p = zonedParts(nowForView, tz);
+    const q = zonedParts(dayStartMs, tz);
+    setOffsetDays(Math.round((Date.UTC(q.year, q.month - 1, q.day) - Date.UTC(p.year, p.month - 1, p.day)) / DAY_MS));
+  };
+  const nextUp = (() => {
+    const list = [];
+    for (const b of plan.blocks) {
+      const s = toMs(b.start);
+      const e = toMs(b.end);
+      if (e > now) list.push({ kind: 'block', id: String(b.taskId), s, e, title: titleOf(b.taskId), space: getSpace?.(b.workspaceId)?.name || '' });
+    }
+    for (const ev of scopeEvents.filter(ACTIVE_EVENT)) {
+      const s = toMs(ev.starts_at);
+      const e = s + eventMinutes(ev) * MINUTE_MS;
+      if (s !== null && e > now) list.push({ kind: 'event', id: ev.id, s, e, title: ev.title, space: '' });
+    }
+    list.sort((x, y) => x.s - y.s);
+    const n = list[0];
+    return n ? { ...n, live: n.s <= now, when: `${dateFmt.format(n.s)} – ${timeFmt.format(n.e)}` } : null;
+  })();
 
   const saveEvent = async (payload, id) => {
     if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
@@ -560,6 +782,8 @@ export default function SmartPlanner({
     const eventStart = toMs(selectedEvent?.starts_at);
     if (eventStart === null) return { error: new Error(t('ui.a_preparation_task_needs_a_valid_event_time')) };
     const prepLead = Math.max(0, Number(selectedEvent.prep_lead_minutes) || 0);
+    const issue = prepLinkIssue(selectedEvent, null);
+    if (issue) return { error: new Error(t(`schedule.prep.issue.${issue.type}`, { event: selectedEvent.title, date: dateFmt.format(issue.cutoff) })) };
     const deadline = new Date(eventStart - prepLead * MINUTE_MS).toISOString();
     const { data: created, error } = await createTask({ userId: user.id, workspaceId: target, title, status: 'todo', priority: 3, estimatedMinutes: minutes, deadline });
     if (error) {
@@ -577,8 +801,24 @@ export default function SmartPlanner({
   };
   const linkTask = async (taskId) => {
     if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
+    const issue = prepLinkIssue(selectedEvent, tasksById.get(String(taskId)));
+    if (issue && issue.type !== 'deadline_after') {
+      return { error: new Error(t(`schedule.prep.issue.${issue.type}`, { event: selectedEvent.title, date: dateFmt.format(issue.cutoff) })) };
+    }
     const res = await data.linkPrep(selectedEvent.id, taskId);
-    if (res.error) toast({ title: t('schedule.prep.linkError'), description: res.error.message, type: 'error' });
+    if (res.error) {
+      toast({ title: t('schedule.prep.linkError'), description: res.error.message, type: 'error' });
+      return res;
+    }
+    // The window has already said the deadline moves to before the event.
+    if (issue) {
+      const moved = await setTaskDeadline(taskId, issue.cutoff);
+      if (moved.error) {
+        await data.unlinkPrep(taskId);
+        return moved;
+      }
+    }
+    toast({ title: t(issue ? 'schedule.prep.linkedMoved' : 'schedule.prep.linked'), type: 'success' });
     return res;
   };
   const unlinkTask = async (taskId) => {
@@ -595,316 +835,372 @@ export default function SmartPlanner({
 
 
   const upcomingEvents = scopeEvents
-    .filter((e) => ACTIVE_EVENT(e) && toMs(e.starts_at) + (Number(e.duration_minutes) || 0) * MINUTE_MS > now && toMs(e.starts_at) < now + 30 * DAY_MS)
+    .filter((e) => ACTIVE_EVENT(e) && toMs(e.starts_at) + eventMinutes(e) * MINUTE_MS > now && toMs(e.starts_at) < now + 30 * DAY_MS)
     .sort((a, b) => toMs(a.starts_at) - toMs(b.starts_at));
 
   const selectedTask = selectedTaskId ? tasksById.get(selectedTaskId) : null;
   const canCreate = scoped ? canWriteSpace(workspaceId) : workspaces.some((w) => canWriteSpace(w.id));
   const writableSpaces = workspaces.filter((w) => canWriteSpace(w.id));
 
-  return (
-    <Card padded={false} className="overflow-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 p-4 sm:p-5 dark:border-ink-800">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-ink-900 dark:text-white">
-            <CalendarClock className="size-5 text-brand-500" aria-hidden="true" />
-            {t('schedule.title')}
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">
-            {scoped ? t('schedule.subtitle.space', { space: workspaceName }) : t('schedule.subtitle.global')}
-          </p>
+  const emptyNote = (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-ink-500 dark:text-ink-400">
+      <span>{sharedOnly ? t('schedule.emptyShared') : plan.tasks.length ? t('schedule.emptyView') : t('schedule.noOpenTasks')}</span>
+      {nextBlockMs !== null && (
+        <Button variant="ghost" size="sm" onClick={() => goToDate(nextBlockMs)}>
+          {t('planner.timeline.goNext', { date: dateFmt.format(nextBlockMs) })}
+        </Button>
+      )}
+    </div>
+  );
+
+  // The same board and side cards, on the page or in the large window.
+  const side = (
+    <>
+      <MiniMonth now={now} tz={tz} locale={locale} lang={lang} days={days} blocks={plan.blocks} onPickDate={goToDate} t={t} />
+      <NextUpCard
+        next={nextUp}
+        today={`${t('schedule.overview.today')}: ${overview.todayMinutes ? t('schedule.overview.todayValue', { time: dur(overview.todayMinutes), n: overview.todayTasks }) : t('schedule.overview.todayFree')}`}
+        onOpen={() => (nextUp?.kind === 'event' ? setSelectedEventId(nextUp.id) : nextUp && openTask(nextUp.id))}
+        t={t}
+      />
+      <FiltersCard filters={filters} onChange={changeFilters} t={t} />
+      <UnscheduledCard
+        items={unscheduled}
+        reasonOf={reasonOf}
+        canPlace={canPlaceTask}
+        placeMinutes={placeMinutes}
+        getSpace={getSpace}
+        dur={dur}
+        openTask={openTask}
+        readOnly={readOnly}
+        linksAvailable={data.linksAvailable}
+        onFixHours={() => setAvailabilityOpen(true)}
+        canFixEstimate={(r) => Boolean(tasksById.get(String(r.taskId)) && canManageScheduleTask(tasksById.get(String(r.taskId))))}
+        onFixEstimate={(r) => setTaskForm({ open: true, task: tasksById.get(String(r.taskId)) })}
+        t={t}
+      />
+    </>
+  );
+  const board = (
+    <>
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <Button variant="ghost" size="sm" icon={ChevronLeft} className="rtl:rotate-180" aria-label={t('planner.prev')} onClick={() => setOffsetDays((o) => o - (view === 'week' ? 7 : 1))} />
+          <h3 className="px-1 text-sm font-semibold sm:text-lg text-ink-900 dark:text-white">{rangeLabel}</h3>
+          <Button variant="ghost" size="sm" icon={ChevronRight} className="rtl:rotate-180" aria-label={t('planner.next')} onClick={() => setOffsetDays((o) => o + (view === 'week' ? 7 : 1))} />
+          <Button variant="secondary" size="sm" className="ms-1" onClick={() => setOffsetDays(0)}>{t('planner.today')}</Button>
         </div>
-        {/* Two actions up front; the rest lives in one settings menu. */}
         <div className="flex flex-wrap items-center gap-2">
-          {(canCreate || !readOnly) && (
-            <Dropdown
-              width="w-52"
-              trigger={({ toggle }) => (
-                <Button variant="secondary" size="sm" icon={Plus} onClick={toggle}>
-                  {t('common.add')}
-                  <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
-                </Button>
-              )}
-            >
-              {({ close }) => (
-                <div className="py-1">
-                  {canCreate && <DropdownItem icon={ListPlus} onClick={() => { close(); setTaskForm({ open: true, task: null }); }}>{t('schedule.addTask')}</DropdownItem>}
-                  {!readOnly && <DropdownItem icon={CalendarPlus} onClick={() => { close(); setEventForm({ open: true, event: null }); }}>{t('schedule.addEvent')}</DropdownItem>}
-                </div>
-              )}
-            </Dropdown>
-          )}
-          <Dropdown
-            width="w-64"
-            trigger={({ toggle }) => (
-              <Button variant="ghost" size="sm" icon={Settings2} onClick={toggle} aria-label={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} title={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} />
-            )}
-          >
-            {({ close }) => (
-              <div className="py-1">
-                <p className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">{t('schedule.style.label')}</p>
-                {PLAN_STYLES.map((style) => (
-                  <DropdownItem
-                    key={style}
-                    onClick={async () => { close(); if (!readOnly && style !== data.style) notifyPreferenceSave(await data.setStyle(style)); }}
-                    trailing={style === data.style ? <Check className="size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" /> : null}
-                  >
-                    <span className="block">{t(`schedule.style.${style}`)}</span>
-                    <span className="block text-[11px] font-normal text-ink-500 dark:text-ink-400">{t(`schedule.style.${style}.hint`)}</span>
-                  </DropdownItem>
-                ))}
-                <div className="my-1 border-t border-ink-100 dark:border-ink-800" />
-                {!readOnly && <DropdownItem icon={Settings2} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
-                <DropdownItem icon={CircleHelp} onClick={() => { close(); setGuideOpen(true); }}>{t('schedule.guide.open')}</DropdownItem>
-              </div>
-            )}
-          </Dropdown>
-          <Button size="sm" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>
-            {t('schedule.update')}
-          </Button>
-        </div>
-      </div>
-
-      <div className="space-y-4 p-4 sm:p-5">
-        {/* Overview: one quiet line (today, the next event). Problems have their own banner. */}
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600 dark:text-ink-300">
-          <span className="font-semibold text-ink-900 dark:text-white">{t('schedule.overview.today')}:</span>
-          <span>{overview.todayMinutes ? t('schedule.overview.todayValue', { time: dur(overview.todayMinutes), n: overview.todayTasks }) : t('schedule.overview.todayFree')}</span>
-          <span className="text-ink-300 dark:text-ink-600" aria-hidden="true">·</span>
-          <span className="font-semibold text-ink-900 dark:text-white">{t('schedule.overview.nextEvent')}:</span>
-          {overview.nextEvent ? (
-            <button type="button" className="min-w-0 truncate text-start hover:underline" onClick={() => setSelectedEventId(overview.nextEvent.id)}>
-              {overview.nextEvent.title} <span className="text-ink-500 dark:text-ink-400">({dateFmt.format(toMs(overview.nextEvent.starts_at))})</span>
-            </button>
-          ) : (
-            <span>{t('schedule.overview.noEvent')}</span>
-          )}
-        </p>
-
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1">
-            <Button variant="ghost" size="sm" icon={ChevronLeft} className="rtl:rotate-180" aria-label={t('planner.prev')} onClick={() => setOffsetDays((o) => o - (view === 'week' ? 7 : 1))} />
-            <Button variant="secondary" size="sm" onClick={() => setOffsetDays(0)}>{t('planner.today')}</Button>
-            <Button variant="ghost" size="sm" icon={ChevronRight} className="rtl:rotate-180" aria-label={t('planner.next')} onClick={() => setOffsetDays((o) => o + (view === 'week' ? 7 : 1))} />
-            <span className="ms-2 text-sm font-semibold text-ink-800 dark:text-ink-100">{rangeLabel}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {!scoped && hasOthers && (
-              <label className="flex items-center gap-2 text-xs text-ink-600 dark:text-ink-300">
-                <Switch checked={includeOthers} onChange={setIncludeOthers} label={t('planner.includeOthers')} />
-                {t('planner.includeOthers')}
-              </label>
-            )}
-            <SegmentedControl
-              size="sm"
-              label={t('planner.view.label')}
-              value={view}
-              onChange={(v) => {
-                changeView(v);
-                setOffsetDays(0);
-              }}
-              options={[
-                { value: 'day', label: t('planner.view.day') },
-                { value: 'week', label: t('planner.view.week') },
-              ]}
-            />
-          </div>
-        </div>
-
-        {data.baseline && data.changes.count > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/5">
-            <span className="text-ink-700 dark:text-ink-200">{t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}</span>
-            <Button size="sm" variant="secondary" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>{t('schedule.update')}</Button>
-          </div>
-        )}
-        {problems.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm dark:border-ink-800 dark:bg-ink-900">
+          {problems.length > 0 && (
             <button
               type="button"
               onClick={() => setProblemsOpen((v) => !v)}
               aria-expanded={problemsOpen}
-              className="flex w-full items-center gap-3 px-3.5 py-2.5 text-start transition hover:bg-ink-50/70 dark:hover:bg-ink-800/40"
+              className={cn(
+                'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition',
+                severeCount
+                  ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300',
+              )}
             >
-              <span className={cn('grid size-8 shrink-0 place-items-center rounded-xl', severeCount ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300')}>
-                <AlertTriangle className="size-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink-900 dark:text-white">{problems.length === 1 ? t('schedule.problemBannerOne') : t('schedule.problemBanner', { n: problems.length })}</span>
-                <span className="block text-xs text-ink-500 dark:text-ink-400">{t('schedule.problemHint')}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink-100 px-2.5 py-1 text-xs font-semibold text-ink-700 dark:bg-ink-800 dark:text-ink-200">
-                {problemsOpen ? t('schedule.problemHide') : t('schedule.problemShow')}
-                <ChevronDown className={cn('size-3.5 transition', problemsOpen && 'rotate-180')} aria-hidden="true" />
-              </span>
+              <AlertTriangle className="size-3.5" aria-hidden="true" />
+              {t('schedule.overview.attention')}
+              <span className="grid h-4.5 min-w-4.5 place-items-center rounded-full bg-white/80 px-1 text-[10px] tabular-nums dark:bg-black/20">{problems.length}</span>
+              <ChevronDown className={cn('size-3.5 transition', problemsOpen && 'rotate-180')} aria-hidden="true" />
             </button>
-            {problemsOpen && (
-              <ul className="divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800">
-                {problems.map((w, i) => (
-                  <li key={`${w.type}-${w.taskId || w.eventId}-${i}`}>
-                    <button
-                      type="button"
-                      onClick={() => (w.taskId ? openTask(w.taskId) : w.eventId && setSelectedEventId(w.eventId))}
-                      className="group flex w-full items-center gap-3 px-3.5 py-2 text-start text-[13px] text-ink-700 transition hover:bg-ink-50 dark:text-ink-200 dark:hover:bg-ink-800/50"
-                    >
-                      <span className={cn('size-1.5 shrink-0 rounded-full', SEVERE.has(w.type) ? 'bg-rose-500' : 'bg-amber-500')} aria-hidden="true" />
-                      <span className="min-w-0 flex-1">{problemText(w)}</span>
-                      <ChevronLeft className="size-4 shrink-0 text-ink-400 transition group-hover:text-brand-600 ltr:rotate-180" aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
+          )}
+          {!scoped && hasOthers && (
+            <label className="flex items-center gap-2 text-xs text-ink-600 dark:text-ink-300">
+              <Switch checked={includeOthers} onChange={setIncludeOthers} label={t('planner.includeOthers')} />
+              {t('planner.includeOthers')}
+            </label>
+          )}
+          <Dropdown
+            width="w-64"
+            trigger={({ toggle }) => (
+              <Button variant="ghost" size="sm" icon={Info} onClick={toggle} aria-label={t('schedule.legend.label')} title={t('schedule.legend.label')} />
+            )}
+          >
+            {() => (
+              <ul className="space-y-2 p-3 text-xs text-ink-600 dark:text-ink-300" aria-label={t('schedule.legend.label')}>
+                <li className="flex items-center gap-2"><span className="h-3 w-5 rounded bg-brand-900 dark:bg-brand-950" aria-hidden="true" />{t('schedule.legend.event')}</li>
+                <li className="flex items-center gap-2"><span className="h-3 w-5 rounded border border-brand-300 bg-brand-100 dark:border-brand-500/40 dark:bg-brand-500/25" aria-hidden="true" />{t('schedule.legend.task')}</li>
+                <li className="flex items-center gap-2"><span className="h-3 w-5 rounded border border-dashed border-ink-400" aria-hidden="true" />{t('schedule.legend.busy')}</li>
+                <li className="flex items-center gap-2"><span className="flex w-5 items-center" aria-hidden="true"><span className="h-0.5 w-5 bg-rose-500" /></span>{t('schedule.legend.deadline')}</li>
+                <li className="flex items-center gap-2"><span className="flex w-5 items-center" aria-hidden="true"><span className="h-0.5 w-5 bg-brand-500" /></span>{t('schedule.legend.now')}</li>
+                <li className="flex items-center gap-2"><span className="h-3 w-5 rounded bg-ink-100 dark:bg-ink-800" aria-hidden="true" />{t('schedule.legend.off')}</li>
+                <li className="flex items-center gap-2"><span className="flex w-5 justify-center" aria-hidden="true"><Target className="size-3.5" /></span>{t('schedule.legend.prep')}</li>
+                <li className="flex items-center gap-2"><span className="flex w-5 justify-center" aria-hidden="true"><Users className="size-3.5" /></span>{t('schedule.legend.shared')}</li>
+                <li className="flex items-center gap-2"><span className="flex w-5 justify-center" aria-hidden="true"><span className="size-2 rounded-full bg-rose-500" /></span>{t('schedule.legend.attention')}</li>
+                {!readOnly && <li className="border-t border-ink-100 pt-2 text-ink-500 dark:border-ink-800 dark:text-ink-400">{t('schedule.drag.legend')}</li>}
               </ul>
             )}
-          </div>
-        )}
-
-        {/* Timeline */}
-        <ScheduleTimeline
-          days={days}
-          availability={availability}
-          now={now}
-          lanes={lanes}
-          blocks={viewBlocks}
-          missed={data.changes.missed}
-          fixedEvents={fixedEvents}
-          busy={otherBusy}
-          deadlines={deadlines}
-          riskByTask={riskByTask}
-          prepTaskIds={prepTaskIds}
-          sessionLabel={sessionLabel}
-          tasksById={tasksById}
-          assigneeNames={assigneeNames}
-          assigneeAvatars={assigneeAvatars}
-          currentUserId={user?.id}
-          currentUserLabel={t('invites.you')}
-          teamTasks={scoped ? teammateTasks : []}
-          scoped={scoped}
-          onSelectTask={openTask}
-          onSelectEvent={setSelectedEventId}
-          timeFmt={timeFmt}
-          dayFmt={dayFmt}
-          dur={dur}
-          onOpenDay={(day) => {
-            const p = zonedParts(nowForView, tz);
-            const today0 = zonedTimeToUtc(p.year, p.month, p.day, 0, tz);
-            if (!readOnly) changeView('day');
-            setOffsetDays(Math.round((day.startMs - today0) / DAY_MS));
-          }}
-          t={t}
-        />
-        {viewBlocks.length === 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-500 dark:text-ink-400">
-            <span>{plan.tasks.length ? t('schedule.emptyView') : t('schedule.noOpenTasks')}</span>
-            {nextBlockMs !== null && (
-              <Button variant="ghost" size="sm" onClick={() => setOffsetDays((o) => o + Math.round((nextBlockMs - (nowForView + o * DAY_MS)) / DAY_MS))}>
-                {t('planner.timeline.goNext', { date: dateFmt.format(nextBlockMs) })}
-              </Button>
-            )}
-          </div>
-        )}
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-500 dark:text-ink-400" aria-label={t('schedule.legend.label')}>
-          <li className="flex items-center gap-1.5"><span className="size-3 rounded bg-ink-700 dark:bg-ink-600" aria-hidden="true" />{t('schedule.legend.event')}</li>
-          <li className="flex items-center gap-1.5"><span className="size-3 rounded border border-brand-300 bg-brand-100 dark:border-brand-500/40 dark:bg-brand-500/25" aria-hidden="true" />{t('schedule.legend.task')}</li>
-          <li className="flex items-center gap-1.5"><Target className="size-3.5" aria-hidden="true" />{t('schedule.legend.prep')}</li>
-          <li className="flex items-center gap-1.5"><span className="size-3 rounded bg-rose-100 dark:bg-rose-500/20" aria-hidden="true" />{t('schedule.legend.deadline')}</li>
-          <li className="flex items-center gap-1.5"><Users className="size-3.5" aria-hidden="true" />{t('schedule.legend.shared')}</li>
-          <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-rose-500" aria-hidden="true" />{t('schedule.legend.attention')}</li>
-        </ul>
-
-        {/* Events · Needs attention · Not scheduled */}
-        <div id="schedule-attention" className="grid scroll-mt-24 gap-5 border-t border-ink-100 pt-4 lg:grid-cols-2 dark:border-ink-800">
-          <section aria-labelledby="schedule-events-h">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 id="schedule-events-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.events.title')}</h3>
-            </div>
-            {upcomingEvents.length ? (
-              <ul className="space-y-1.5">
-                {upcomingEvents.map((e) => {
-                  const s = prepSummaries.get(String(e.id));
-                  return (
-                    <li key={e.id}>
-                      <button type="button" onClick={() => setSelectedEventId(e.id)} className="w-full rounded-lg px-2 py-1.5 text-start hover:bg-ink-50 dark:hover:bg-ink-800/60">
-                        <span className="flex items-center gap-2">
-                          <CalendarClock className="size-3.5 shrink-0 text-ink-500" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900 dark:text-white">{e.title}</span>
-                          {s && s.state !== 'none' && (
-                            <span className={cn('shrink-0 text-[11px] font-medium', s.state === 'at_risk' ? 'text-rose-600 dark:text-rose-400' : s.state === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-500 dark:text-ink-400')}>
-                              {t('schedule.events.prepShort', { pct: Math.round((s.progress || 0) * 100) })}
-                            </span>
-                          )}
-                        </span>
-                        <span className="block ps-5.5 text-xs text-ink-500 dark:text-ink-400">{dateFmt.format(toMs(e.starts_at))}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-sm text-ink-500 dark:text-ink-400">{t('schedule.events.empty')}</p>
-            )}
-            {data.eventsError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('schedule.events.loadError')}</p>}
-          </section>
-
-          <section aria-labelledby="schedule-unscheduled-h">
-            <h3 id="schedule-unscheduled-h" className="mb-2 text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.unscheduled.title', { n: unscheduled.length })}</h3>
-            {unscheduled.length ? (
-              <ul className="space-y-1.5">
-                {unscheduled.map((r) => {
-                  const reason = reasonOf(r);
-                  return (
-                    <li key={r.taskId} className="rounded-lg px-2 py-1.5 hover:bg-ink-50 dark:hover:bg-ink-800/60">
-                      <button type="button" onClick={() => openTask(r.taskId)} className="block w-full text-start">
-                        <span className="block truncate text-sm font-medium text-ink-900 dark:text-white">{r.title}</span>
-                        <span className="block text-xs text-ink-500 dark:text-ink-400">{reason?.text}</span>
-                      </button>
-                      {reason?.action === 'hours' && !readOnly && (
-                        <button type="button" className="mt-0.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300" onClick={() => setAvailabilityOpen(true)}>
-                          {t('schedule.unscheduled.fixHours')}
-                        </button>
-                      )}
-                      {reason?.action === 'estimate' && tasksById.get(String(r.taskId)) && canManageScheduleTask(tasksById.get(String(r.taskId))) && (
-                        <button type="button" className="mt-0.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300" onClick={() => setTaskForm({ open: true, task: tasksById.get(String(r.taskId)) })}>
-                          {t('schedule.unscheduled.fixEstimate')}
-                        </button>
-                      )}
-                      {reason?.action === 'prereq' && (
-                        <button type="button" className="mt-0.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300" onClick={() => openTask(r.blockedBy[0])}>
-                          {t('schedule.unscheduled.fixPrereq')}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="flex items-center gap-2 text-sm text-ink-500 dark:text-ink-400">
-                <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
-                {t('schedule.unscheduled.none')}
-              </p>
-            )}
-          </section>
-
-        </div>
-
-        <div className="space-y-2">
-          {!readOnly && data.linksAvailable && plan.tasks.length > 1 && (
-            <TaskOrderPanel
-              tasks={scheduleTasks.filter(canManageScheduleTask)}
-              dependencies={data.dependencies.filter((dependency) => manageableTaskIds.has(String(dependency.task_id)) && manageableTaskIds.has(String(dependency.depends_on_task_id)))}
-              getSpace={getSpace}
-              scoped={scoped}
-              workspaceId={workspaceId}
-              onAdd={data.addDependency}
-              onRemove={data.removeDependency}
-              t={t}
-              toast={toast}
-            />
+          </Dropdown>
+          <SegmentedControl
+            size="sm"
+            label={t('planner.view.label')}
+            value={view}
+            onChange={(v) => {
+              changeView(v);
+            }}
+            options={[
+              { value: 'day', label: t('planner.view.day') },
+              { value: 'week', label: t('planner.view.week') },
+            ]}
+          />
+          {!expanded && (
+            <Button variant="secondary" size="sm" icon={Maximize2} onClick={() => setExpanded(true)} title={t('schedule.window.open')}>
+              <span className="hidden sm:inline">{t('schedule.window.openShort')}</span>
+              <span className="sr-only sm:hidden">{t('schedule.window.open')}</span>
+            </Button>
           )}
         </div>
       </div>
 
-      <ScheduleGuideModal open={guideOpen} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} readOnly={readOnly} t={t} />
+      {problems.length > 0 && problemsOpen && (
+        <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900">
+          <p className="border-b border-ink-100 px-3.5 py-2 text-xs text-ink-500 dark:border-ink-800 dark:text-ink-400">{t('schedule.problemHint')}</p>
+          <ul className="divide-y divide-ink-100 dark:divide-ink-800">
+            {problems.map((w, i) => {
+              const fix = problemFix(w);
+              return (
+              <li key={`${w.type}-${w.taskId || w.eventId}-${i}`} className="flex flex-wrap items-center">
+                <button
+                  type="button"
+                  onClick={() => (w.taskId ? openTask(w.taskId) : w.eventId && setSelectedEventId(w.eventId))}
+                  className="group flex min-w-0 flex-1 basis-60 items-center gap-3 px-3.5 py-2 text-start text-[13px] text-ink-700 transition hover:bg-ink-50 dark:text-ink-200 dark:hover:bg-ink-800/50"
+                >
+                  <span className={cn('size-1.5 shrink-0 rounded-full', SEVERE.has(w.type) ? 'bg-rose-500' : 'bg-amber-500')} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">{problemText(w)}</span>
+                  <ChevronLeft className="size-4 shrink-0 text-ink-400 transition group-hover:text-brand-600 ltr:rotate-180" aria-hidden="true" />
+                </button>
+                {fix && <Button size="sm" variant="secondary" className="mx-3 my-1.5 shrink-0" onClick={fix.run}>{fix.label}</Button>}
+              </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {data.baseline && data.changes.count > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/5">
+          <span className="text-ink-700 dark:text-ink-200">{t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}</span>
+          <Button size="sm" variant="secondary" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>{t('schedule.update')}</Button>
+        </div>
+      )}
+
+      <ScheduleTimeline
+        days={days}
+        availability={availability}
+        now={now}
+        lanes={lanes}
+        blocks={boardBlocks}
+        missed={boardMissed}
+        fixedEvents={fixedEvents}
+        busy={otherBusy}
+        deadlines={boardDeadlines}
+        deadlineByTask={deadlineByTask}
+        filters={filters}
+        riskByTask={riskByTask}
+        prepTaskIds={prepTaskIds}
+        sessionLabel={sessionLabel}
+        tasksById={tasksById}
+        assigneeNames={assigneeNames}
+        assigneeAvatars={assigneeAvatars}
+        currentUserId={user?.id}
+        currentUserLabel={t('invites.you')}
+        teamTasks={scoped ? teammateTasks : []}
+        scoped={scoped}
+        onSelectTask={openTask}
+        onSelectEvent={setSelectedEventId}
+        canDragBlock={canDragBlock}
+        onMoveBlock={moveBlockTo}
+        onSwapBlocks={swapBlocks}
+        onPlaceTask={placeTask}
+        checkDrop={checkDrop}
+        timeFmt={timeFmt}
+        dayFmt={dayFmt}
+        dur={dur}
+        fill={expanded}
+        emptyNote={boardBlocks.length === 0 ? emptyNote : null}
+        onOpenDay={(day) => {
+          changeView('day');
+          goToDate(day.startMs);
+        }}
+        t={t}
+      />
+    </>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl
+          label={t('schedule.section.label')}
+          value={section}
+          onChange={onSectionChange}
+          options={[
+            { value: 'plan', label: t('schedule.section.plan'), icon: CalendarClock },
+            { value: 'events', label: t('schedule.section.events'), icon: LayoutGrid },
+          ]}
+        />
+        {section === 'events' && !readOnly && scopeEvents.length > 0 && (
+          <Button icon={Plus} onClick={() => setEventForm({ open: true, event: null })}>{t('schedule.addEvent')}</Button>
+        )}
+      </div>
+
+      {section === 'events' ? (
+        <EventsBoard
+          key={workspaceId || 'all'}
+          events={scopeEvents}
+          prepSummaries={prepSummaries}
+          loading={data.eventsLoading}
+          error={data.eventsError}
+          onRetry={data.reloadEvents}
+          now={now}
+          tz={tz}
+          locale={locale}
+          scoped={scoped}
+          readOnly={readOnly}
+          getSpace={getSpace}
+          onOpen={setSelectedEventId}
+          onAdd={() => setEventForm({ open: true, event: null })}
+          t={t}
+        />
+      ) : (
+        <Card padded={false} className="overflow-hidden">
+          {/* Header */}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 p-4 sm:p-5 dark:border-ink-800">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-ink-900 dark:text-white">
+                <CalendarClock className="size-5 text-brand-500" aria-hidden="true" />
+                {t('schedule.title')}
+              </h2>
+              {/* On the global page the same line is already under the page title. */}
+              {scoped && <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">{t('schedule.subtitle.space', { space: workspaceName })}</p>}
+            </div>
+            {/* Two actions up front; the rest lives in one settings menu. */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(canCreate || !readOnly) && (
+                <Dropdown
+                  width="w-52"
+                  trigger={({ toggle }) => (
+                    <Button variant="secondary" size="sm" icon={Plus} onClick={toggle}>
+                      {t('common.add')}
+                      <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
+                    </Button>
+                  )}
+                >
+                  {({ close }) => (
+                    <div className="py-1">
+                      {canCreate && <DropdownItem icon={ListPlus} onClick={() => { close(); setTaskForm({ open: true, task: null }); }}>{t('schedule.addTask')}</DropdownItem>}
+                      {!readOnly && <DropdownItem icon={CalendarPlus} onClick={() => { close(); setEventForm({ open: true, event: null }); }}>{t('schedule.addEvent')}</DropdownItem>}
+                    </div>
+                  )}
+                </Dropdown>
+              )}
+              <Dropdown
+                width="w-64"
+                trigger={({ toggle }) => (
+                  <Button variant="ghost" size="sm" icon={Settings2} onClick={toggle} aria-label={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} title={lang === 'ar' ? 'إعدادات الجدول' : 'Schedule settings'} />
+                )}
+              >
+                {({ close }) => (
+                  <div className="py-1">
+                    <p className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">{t('schedule.style.label')}</p>
+                    {PLAN_STYLES.map((style) => (
+                      <DropdownItem
+                        key={style}
+                        onClick={async () => { close(); if (!readOnly && style !== data.style) notifyPreferenceSave(await data.setStyle(style)); }}
+                        trailing={style === data.style ? <Check className="size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" /> : null}
+                      >
+                        <span className="block">{t(`schedule.style.${style}`)}</span>
+                        <span className="block text-[11px] font-normal text-ink-500 dark:text-ink-400">{t(`schedule.style.${style}.hint`)}</span>
+                      </DropdownItem>
+                    ))}
+                    <div className="my-1 border-t border-ink-100 dark:border-ink-800" />
+                    {!readOnly && <DropdownItem icon={Settings2} onClick={() => { close(); setAvailabilityOpen(true); }}>{t('planner.availability')}</DropdownItem>}
+                    <DropdownItem icon={CircleHelp} onClick={() => { close(); setGuideOpen(true); }}>{t('schedule.guide.open')}</DropdownItem>
+                  </div>
+                )}
+              </Dropdown>
+              <Button size="sm" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>
+                {t('schedule.update')}
+              </Button>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5">
+            <div className="grid gap-4 xl:grid-cols-[16.5rem_minmax(0,1fr)]">
+              {/* Beside the board on wide screens, under it on small ones: month, what's next, filters, tasks with no time */}
+              <aside className="order-2 grid content-start items-start gap-3 sm:grid-cols-2 xl:order-none xl:grid-cols-1">
+                {!expanded && side}
+              </aside>
+
+              <div className="min-w-0 space-y-3">
+                {expanded ? <div className="h-[44rem] rounded-2xl border border-dashed border-ink-200 dark:border-ink-800" aria-hidden="true" /> : board}
+
+                {/* Upcoming events */}
+                <section id="schedule-attention" aria-labelledby="schedule-events-h" className="scroll-mt-24 border-t border-ink-100 pt-4 dark:border-ink-800">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 id="schedule-events-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.events.title')}</h3>
+                    <Button variant="ghost" size="sm" onClick={() => onSectionChange('events')}>{t('schedule.events.all')}</Button>
+                  </div>
+                  {upcomingEvents.length ? (
+                    <ul className="grid gap-1 sm:grid-cols-2 2xl:grid-cols-3">
+                      {upcomingEvents.map((e) => {
+                        const s = prepSummaries.get(String(e.id));
+                        return (
+                          <li key={e.id}>
+                            <button type="button" onClick={() => setSelectedEventId(e.id)} className="w-full rounded-lg px-2 py-1.5 text-start hover:bg-ink-50 dark:hover:bg-ink-800/60">
+                              <span className="flex items-center gap-2">
+                                <CalendarClock className="size-3.5 shrink-0 text-ink-500" aria-hidden="true" />
+                                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900 dark:text-white">{e.title}</span>
+                                {s && s.state !== 'none' && (
+                                  <span className={cn('shrink-0 text-[11px] font-medium', s.state === 'at_risk' ? 'text-rose-600 dark:text-rose-400' : s.state === 'ready' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-500 dark:text-ink-400')}>
+                                    {t('schedule.events.prepShort', { pct: Math.round((s.progress || 0) * 100) })}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="block ps-5.5 text-xs text-ink-500 dark:text-ink-400">{dateFmt.format(toMs(e.starts_at))}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-ink-500 dark:text-ink-400">{t('schedule.events.empty')}</p>
+                  )}
+                  {data.eventsError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('schedule.events.loadError')}</p>}
+                </section>
+
+                {!readOnly && data.linksAvailable && plan.tasks.length > 1 && (
+                  <TaskOrderPanel
+                    tasks={scheduleTasks.filter(canManageScheduleTask)}
+                    dependencies={data.dependencies.filter((dependency) => manageableTaskIds.has(String(dependency.task_id)) && manageableTaskIds.has(String(dependency.depends_on_task_id)))}
+                    getSpace={getSpace}
+                    scoped={scoped}
+                    workspaceId={workspaceId}
+                    onAdd={data.addDependency}
+                    onRemove={data.removeDependency}
+                    t={t}
+                    toast={toast}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {section === 'plan' && expanded && (
+        <ScheduleWindow title={scoped ? `${t('schedule.title')} · ${workspaceName}` : t('schedule.title')} aside={side} onClose={() => setExpanded(false)} t={t}>
+          {board}
+        </ScheduleWindow>
+      )}
+
+      <ScheduleGuideModal open={guideOpen && section === 'plan'} onClose={closeGuide} onOpenHours={() => setAvailabilityOpen(true)} readOnly={readOnly} t={t} />
       <AvailabilityModal
         open={availabilityOpen && !readOnly}
         onClose={() => setAvailabilityOpen(false)}
@@ -922,6 +1218,7 @@ export default function SmartPlanner({
         workspaceId={workspaceId}
         workspaces={workspaces}
         onSave={saveEvent}
+        timeZone={tz}
         t={t}
       />
       <TaskModal
@@ -941,6 +1238,9 @@ export default function SmartPlanner({
           tasks={scheduleTasks}
           userId={data.userId}
           prepAvailable={data.prepAvailable}
+          linkedElsewhere={prepTaskIds}
+          canManageTask={canManageScheduleTask}
+          now={now}
           readOnly={readOnly}
           canWriteSpace={canWriteSpace}
           getSpace={getSpace}
@@ -983,6 +1283,9 @@ export default function SmartPlanner({
           canChangeStatus={canChangeTaskProgress(selectedTask)}
           canAssignToMe={!readOnly && canWriteSpace(selectedTask.workspace_id)}
           assignedToMe={isTaskAssignee(selectedTask, user?.id)}
+          people={(selectedTask.assignees || [])
+            .map((a) => ({ id: String(a.user_id), name: assigneeNames.get(String(a.user_id)), avatar: assigneeAvatars.get(String(a.user_id)) || '', status: a.status || 'todo' }))
+            .filter((person) => person.name)}
           canRemoveMyAssignment={hasAssignees(selectedTask) && selectedTask.assignees.length > 0 && isTaskAssignee(selectedTask, user?.id) &&
             (selectedTask.assignees.length > 1 || (selectedTask.user_id && String(selectedTask.user_id) !== String(user?.id)))}
           pinsAvailable={data.linksAvailable && canManageScheduleTask(selectedTask)}
@@ -1007,6 +1310,7 @@ export default function SmartPlanner({
           onMove={moveTask}
           onFullDetails={onSelectTask ? () => onSelectTask(selectedTask) : null}
           dateFmt={dateFmt}
+          timeZone={tz}
           timeFmt={timeFmt}
           dur={dur}
           t={t}
@@ -1018,6 +1322,6 @@ export default function SmartPlanner({
         onClose={() => setDeletingTask(null)}
         onConfirm={confirmDeleteTask}
       />
-    </Card>
+    </div>
   );
 }

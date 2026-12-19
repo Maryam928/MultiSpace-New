@@ -7,24 +7,30 @@ import Modal from '../components/ui/Modal';
 import { Field, Input } from '../components/ui/FormControls';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
+import { useFocus } from '../contexts/FocusContext';
+import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/focusTracking';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
-import { listJourneys, saveJourney, deleteJourney, saveMilestone, deleteMilestone, saveCheckin, deleteCheckin, uploadCheckinImages, getJourneyImageUrl, deleteJourneyMediaObject, saveJourneyProgressMode, linkTaskToMilestone, unlinkTaskFromMilestone } from '../services/journey.service';
+import { listJourneys, saveJourney, deleteJourney, saveMilestone, deleteMilestone, saveCheckin, deleteCheckin, uploadCheckinImages, getJourneyImageUrl, removeJourneyPhotos, saveJourneyProgressMode, linkTaskToMilestone, unlinkTaskFromMilestone } from '../services/journey.service';
 import { createTask, updateTask } from '../services/tasks.service';
-import { journeyProgressDetails } from '../features/journey/journeyProgress';
+import { journeyProgressDetails, taskFocusCredit, taskSizeMinutes, nextMilestonePosition } from '../features/journey/journeyProgress';
+import { earlierMilestonesDone } from '../features/journey/milestoneOrder';
+import { withoutTrashedLinks } from '../lib/trashFilter';
 import { personalTaskView } from '../lib/taskAssignees';
 import { workspaceChoiceLabel } from '../lib/workspaceLabels';
 
 const initialJourney={title:'',description:'',target_date:'',workspace_id:''};
 export default function JourneyPage(){
- const {user}=useAuth();const {workspaces,tasks:allTasks,refreshWorkspaces,loading:workspaceLoading}=useWorkspaces();const {toast}=useToast();const {lang, t } = useT();
+ const {user}=useAuth();const {workspaces,tasks:allTasks,trashedTasks,refreshWorkspaces,loading:workspaceLoading}=useWorkspaces();const {toast}=useToast();const {lang, t } = useT();
  const tr=(en,ar)=>lang==='ar'?ar:en;
  const [journeys,setJourneys]=useState([]),[selected,setSelected]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [journeyForm,setJourneyForm]=useState(initialJourney),[milestoneTitle,setMilestoneTitle]=useState(''),[milestoneTargetDate,setMilestoneTargetDate]=useState(''),[checkinText,setCheckinText]=useState(''),[images,setImages]=useState([]),[busy,setBusy]=useState(false),[preview,setPreview]=useState(null),[editMilestone,setEditMilestone]=useState(null),[editCheckin,setEditCheckin]=useState(null),[deletingJourney,setDeletingJourney]=useState(null),[deletingBusy,setDeletingBusy]=useState(false),[showCreate,setShowCreate]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[progressModeDraft,setProgressModeDraft]=useState('equal'),[taskSelections,setTaskSelections]=useState({}),[taskCreateMilestone,setTaskCreateMilestone]=useState(''),[taskDrafts,setTaskDrafts]=useState({}),[taskBusy,setTaskBusy]=useState(false),[taskOverrides,setTaskOverrides]=useState({}),[finishBusyId,setFinishBusyId]=useState('');
  const milestoneStatusSyncAttempts=useRef(new Set());
- const load=useCallback(async({silent=false}={})=>{if(!user?.id)return;if(!silent)setLoading(true);const r=await listJourneys();if(r.error)setError(r.error.message);else{setJourneys(r.data||[]);setError('');setSelected((x)=>x&&r.data?.some(j=>j.id===x)?x:r.data?.[0]?.id||'');}if(!silent)setLoading(false);},[user?.id]);
+ const loadRequest=useRef(0); // only the newest load fills the page: a slower one would bring back statuses saved since
+ const load=useCallback(async({silent=false}={})=>{if(!user?.id)return;const request=++loadRequest.current;if(!silent)setLoading(true);const r=await listJourneys();if(request!==loadRequest.current)return;if(r.error)setError(r.error.message);else{setJourneys(r.data||[]);setError('');setSelected((x)=>x&&r.data?.some(j=>j.id===x)?x:r.data?.[0]?.id||'');}setLoading(false);},[user?.id]);
  useEffect(()=>{load();},[load]);
- const journey=journeys.find(j=>j.id===selected);
+ // Linked tasks in the Trash count as not linked; the link comes back when the task is restored.
+ const journey=withoutTrashedLinks(journeys.find(j=>j.id===selected),trashedTasks);
  useEffect(()=>{
   setTaskOverrides(current=>{
    let changed=false;const next={...current};
@@ -68,13 +74,19 @@ export default function JourneyPage(){
   }
  },[milestoneTaskStateKey,journey?.id,workspaceLoading]);
  async function create(e){e.preventDefault();setBusy(true);const {error:err}=await saveJourney(user.id,journeyForm);if(err)toast({title:t('ui.could_not_create_journey'),description:err.message,type:'error'});else{setJourneyForm(initialJourney);await load({silent:true});toast({title:t('ui.journey_created'),type:'success'});}setBusy(false);}
- async function addMilestone(e){e.preventDefault();if(!journey||!milestoneTitle.trim())return;setBusy(true);const {data,error:err}=await saveMilestone(journey.id,{title:milestoneTitle,target_date:milestoneTargetDate||null,position:journey.milestones.length});if(err)toast({title:t('ui.could_not_add_milestone'),description:err.message,type:'error'});else{setMilestoneTitle('');setMilestoneTargetDate('');setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:[...row.milestones,data].sort((a,b)=>a.position-b.position)}:row));}setBusy(false);}
+ async function addMilestone(e){e.preventDefault();if(!journey||!milestoneTitle.trim())return;setBusy(true);const {data,error:err}=await saveMilestone(journey.id,{title:milestoneTitle,target_date:milestoneTargetDate||null,position:nextMilestonePosition(journey.milestones)});if(err)toast({title:t('ui.could_not_add_milestone'),description:err.message,type:'error'});else{setMilestoneTitle('');setMilestoneTargetDate('');setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:[...row.milestones,data].sort((a,b)=>a.position-b.position)}:row));}setBusy(false);}
  async function milestonePatch(item,patch){
   if(!journey)return;
   const previous=Object.fromEntries(Object.keys(patch).map(key=>[key,item[key]]));
   setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(m=>m.id===item.id?{...m,...patch}:m)}:row));
   const {error:err}=await saveMilestone(journey.id,{...item,...patch},item.id);
   if(err){setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(m=>m.id===item.id?{...m,...previous}:m)}:row));toast({title:t('ui.could_not_update_milestone'),description:err.message,type:'error'});}
+ }
+ // A milestone starts only after every earlier one is completed; taking one back also pauses the later ones that had started.
+ async function changeMilestoneStatus(item,status){
+  if(!journey||status===item.status||(status==='in_progress'&&!earlierMilestonesDone(journey.milestones,item.id)))return;
+  const paused=item.status==='completed'?journey.milestones.filter(row=>row.position>item.position&&row.status==='in_progress'):[];
+  await Promise.all([milestonePatch(item,{status}),...paused.map(row=>milestonePatch(row,{status:'not_started'}))]);
  }
  async function reopenForNewTask(milestone){
   if(!journey||milestone.status!=='completed')return;
@@ -87,9 +99,12 @@ export default function JourneyPage(){
   results.forEach((result,index)=>{if(!result.error)return;const change=changes[index];setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(item=>item.id===change.item.id&&item.status===change.status?{...item,status:change.item.status}:item)}:row));toast({title:tr('Task linked, but milestone status could not be saved','تم ربط المهمة لكن تعذّر حفظ حالة المرحلة'),description:result.error.message,type:'error'});});
  }
  async function finishMilestone(milestone,index,details){
-  if(!journey||details.totalTasks===0||details.completedTasks!==details.totalTasks||finishBusyId)return;
+  const noTasks=!(milestone.task_ids||[]).length; // nothing to track: it was finished before being added here
+  if(!journey||finishBusyId||(!noTasks&&(details.totalTasks===0||details.completedTasks!==details.totalTasks)))return;
+  const earlierDone=earlierMilestonesDone(journey.milestones,milestone.id);
+  if(milestone.status==='not_started'&&!earlierDone)return;
   setFinishBusyId(milestone.id);
-  const next=journey.milestones.slice().sort((a,b)=>a.position-b.position)[index+1];
+  const next=earlierDone?journey.milestones.slice().sort((a,b)=>a.position-b.position)[index+1]:undefined;
   setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(item=>item.id===milestone.id?{...item,status:'completed',updated_at:new Date().toISOString()}:next?.id===item.id&&item.status==='not_started'?{...item,status:'in_progress'}:item)}:row));
   const {data:finished,error:finishError}=await saveMilestone(journey.id,{...milestone,status:'completed'},milestone.id);
   if(finishError){setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(item=>item.id===milestone.id?{...item,status:milestone.status,updated_at:milestone.updated_at}:next?.id===item.id&&item.status==='not_started'?{...item,status:'not_started'}:item)}:row));setFinishBusyId('');toast({title:tr('Could not finish milestone','تعذّر إنهاء المرحلة'),description:finishError.message,type:'error'});return;}
@@ -112,7 +127,11 @@ export default function JourneyPage(){
   return [personalTask];
  });
  const linkedMilestones=journey?(journey.milestones||[]).map((milestone)=>({...milestone,linkedTasks:[...new Set(milestone.task_ids||[])].map((id)=>{const task=allTasks.find((row)=>row.id===id);return task?{...task,...taskOverrides[id]}:null;}).filter(Boolean)})):[];
- const progressDetails=journey?journeyProgressDetails(linkedMilestones,journey.progress_mode||'equal'):{progress:0,totalTasks:0,completedTasks:0,totalMinutes:0,completedMinutes:0,missingEstimates:0,milestoneCount:0,milestones:[]};
+ // The running timer moves the linked task's numbers every second, before anything is saved.
+ const {activeTask:focusTask,liveTaskFocusSeconds,unfinalizedSessionSeconds}=useFocus();
+ const isFocusTask=(task)=>focusTask?.id!=null&&String(focusTask.id)===String(task.id);
+ const focusCredit=(task)=>taskFocusCredit(task,isFocusTask(task)?liveTaskFocusSeconds:0);
+ const progressDetails=journey?journeyProgressDetails(linkedMilestones,journey.progress_mode||'equal',focusCredit):{progress:0,totalTasks:0,completedTasks:0,totalMinutes:0,completedMinutes:0,missingEstimates:0,milestoneCount:0,milestones:[]};
  async function saveProgressMode(){
   if(!journey)return;
   const {error:err}=await saveJourneyProgressMode(journey.id,progressModeDraft);
@@ -155,7 +174,7 @@ export default function JourneyPage(){
   const minutes=Math.max(0,Math.round(Number(value)||0));
   if(minutes===Number(task.estimated_minutes||0))return;
   setTaskOverrides(current=>({...current,[task.id]:{...current[task.id],estimated_minutes:minutes}}));
-  const {data,error:err}=await updateTask(task.id,user.id,{estimatedMinutes:minutes});
+  const {data,error:err}=await updateTask(task.id,user.id,{estimatedMinutes:minutes,originalEstimatedMinutes:Number(task.focus_seconds)>0?undefined:minutes});
   if(err){setTaskOverrides(current=>{const next={...current};delete next[task.id];return next;});if(input)input.value=String(task.estimated_minutes||0);toast({title:tr('Could not update estimate','تعذّر تحديث المدة المقدّرة'),description:err.message,type:'error'});return;}
   setTaskOverrides(current=>({...current,[task.id]:{...current[task.id],estimated_minutes:data.estimated_minutes}}));
   await refreshWorkspaces(true);
@@ -179,12 +198,12 @@ export default function JourneyPage(){
  async function addCheckin(e){e.preventDefault();if(!journey)return;setBusy(true);const {data,error:err}=await saveCheckin(journey.id,{description:checkinText,achievements:checkinText,milestones:journey.milestones});if(err){toast({title:t('ui.could_not_save_checkin'),description:err.message,type:'error'});setBusy(false);return;}if(images.length){const up=await uploadCheckinImages(user.id,data.id,images);if(up.error)toast({title:t('ui.checkin_saved_image_upload_failed'),description:up.error.message,type:'error'});}setCheckinText('');setImages([]);await load({silent:true});setBusy(false);}
  async function openImage(media){const {signedUrl,error:err}=await getJourneyImageUrl(media.storage_path);if(err||!signedUrl){toast({title:t('ui.could_not_open_image'),description:err?.message,type:'error'});return;}setPreview({media,url:signedUrl});}
  async function move(item,delta){const ordered=[...journey.milestones].sort((a,b)=>a.position-b.position);const i=ordered.findIndex(m=>m.id===item.id),j=i+delta;if(j<0||j>=ordered.length)return;const [x]=ordered.splice(i,1);ordered.splice(j,0,x);for(let k=0;k<ordered.length;k++)await saveMilestone(journey.id,{...ordered[k],position:k},ordered[k].id);await load({silent:true});}
- // Same delete sequence as before (photos first, then the journey), behind the app's own confirm dialog.
+ // The journey first: its photos are removed only once it is really gone. Behind the app's own confirm dialog.
  async function confirmDeleteJourney(){
   const target=deletingJourney;if(!target)return;
   setDeletingBusy(true);
-  for(const c of target.checkins||[])for(const media of c.journey_checkin_media||[])await deleteJourneyMediaObject(media.storage_path);
   const {error:err}=await deleteJourney(target.id);
+  if(!err)await removeJourneyPhotos((target.checkins||[]).flatMap(c=>c.journey_checkin_media||[]));
   setDeletingBusy(false);
   if(err){toast({title:tr('Could not delete journey','تعذّر حذف الرحلة'),description:err.message,type:'error'});return;}
   setDeletingJourney(null);
@@ -268,7 +287,7 @@ export default function JourneyPage(){
      </div>
      {ordered.length===0&&<p className="mt-6 rounded-2xl bg-ink-50 p-5 text-center text-sm text-ink-500 dark:bg-ink-850">{tr('Add your first milestone below to draw the path.','إضافة أول مرحلة تحت بترسم المسار.')}</p>}
      <ol className="journey-path relative mt-6">
-      {ordered.map((m,i)=>{const isCurrent=m.id===currentId;const Icon=m.status==='completed'?Trophy:MILESTONE_ICONS[i%MILESTONE_ICONS.length];const linked=journey.checkins.filter(c=>c.milestone_id===m.id).flatMap(c=>c.journey_checkin_media||[]);const linkedTasks=linkedMilestones.find(row=>row.id===m.id)?.linkedTasks||[];const milestoneDetails=journeyProgressDetails([{linkedTasks}],journey.progress_mode||'equal');const milestoneContribution=progressDetails.milestones.find(row=>row.milestoneId===m.id);const canFinish=milestoneDetails.totalTasks>0&&milestoneDetails.completedTasks===milestoneDetails.totalTasks;const usedTaskIds=new Set(journey.milestones.flatMap(row=>row.task_ids||[]));const availableTasks=journeyLinkableTasks.filter(task=>!usedTaskIds.has(task.id));
+      {ordered.map((m,i)=>{const isCurrent=m.id===currentId;const Icon=m.status==='completed'?Trophy:MILESTONE_ICONS[i%MILESTONE_ICONS.length];const linked=journey.checkins.filter(c=>c.milestone_id===m.id).flatMap(c=>c.journey_checkin_media||[]);const linkedTasks=linkedMilestones.find(row=>row.id===m.id)?.linkedTasks||[];const milestoneDetails=journeyProgressDetails([{linkedTasks}],journey.progress_mode||'equal',focusCredit);const doneTime=formatFocusDuration(milestoneDetails.completedMinutes*60,lang),totalTime=formatFocusDuration(milestoneDetails.totalMinutes*60,lang);const milestoneContribution=progressDetails.milestones.find(row=>row.milestoneId===m.id);const locked=m.status!=='in_progress'&&!earlierMilestonesDone(journey.milestones,m.id);const canMarkDone=m.status!=='completed'&&!(locked&&m.status==='not_started')&&!(m.task_ids||[]).length;const canFinish=!(locked&&m.status==='not_started')&&milestoneDetails.totalTasks>0&&milestoneDetails.completedTasks===milestoneDetails.totalTasks;const usedTaskIds=new Set(journey.milestones.flatMap(row=>row.task_ids||[]));const availableTasks=journeyLinkableTasks.filter(task=>!usedTaskIds.has(task.id));
        return <Reveal as="li" key={m.id} className={`journey-step is-${m.status}${isCurrent?' is-current':''} relative flex gap-4 pb-7 last:pb-0`}>
         <div className="relative flex flex-col items-center">
          <span key={m.status} className={`journey-node z-10 grid size-11 shrink-0 place-items-center rounded-2xl ${m.status==='completed'?'ms-pop':''}`} aria-hidden="true"><Icon className="size-5" strokeWidth={1.8}/></span>
@@ -286,7 +305,7 @@ export default function JourneyPage(){
             {m.target_date&&<span className="inline-flex items-center gap-1"><CalendarDays className="size-3.5"/>{tr('Target','الموعد')} {fmtDate(m.target_date)}</span>}
             {m.status==='completed'&&m.updated_at&&<span className="inline-flex items-center rounded-full bg-[#e8f5ef] px-2 py-0.5 font-medium text-[#247761] dark:bg-emerald-400/10 dark:text-mint-300">{tr('Completed','اكتملت')} · {fmtDate(m.updated_at)}</span>}
            </p>
-           <p className="mt-2 text-xs font-medium text-brand-700 dark:text-brand-300"><span className="text-ink-500">{tr('Milestone','المرحلة')} · </span>{linkedTasks.length===0?(m.status==='completed'?<>{tr('No linked tasks · marked completed','لا توجد مهام مرتبطة · متعلَّمة مكتملة')} · <bdi dir="ltr">100%</bdi></>:<>{tr('No linked tasks','لا توجد مهام مرتبطة')} · <bdi dir="ltr">0%</bdi></>):journey.progress_mode==='weighted'?(milestoneDetails.missingEstimates?`${milestoneDetails.completedMinutes} / ${milestoneDetails.totalMinutes} ${tr('known min completed · estimate needed','دقيقة معروفة مكتملة · يلزم إدخال مدة')}`:`${milestoneDetails.completedMinutes} / ${milestoneDetails.totalMinutes} ${tr('min completed','دقيقة مكتملة')} · ${milestoneDetails.progress}%`):`${milestoneDetails.completedTasks} / ${milestoneDetails.totalTasks} ${tr('tasks completed','مهام مكتملة')} · ${milestoneDetails.progress}%`}{' · '}{milestoneContribution?.contribution===null?tr(`Journey share ${milestoneContribution.share.toFixed(1)}% needs estimates`,`حصة الرحلة ${milestoneContribution.share.toFixed(1)}٪ وتحتاج مددًا مقدّرة`):<>{tr('Journey contribution','مساهمة الرحلة')} <bdi dir="ltr">{(milestoneContribution?.contribution||0).toFixed(1)} / {(milestoneContribution?.share||0).toFixed(1)}%</bdi></>}</p>
+           <p className="mt-2 text-xs font-medium text-brand-700 dark:text-brand-300"><span className="text-ink-500">{tr('Milestone','المرحلة')} · </span>{linkedTasks.length===0?(m.status==='completed'?<>{tr('No linked tasks · marked completed','لا توجد مهام مرتبطة · متعلَّمة مكتملة')} · <bdi dir="ltr">100%</bdi></>:<>{tr('No linked tasks','لا توجد مهام مرتبطة')} · <bdi dir="ltr">0%</bdi></>):journey.progress_mode==='weighted'?(milestoneDetails.missingEstimates?`${doneTime} / ${totalTime} ${tr('done · estimate needed','تم إنجازها · يلزم إدخال مدة')}`:`${doneTime} / ${totalTime} ${tr('done','تم إنجازها')} · ${milestoneDetails.progress}%`):`${milestoneDetails.completedTasks} / ${milestoneDetails.totalTasks} ${tr('tasks completed','مهام مكتملة')} · ${milestoneDetails.progress}%`}{' · '}{milestoneContribution?.contribution===null?tr(`Journey share ${milestoneContribution.share.toFixed(1)}% needs estimates`,`حصة الرحلة ${milestoneContribution.share.toFixed(1)}٪ وتحتاج مددًا مقدّرة`):<>{tr('Journey contribution','مساهمة الرحلة')} <bdi dir="ltr">{(milestoneContribution?.contribution||0).toFixed(1)} / {(milestoneContribution?.share||0).toFixed(1)}%</bdi></>}</p>
           </div>
           <div className="flex items-center gap-0.5 text-ink-500">
            <IconBtn label={tr('Move milestone earlier','نقل المرحلة لأعلى')} onClick={()=>move(m,-1)} disabled={i===0}><ArrowUp className="size-4"/></IconBtn>
@@ -295,16 +314,16 @@ export default function JourneyPage(){
            <IconBtn label={tr(`Delete ${m.title}`,`حذف ${m.title}`)} danger onClick={async()=>{await deleteMilestone(m.id);await load({silent:true});}}><Trash2 className="size-4"/></IconBtn>
           </div>
          </div>
-         <div className="mt-3"><select aria-label={tr(`Status for ${m.title}`,`حالة ${m.title}`)} className="h-9 rounded-[10px] border border-ink-200 bg-white px-2 text-xs dark:border-ink-700 dark:bg-ink-850" value={m.status} onChange={e=>milestonePatch(m,{status:e.target.value})}><option value="not_started">{STATUS.not_started}</option><option value="in_progress">{STATUS.in_progress}</option><option value="completed" disabled={m.status!=='completed'}>{STATUS.completed}</option></select></div>
+         <div className="mt-3"><select aria-label={tr(`Status for ${m.title}`,`حالة ${m.title}`)} className="h-9 rounded-[10px] border border-ink-200 bg-white px-2 text-xs dark:border-ink-700 dark:bg-ink-850" value={m.status} aria-describedby={locked?`milestone-locked-${m.id}`:undefined} onChange={e=>changeMilestoneStatus(m,e.target.value)}><option value="not_started">{STATUS.not_started}</option><option value="in_progress" disabled={locked}>{STATUS.in_progress}</option><option value="completed" disabled={m.status!=='completed'}>{STATUS.completed}</option></select>{locked&&<p id={`milestone-locked-${m.id}`} className="mt-1.5 text-[11px] text-ink-500">{tr('Opens once all earlier milestones are completed.','تُفتح بعد اكتمال كل المراحل السابقة.')}</p>}</div>
          <div className="mt-4 border-t border-ink-100 pt-3 dark:border-ink-800">
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-700 dark:text-ink-200">{tr('Linked tasks','المهام المرتبطة')}</p><button type="button" className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={()=>{setTaskCreateMilestone(taskCreateMilestone===m.id?'':m.id);setTaskDrafts(current=>({...current,[m.id]:current[m.id]||{title:'',estimatedMinutes:'',deadline:'',workspaceId:(writableSpaces.find(space=>space.id===journey.workspace_id)||writableSpaces[0])?.id||''}}));}}>{taskCreateMilestone===m.id?tr('Cancel','إلغاء'):tr('Create task','إنشاء مهمة')}</button></div>
-          {linkedTasks.length>0&&<div className="mt-2 space-y-2">{linkedTasks.map(task=>{const editable=canEditTask(task);const minutes=Number(task.estimated_minutes)||0;const taskContribution=milestoneContribution?.taskContributions.find(entry=>entry.taskId===task.id)?.share;return <div key={task.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-50 px-2.5 py-2 dark:bg-ink-850">
+          {linkedTasks.length>0&&<div className="mt-2 space-y-2">{linkedTasks.map(task=>{const editable=canEditTask(task);const minutes=Number(task.estimated_minutes)||0;const taskContribution=milestoneContribution?.taskContributions.find(entry=>entry.taskId===task.id)?.share;const focusMetrics=computeTaskFocusMetrics(task,isFocusTask(task)?liveTaskFocusSeconds:0,isFocusTask(task)?unfinalizedSessionSeconds:0);const showLeft=task.status!=='done'&&focusMetrics.hasEstimate&&(focusMetrics.totalSpentSeconds>0||(isFocusTask(task)&&unfinalizedSessionSeconds>0));return <div key={task.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-50 px-2.5 py-2 dark:bg-ink-850">
            <button type="button" disabled={!editable} onClick={()=>toggleLinkedTask(task)} aria-label={task.status==='done'?tr(`Reopen ${task.title}`,`إعادة فتح ${task.title}`):tr(`Complete ${task.title}`,`إكمال ${task.title}`)} className="grid size-7 shrink-0 place-items-center rounded-lg text-emerald-700 disabled:opacity-50 dark:text-mint-300">{task.status==='done'?<CheckCircle2 className="size-4"/>:<span className="size-4 rounded-full border border-ink-300 dark:border-ink-600"/>}</button>
            <span className={`min-w-0 flex-1 truncate text-xs ${task.status==='done'?'text-ink-400 line-through':'text-ink-800 dark:text-ink-100'}`} title={task.title}>{task.title}</span>
            <span className="shrink-0 text-[10px] text-ink-500" title={tr('This task share of Journey progress','حصة هذه المهمة من تقدم الرحلة')}>{taskContribution===null||taskContribution===undefined?tr('Estimate needed','يلزم إدخال مدة'):task.status==='done'?`+${taskContribution.toFixed(1)}% ${tr('Journey','الرحلة')}`:`${taskContribution.toFixed(1)}% ${tr('Journey share','من الرحلة')}`}</span>
-           <span className="inline-flex items-center gap-1 text-[11px] text-ink-500"><Clock className="size-3"/>{formatTaskEstimate(minutes,tr)}</span>
+           <span className="inline-flex items-center gap-1 text-[11px] text-ink-500"><Clock className="size-3"/>{showLeft?<span className="tabular-nums">{tr(`${formatFocusDuration(focusMetrics.remainingSeconds,lang)} left of ${formatTaskEstimate(taskSizeMinutes(task),tr)}`,`باقي ${formatFocusDuration(focusMetrics.remainingSeconds,lang)} من ${formatTaskEstimate(taskSizeMinutes(task),tr)}`)}</span>:formatTaskEstimate(taskSizeMinutes(task),tr)}</span>
            <label className="flex items-center gap-1 text-[10px] text-ink-500" title={tr('Estimated duration in minutes','المدة المقدّرة بالدقائق')}><span>{tr('min','د')}</span><input aria-label={tr(`Estimated minutes for ${task.title}`,`الدقائق المقدرة للمهمة ${task.title}`)} type="number" min="0" step="5" disabled={!editable} defaultValue={minutes} key={`${task.id}-${minutes}`} onBlur={e=>saveTaskEstimate(task,e.target.value,e.currentTarget)} className="h-7 w-16 rounded-md border border-ink-200 bg-white px-1.5 text-xs text-ink-800 disabled:opacity-50 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100"/></label>
-           {journey.progress_mode==='weighted'&&minutes===0&&<span className="w-full ps-9 text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr('Add an estimate to calculate weighted progress','مطلوب إضافة مدة مقدّرة لحساب التقدم الموزون')}</span>}
+           {journey.progress_mode==='weighted'&&!taskSizeMinutes(task)&&<span className="w-full ps-9 text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr('Add an estimate to calculate weighted progress','مطلوب إضافة مدة مقدّرة لحساب التقدم الموزون')}</span>}
            <button type="button" onClick={()=>removeLinkedTask(m,task)} className="grid size-7 place-items-center rounded-lg text-ink-400 hover:bg-white hover:text-rose-600 dark:hover:bg-ink-900" aria-label={tr(`Unlink ${task.title}`,`إلغاء ربط ${task.title}`)}><Unlink className="size-3.5"/></button>
           </div>;})}</div>}
           {linkedTasks.length===0&&<p className="mt-1 text-[11px] text-ink-500">{tr('Link tasks to calculate this Journey from Task Manager work.','ربط المهام يحسب تقدم الرحلة من مهام مدير المهام.')}</p>}
@@ -320,8 +339,8 @@ export default function JourneyPage(){
          </div>
          {linked.length>0&&<div className="mt-3 flex gap-2">{linked.slice(0,4).map(media=><div key={media.id} className="w-14"><JourneyThumb media={media} onOpen={openImage}/></div>)}</div>}
          <div className="mt-4 flex flex-col gap-2 border-t border-ink-100 pt-3 dark:border-ink-800 sm:flex-row sm:items-center sm:justify-between">
-          <p className={`text-xs ${canFinish?'font-medium text-[#247761] dark:text-mint-300':'text-ink-500'}`}>{canFinish?tr('All tasks completed! Ready to finish.','اكتملت كل المهام! المرحلة جاهزة للإنهاء.'):milestoneDetails.totalTasks===0?tr('Add at least one task first.','مطلوب إضافة مهمة واحدة على الأقل أولًا.'):tr('Complete all linked tasks to unlock.','الإنهاء بيتاح لما كل المهام المرتبطة تكتمل.')}</p>
-          <Button size="sm" loading={finishBusyId===m.id} disabled={!canFinish||Boolean(finishBusyId)} onClick={()=>finishMilestone(m,i,milestoneDetails)} className={`w-full sm:w-auto ${canFinish?'!bg-[#2f9a78] !text-white hover:!bg-[#247761]':'!bg-ink-100 !text-ink-400 hover:!bg-ink-100 hover:!text-ink-400 dark:!bg-ink-800 dark:!text-ink-500 dark:hover:!bg-ink-800 dark:hover:!text-ink-500'}`}>{tr('Finish milestone','إنهاء المرحلة')}</Button>
+          <p className={`text-xs ${canFinish?'font-medium text-[#247761] dark:text-mint-300':'text-ink-500'}`}>{m.status==='completed'&&!(m.task_ids||[]).length?tr('This milestone is completed.','المرحلة دي مكتملة.'):canFinish?tr('All tasks completed! Ready to finish.','اكتملت كل المهام! المرحلة جاهزة للإنهاء.'):locked&&m.status==='not_started'?tr('Complete the earlier milestones first.','مطلوب إكمال المراحل السابقة أولًا.'):canMarkDone?tr('Add a task, or mark it as already done.','ممكن إضافة مهمة، أو تعليمها كمكتملة لو خلصت قبل كده.'):milestoneDetails.totalTasks===0?tr('Add at least one task first.','مطلوب إضافة مهمة واحدة على الأقل أولًا.'):tr('Complete all linked tasks to unlock.','الإنهاء بيتاح لما كل المهام المرتبطة تكتمل.')}</p>
+          {canMarkDone?<Button size="sm" variant="secondary" icon={CheckCircle2} loading={finishBusyId===m.id} disabled={Boolean(finishBusyId)} onClick={()=>finishMilestone(m,i,milestoneDetails)} className="w-full sm:w-auto">{tr('Already done','خلصت قبل كده')}</Button>:<Button size="sm" loading={finishBusyId===m.id} disabled={!canFinish||Boolean(finishBusyId)} onClick={()=>finishMilestone(m,i,milestoneDetails)} className={`w-full sm:w-auto ${canFinish?'!bg-[#2f9a78] !text-white hover:!bg-[#247761]':'!bg-ink-100 !text-ink-400 hover:!bg-ink-100 hover:!text-ink-400 dark:!bg-ink-800 dark:!text-ink-500 dark:hover:!bg-ink-800 dark:hover:!text-ink-500'}`}>{tr('Finish milestone','إنهاء المرحلة')}</Button>}
          </div>
         </div>
        </Reveal>;})}
@@ -387,7 +406,7 @@ export default function JourneyPage(){
         <time className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-brand-300"><CalendarDays className="size-3.5"/>{fmtDate(c.checkin_date)}</time>
         <div className="flex gap-0.5 text-ink-500">
          <IconBtn label={tr('Edit check-in','تعديل التحديث')} onClick={()=>setEditCheckin(c)}><Pencil className="size-4"/></IconBtn>
-         <IconBtn label={tr('Delete check-in','حذف التحديث')} danger onClick={async()=>{for(const item of c.journey_checkin_media||[])await deleteJourneyMediaObject(item.storage_path);await deleteCheckin(c.id);await load({silent:true});}}><Trash2 className="size-4"/></IconBtn>
+         <IconBtn label={tr('Delete check-in','حذف التحديث')} danger onClick={async()=>{const {error:err}=await deleteCheckin(c.id);if(err){toast({title:tr('Could not delete check-in','تعذّر حذف التحديث'),description:err.message,type:'error'});return;}await removeJourneyPhotos(c.journey_checkin_media);await load({silent:true});}}><Trash2 className="size-4"/></IconBtn>
         </div>
        </div>
        <p className="mt-2 line-clamp-5 whitespace-pre-wrap text-sm text-ink-800 dark:text-ink-200">{c.achievements||c.description}</p>

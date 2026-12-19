@@ -8,9 +8,12 @@
  * {
  *   timeZone: 'Africa/Cairo',
  *   days: { 0: [{ start: '09:00', end: '17:00' }], 1: [...], ... }   // 0 = Sunday
- *   breaks: [{ start: '13:00', end: '13:30' }],                       // every working day
+ *   breaks: [{ start: '13:00', end: '13:30' }],                       // every working day (older saves)
  *   unavailable: [{ start: ISO, end: ISO, label? }],                  // one-off time off
  * }
+ *
+ * A day's own breaks are the gaps between its ranges: 09:00–17:00 with a break at
+ * 13:00 is stored as [09:00–13:00, 13:30–17:00]. Each day can have several.
  */
 import { DAY_MS, MINUTE_MS, defaultTimeZone, isValidTimeZone, localDates, parseClock, toMs, zonedTimeToUtc } from './time.js';
 
@@ -49,6 +52,17 @@ function cleanRanges(ranges) {
     .map((r) => ({ start: r.start, end: r.end }));
 }
 
+/** Joins ranges that touch or overlap, so a day never counts the same hour twice. */
+function mergeRanges(ranges) {
+  const out = [];
+  for (const r of ranges) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push({ ...r });
+  }
+  return out;
+}
+
 /**
  * Validates any stored/edited value into a safe availability object.
  * Unknown or malformed pieces fall back to the default instead of throwing.
@@ -61,7 +75,7 @@ export function normalizeAvailability(input) {
   const days = {};
   for (let d = 0; d < 7; d += 1) {
     const raw = src.days && Object.prototype.hasOwnProperty.call(src.days, d) ? src.days[d] : fallback.days[d];
-    days[d] = cleanRanges(raw);
+    days[d] = mergeRanges(cleanRanges(raw));
   }
   const breaks = cleanRanges(src.breaks);
   const unavailable = (Array.isArray(src.unavailable) ? src.unavailable : [])
@@ -133,6 +147,26 @@ export function subtractIntervals(free, busy) {
     result = next;
   }
   return result.filter((f) => f.end > f.start);
+}
+
+/**
+ * One weekday of a normalized availability: its first and last working minute and
+ * the breaks between them (gaps between ranges, plus older every-day breaks).
+ * @returns {{ start:number, end:number, breaks:Array<{start,end}> } | null}  null on a day off
+ */
+export function dayHours(availability, weekday) {
+  const ranges = availability.days[weekday] || [];
+  if (!ranges.length) return null;
+  const work = subtractIntervals(ranges, availability.breaks || []);
+  if (!work.length) return null;
+  const breaks = [];
+  for (let i = 1; i < work.length; i += 1) breaks.push({ start: work[i - 1].end, end: work[i].start });
+  return { start: work[0].start, end: work[work.length - 1].end, breaks };
+}
+
+/** The ranges to store for a day with these hours and breaks (all in minutes). */
+export function rangesWithBreaks(start, end, breaks = []) {
+  return subtractIntervals([{ start, end }], [...breaks].sort((a, b) => a.start - b.start));
 }
 
 /**

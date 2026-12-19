@@ -1,5 +1,5 @@
 // E2E-03 / E2E-12 / E2E-14: Dashboard, Connected Apps and the two daily goals.
-import { test, expect, login, logout, kind, settled, mainText, gate, requestUserId, userKeyOf, simulatedFeed, appNotificationsText, CORS, FEEDS } from './helpers.mjs';
+import { adminClient, ids, test, expect, login, logout, kind, settled, mainText, gate, requestUserId, userKeyOf, simulatedFeed, appNotificationsText, CORS, FEEDS } from './helpers.mjs';
 
 test('E2E-03 (negative) a Connected-App feed still loading for the Owner never reaches the next account', async ({ page }, testInfo) => {
   kind(testInfo, 'real client logic (IntegrationsContext) + SIMULATED app-feed provider response (held in flight)');
@@ -99,4 +99,29 @@ test('APPS-01 the Connected Apps page shows the account\'s own simulated feed on
   testInfo.annotations.push({ type: 'evidence', description: `feed calls: ${isolation.feedCalls.join(',')}` });
   expect(body).toContain(FEEDS.editor.marker);
   expect(body).not.toContain(FEEDS.owner.marker);
+});
+
+test('NOTIF-02 app notifications live in the top bar only, with their source, even behind many newer site ones', async ({ page }, testInfo) => {
+  kind(testInfo, 'real app + real local Supabase');
+  const admin = adminClient();
+  const user = ids().uid.owner;
+  const tag = `notif02-${Date.now()}`;
+  const row = (n, over) => ({ user_id: user, app_id: 'multispace', title: 'Newer', source_notification_id: `${tag}-${n}`, source_metadata: { kind: 'task_assigned', task_title: `Newer ${n}` }, created_at: new Date(Date.now() - n * 1000).toISOString(), ...over });
+  const { error } = await admin.from('app_notifications').insert([
+    ...Array.from({ length: 25 }, (_, n) => row(n)),
+    row(99, { app_id: 'youtube', title: 'Older video', body: 'New video from Test Channel', source_metadata: {}, created_at: new Date(Date.now() - 3_600_000).toISOString() }),
+  ]);
+  expect(error).toBeNull();
+  try {
+    await login(page, 'owner');
+    await settled(page);
+    await expect(page.locator('main').getByRole('heading', { name: 'Quick launch' })).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: /notifications/i })).toHaveCount(0);
+    const text = await appNotificationsText(page);
+    expect(text).toContain('Older video');
+    expect(text).toContain('New video from Test Channel');
+    await page.screenshot({ path: testInfo.outputPath('apps-tab.png') });
+  } finally {
+    await admin.from('app_notifications').delete().like('source_notification_id', `${tag}-%`);
+  }
 });

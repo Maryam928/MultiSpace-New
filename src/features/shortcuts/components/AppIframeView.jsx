@@ -145,7 +145,7 @@ export default function AppIframeView({
             <button
               type="button"
               onClick={handleOpenNewWindow}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1 font-semibold text-white transition hover:bg-brand-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1 font-semibold text-on-brand transition hover:bg-brand-700"
             >
               <ExternalLink className="size-3" />
               {isAr ? 'فتح في نافذة جديدة' : 'Open in New Window'}
@@ -257,7 +257,7 @@ export default function AppIframeView({
             <button
               type="button"
               onClick={handleOpenNewWindow}
-              className="inline-flex items-center gap-2 rounded-2xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-brand-700 active:scale-95"
+              className="inline-flex items-center gap-2 rounded-2xl bg-brand-600 px-6 py-3 text-sm font-bold text-on-brand shadow-soft transition hover:bg-brand-700 active:scale-95"
             >
               <ExternalLink className="size-4" />
               {isAr ? 'فتح في نافذة جديدة' : 'Open in New Window'}

@@ -21,11 +21,15 @@ import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { useFocus } from '../contexts/FocusContext';
 import { OnboardingWelcome, GettingStarted } from '../features/onboarding/Onboarding';
-import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, updateMyTaskAssignment } from '../services/tasks.service';
+import { createTask, updateTask, deleteTask, softDeleteTask, restoreTask, friendlyTaskError, taskErrorMessage, updateMyTaskAssignment } from '../services/tasks.service';
 import { hasAssignees, isTaskAssignee, myActiveTasks, personalTaskView } from '../lib/taskAssignees';
 import { formatBytes, formatMinutes, formatRelative } from '../utils/format';
 import { listImportantEvents, listEventPrepLinks } from '../services/importantEvents.service';
 import { listPinnedBlocks } from '../services/planningLinks.service';
+import EventCard, { eventFormatters } from '../features/scheduler/components/EventCard';
+import { splitEvents } from '../features/scheduler/eventsBoard';
+import { groupPrepLinks, loadAvailability, normalizeAvailability, summarizePreparation } from '../lib/planning';
+import { withoutSpaces } from '../lib/spacePreferences';
 import {
   activityDayKeys,
   buildTodayAgenda,
@@ -66,7 +70,7 @@ export default function DashboardPage() {
   const [quickApps, setQuickApps] = useState([]);
   const { user, displayName } = useAuth();
   // globalTasks leaves out this person's isolated Spaces (they stay usable inside the Space).
-  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, refreshWorkspaces, loading: spacesLoading, dataUserId } = useWorkspaces();
+  const { workspaces, globalTasks: realTasks, files: allFiles, isolatedIds, planningExcludedIds, refreshWorkspaces, loading: spacesLoading, dataUserId } = useWorkspaces();
   // Isolated Spaces stay out of this person's Dashboard (files too).
   const realFiles = useMemo(
     () => allFiles.filter((file) => !file.workspace_id || !isolatedIds.has(String(file.workspace_id))),
@@ -108,7 +112,7 @@ export default function DashboardPage() {
   };
 
   // ── Today's calendar: important events, pinned blocks, prep links ────
-  const [agendaSource, setAgendaSource] = useState({ events: [], pinnedBlocks: [], prepLinks: [] });
+  const [agendaSource, setAgendaSource] = useState({ events: [], pinnedBlocks: [], prepLinks: [], eventsReady: false });
   useEffect(() => {
     if (!user?.id) return undefined;
     let cancelled = false;
@@ -118,6 +122,7 @@ export default function DashboardPage() {
         events: ev?.error ? [] : (ev?.data || []),
         pinnedBlocks: pins?.error ? [] : (pins?.data || []),
         prepLinks: links?.error ? [] : (links?.data || []),
+        eventsReady: !ev?.error,
       });
     }).catch(() => {});
     return () => { cancelled = true; };
@@ -159,10 +164,12 @@ export default function DashboardPage() {
         arrivalAt: data.arrivalAt,
         assigneeIds: data.assigneeIds,
         myAssignment: data.myAssignment,
+        base: data.base,
+        overwrite: data.overwrite,
       });
       if (apiErr) {
         const friendly = friendlyTaskError(apiErr);
-        toast({ title: t('ui.could_not_update_task'), description: friendly.message, type: 'error' });
+        toast({ title: t('ui.could_not_update_task'), description: taskErrorMessage(friendly, t), type: 'error' });
         return { error: friendly, reported: true };
       }
       await refreshWorkspaces(true);
@@ -190,10 +197,11 @@ export default function DashboardPage() {
       arrivalAt: data.arrivalAt,
       assigneeIds: data.assigneeIds,
       myAssignment: data.myAssignment,
+      requestId: data.requestId,
     });
     if (apiErr) {
       const friendly = friendlyTaskError(apiErr);
-      toast({ title: t('ui.could_not_create_task'), description: friendly.message, type: 'error' });
+      toast({ title: t('ui.could_not_create_task'), description: taskErrorMessage(friendly, t), type: 'error' });
       return { error: friendly, reported: true };
     }
     await refreshWorkspaces(true);
@@ -235,7 +243,11 @@ export default function DashboardPage() {
       action: {
         label: t('ui.undo'),
         onClick: async () => {
-          await restoreTask(task.id, user.id);
+          const { error: restoreError } = await restoreTask(task.id, user.id);
+          if (restoreError) {
+            toast({ title: t('ui.could_not_restore_task'), description: restoreError.message, type: 'error' });
+            return;
+          }
           await refreshWorkspaces(true);
           toast({ title: t('ui.task_restored'), type: 'success' });
         },
@@ -290,6 +302,16 @@ export default function DashboardPage() {
     now: nowDate,
   });
   const calendarItems = agenda.slice(0, 5);
+  // The next event, exactly as the Events section lists it (isolated and suspended Spaces
+  // stay out), with the person's own part of its preparation tasks.
+  const scheduleTz = normalizeAvailability(loadAvailability(user?.id)).timeZone;
+  const nextEvent = splitEvents(withoutSpaces(agendaSource.events, planningExcludedIds), nowDate.getTime()).coming[0] || null;
+  const nextEventPrep = nextEvent && (() => {
+    const mine = realTasks.flatMap((task) => personalTaskView(task, user?.id) || []);
+    const prep = summarizePreparation(nextEvent, mine, groupPrepLinks(agendaSource.prepLinks).get(String(nextEvent.id)) || [], null, nowDate.getTime());
+    // Whether the time is enough needs the whole plan, which only the schedule works out.
+    return prep.state === 'at_risk' ? { ...prep, state: 'on_track' } : prep;
+  })();
 
   const ar = lang === 'ar';
   const rhythm = activityData.slice(-7);
@@ -340,7 +362,7 @@ export default function DashboardPage() {
       <section className="dashboard-hero relative isolate min-h-[244px] overflow-hidden rounded-2xl px-7 py-8 text-white sm:px-8">
         <img src={`${import.meta.env.BASE_URL}multispace-orbit.svg`} alt="" className="dashboard-orbit pointer-events-none absolute end-0 top-0 h-[180px] w-[315px] max-w-none opacity-55 sm:h-[250px] sm:w-[530px] sm:opacity-100" />
         <div className="ms-stagger relative z-10 max-w-2xl">
-          <p className="text-[11px] font-semibold text-[#dfcffa]">{dateLabel}</p>
+          <p className="text-[11px] font-semibold text-white/75">{dateLabel}</p>
           <h1 className="mt-4 flex flex-wrap items-baseline gap-x-4 text-4xl font-bold leading-[1.05] tracking-[-0.045em] sm:text-[50px]">
             {greeting(t)}, <span className="dashboard-hero-name">{firstName}</span>
           </h1>
@@ -423,7 +445,7 @@ export default function DashboardPage() {
             <button
               key="save-goal"
               type="submit"
-              className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg bg-brand-600 text-white transition hover:bg-brand-700 dark:bg-brand-500"
+              className="absolute end-2 top-2 grid size-7 place-items-center rounded-lg bg-brand-600 text-on-brand transition hover:bg-brand-700 dark:bg-brand-500"
               aria-label={ar ? 'حفظ الهدف' : 'Save goal'}
               title={ar ? 'حفظ الهدف' : 'Save goal'}
             >
@@ -499,7 +521,7 @@ export default function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => { if (canAct) setActiveTask(task); navigate('/app/focus'); }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-[12.5px] font-semibold text-white transition hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-[12.5px] font-semibold text-on-brand transition hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400"
                     >
                       <Play className="size-3 fill-current rtl:rotate-180" />{ar ? 'بدء التركيز عليها' : 'Focus on it'}
                     </button>
@@ -579,11 +601,33 @@ export default function DashboardPage() {
         </DashCard>
 
         <div className="flex min-w-0 flex-col gap-4">
+        {agendaSource.eventsReady && (
+          <DashCard
+            title={ar ? 'الحدث القادم' : 'Next event'}
+            action={<Link to="/app/schedule/events" className="ms-dash-link">{t('schedule.events.all')}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
+          >
+            {nextEvent ? (
+              <EventCard
+                className="h-auto rounded-none border-0 hover:bg-ink-50 hover:shadow-none dark:hover:bg-ink-800/50"
+                to="/app/schedule/events"
+                event={nextEvent}
+                prep={nextEventPrep}
+                now={nowDate.getTime()}
+                tz={scheduleTz}
+                fmt={eventFormatters(ar ? 'ar-EG-u-nu-latn' : 'en-US', scheduleTz)}
+                spaceName={nextEvent.workspace_id ? workspaces.find((w) => w.id === nextEvent.workspace_id)?.name || '' : t('schedule.event.personal')}
+                t={t}
+              />
+            ) : (
+              <p className="px-5 py-4 text-[13px] text-ink-500 dark:text-ink-400">{t('schedule.board.noneComing')}</p>
+            )}
+          </DashCard>
+        )}
         <DashCard
           title={ar ? 'جدول اليوم' : 'Today’s schedule'}
           subtitle={dateLabel}
           grow
-          action={<Link to="/app/tasks?view=schedule" className="ms-dash-link">{ar ? 'الجدول' : 'Schedule'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
+          action={<Link to="/app/schedule" className="ms-dash-link">{ar ? 'الجدول' : 'Schedule'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
           footer={miaSpace ? (
             <Link to="/app/mia?space=all" className="flex items-center gap-2 px-5 py-3 text-xs font-medium text-brand-700 transition hover:bg-brand-50/60 dark:text-brand-200 dark:hover:bg-brand-500/10">
               <Sparkles className="size-4" /><span className="flex-1">{ar ? 'طلب تخطيط باقي اليوم من المساعد' : 'Ask MIA to plan the rest of your day'}</span><ArrowRight className="size-4 rtl:rotate-180" />
@@ -616,7 +660,7 @@ export default function DashboardPage() {
               return (
                 <li key={`${item.kind}:${item.id}`}>
                   {item.kind === 'event'
-                    ? <Link to="/app/tasks?view=schedule" className="flex items-start gap-3 rounded-lg text-start">{inner}</Link>
+                    ? <Link to="/app/schedule/events" className="flex items-start gap-3 rounded-lg text-start">{inner}</Link>
                     : <button type="button" onClick={() => setSelected(task)} className="flex w-full items-start gap-3 rounded-lg text-start">{inner}</button>}
                 </li>
               );

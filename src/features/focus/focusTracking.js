@@ -456,6 +456,8 @@ export function selectFocusPreset(state, nextPreset, nextCustomMin, nowMs = Date
  * - Linking a task alone NEVER changes its status (stays To Do until Start is pressed).
  * - If a previous task had an active focus session, finalizes & deducts its elapsed time
  *   before associating the timer with the newly selected task (reset to fresh focus phase).
+ * - A focus session started without a task keeps its key when a task is chosen: it stays
+ *   ONE session, and all of its time goes to that task (a new key would log it twice).
  */
 export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
   const nextTaskId = nextTask?.id !== undefined && nextTask?.id !== null ? String(nextTask.id) : null;
@@ -474,6 +476,7 @@ export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'switched', elapsed, nowMs);
   const focusSec = getPresetDurationSeconds(state.preset, 'focus', state.customMinutes);
+  const continuesSession = state.phase === 'focus' && !state.activeTaskId && Boolean(state.sessionKey);
 
   return {
     state: {
@@ -485,12 +488,15 @@ export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
       startedAtMs: finalizedFocus ? null : state.startedAtMs,
       accumulatedPhaseSec: finalizedFocus ? 0 : state.accumulatedPhaseSec,
       checkpointFlushedSec: 0,
-      sessionKey: null,
-      sessionStartedAt: null,
+      sessionKey: continuesSession ? state.sessionKey : null,
+      sessionStartedAt: continuesSession ? state.sessionStartedAt : null,
       activeTaskId: nextTaskId,
       activeTaskSnapshot: nextSnapshot,
     },
-    statusTransition: null,
+    // The timer is already running on it: same status as pressing Start.
+    statusTransition: continuesSession && state.running && nextTaskId
+      ? { taskId: nextTaskId, status: 'in_progress' }
+      : null,
     pauseCheckpoint: null,
     finalizedFocus,
     completedSession: null,
@@ -618,8 +624,8 @@ export function applyFocusCheckpointToTask(task, deltaSeconds) {
  * - Increments `focus_seconds`, deducts whole elapsed minutes from `estimated_minutes`
  *   (clamped >= 0), preserves `original_estimated_minutes`, and sets status:
  *   - preserves manual `'done'` / `'cancelled'`
- *   - `'done'` when `newEstimated === 0`
- *   - `'todo'` when `newEstimated > 0`
+ *   - `'done'` when this session uses up the estimate
+ *   - `'todo'` otherwise (a task with no estimate is never completed by the timer)
  */
 export function applyFinalizedFocusToTask(task, finalizedFocus, processedKeys = null) {
   if (!task || !finalizedFocus) {
@@ -643,13 +649,8 @@ export function applyFinalizedFocusToTask(task, finalizedFocus, processedKeys = 
     let nextStatus = task.status === 'canceled' ? 'cancelled' : (task.status || 'todo');
     let nextCompletedAt = task.completed_at || null;
     if (nextStatus !== 'done' && nextStatus !== 'cancelled') {
-      if (currentEst <= 0) {
-        nextStatus = 'done';
-        nextCompletedAt = nextCompletedAt || finalizedFocus.endedAt || new Date().toISOString();
-      } else {
-        nextStatus = 'todo';
-        nextCompletedAt = null;
-      }
+      nextStatus = 'todo';
+      nextCompletedAt = null;
     }
     return {
       task: {
@@ -681,7 +682,7 @@ export function applyFinalizedFocusToTask(task, finalizedFocus, processedKeys = 
   let nextStatus = task.status === 'canceled' ? 'cancelled' : (task.status || 'todo');
   let nextCompletedAt = task.completed_at || null;
   if (nextStatus !== 'done' && nextStatus !== 'cancelled') {
-    if (nextEstimated <= 0) {
+    if (nextEstimated <= 0 && currentEst > 0) {
       nextStatus = 'done';
       nextCompletedAt = nextCompletedAt || finalizedFocus.endedAt || new Date().toISOString();
     } else {

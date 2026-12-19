@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { CalendarClock, ExternalLink, Info, MoveRight, Pencil, Pin, PinOff, Target, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
+import Avatar from '../../../components/ui/Avatar';
 import Button from '../../../components/ui/Button';
 import { Input, Select } from '../../../components/ui/FormControls';
-import { MINUTE_MS, toMs } from '../../../lib/planning';
+import { MINUTE_MS, defaultTimeZone, fromZonedInput, toMs, toZonedInput } from '../../../lib/planning';
 import { cn } from '../../../utils/cn';
 
 const STATUSES = ['todo', 'in_progress', 'done', 'cancelled'];
-
-const toLocalInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 /**
  * Schedule details of one task: planned sessions, remaining work, the event it
@@ -24,6 +23,7 @@ export default function ScheduledTaskModal({
   canAssignToMe = false,
   assignedToMe = false,
   canRemoveMyAssignment = false,
+  people = [],
   pinsAvailable,
   now,
   getSpace,
@@ -40,6 +40,7 @@ export default function ScheduledTaskModal({
   onMove,
   dateFmt,
   timeFmt,
+  timeZone = defaultTimeZone(),
   dur,
   t,
 }) {
@@ -57,19 +58,19 @@ export default function ScheduledTaskModal({
 
   const move = async (e) => {
     e.preventDefault();
-    const start = new Date(moveAt).getTime();
+    const start = fromZonedInput(moveAt, timeZone);
     const minutes = Number(moveMinutes || Math.min(remaining, 60));
-    if (!moveAt || Number.isNaN(start)) return setMoveError(t('schedule.task.move.errorStart'));
+    if (start === null) return setMoveError(t('schedule.task.move.errorStart'));
     if (start < now) return setMoveError(t('schedule.task.move.errorPast'));
-    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 720) return setMoveError(t('schedule.task.move.errorMinutes'));
+    if (!Number.isInteger(minutes) || minutes < Math.min(5, remaining) || minutes > 720) return setMoveError(t('schedule.task.move.errorMinutes'));
     setMoveError('');
     setBusy(true);
     const res = await onMove({ taskId: String(task.id), workspaceId: task.workspace_id, start: new Date(start).toISOString(), end: new Date(start + minutes * MINUTE_MS).toISOString() });
     setBusy(false);
-    if (!res?.error) {
-      setMoveAt('');
-      setMoveMinutes('');
-    }
+    if (res?.error) return setMoveError(res.error.message);
+    setMoveAt('');
+    setMoveMinutes('');
+    return undefined;
   };
 
   const updateAssignment = async (remove = false) => {
@@ -116,6 +117,20 @@ export default function ScheduledTaskModal({
       }
     >
       <div className="space-y-5">
+        {people.length > 1 && (
+          <section>
+            <h3 className="mb-2 text-sm font-semibold text-ink-900 dark:text-white">{t('tasks.assignees.label')}</h3>
+            <ul className="flex flex-wrap gap-2">
+              {people.map((person) => (
+                <li key={person.id} className="flex items-center gap-2 rounded-full bg-ink-50 py-1 ps-1 pe-3 text-xs dark:bg-ink-800">
+                  <Avatar name={person.name} src={person.avatar} size="sm" className="!size-6 !text-[9px]" />
+                  <span dir="auto" className="font-medium text-ink-800 dark:text-ink-100">{person.name}</span>
+                  <span className="text-ink-500 dark:text-ink-400">{t(`tasks.status.${person.status}`)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {canAssignToMe && (!assignedToMe || canRemoveMyAssignment) && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-50/70 px-3 py-2.5 dark:bg-brand-500/10">
             <p className="text-xs text-ink-600 dark:text-ink-300">
@@ -219,7 +234,7 @@ export default function ScheduledTaskModal({
           <form onSubmit={move} className={cn('space-y-2 rounded-xl bg-ink-50 p-3 dark:bg-ink-800/50')}>
             <p className="text-sm font-medium text-ink-800 dark:text-ink-100">{t('schedule.task.move.title')}</p>
             <div className="grid gap-2 sm:grid-cols-[1fr_7rem_auto] sm:items-center">
-              <Input aria-label={t('schedule.task.move.start')} type="datetime-local" min={toLocalInput(now)} value={moveAt} onChange={(e) => setMoveAt(e.target.value)} />
+              <Input aria-label={t('schedule.task.move.start')} type="datetime-local" min={toZonedInput(now, timeZone)} value={moveAt} onChange={(e) => setMoveAt(e.target.value)} />
               <Input aria-label={t('schedule.task.move.minutes')} type="number" min="5" max="720" step="5" placeholder={String(Math.min(remaining, 60))} value={moveMinutes} onChange={(e) => setMoveMinutes(e.target.value)} />
               <Button type="submit" size="sm" variant="secondary" icon={MoveRight} loading={busy}>{t('schedule.task.move.submit')}</Button>
             </div>

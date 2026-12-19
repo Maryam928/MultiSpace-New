@@ -69,7 +69,7 @@ export default function FileUploadModal({
 
     const validation = validateFile(file);
     if (!validation.valid) {
-      setError(validation.error);
+      setError(validation.code === 'empty' ? t('files.err.empty') : validation.error);
       setSelectedFile(null);
       return;
     }

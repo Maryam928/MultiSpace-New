@@ -89,7 +89,8 @@ export const THEME_PRESETS = [
     taglineAr: 'فحمي مع بلاتيني',
     accent: 'slate',
     mode: 'dark',
-    primaryColor: '#6b6870',
+    primaryColor: '#454e5b',
+    accentColor: '#B8C0CC',
     bgColor: '#242327',
   },
   {
@@ -156,7 +157,8 @@ export const THEME_PRESETS = [
     taglineAr: 'نبيتي عميق مع وردي هادئ',
     accent: 'coral',
     mode: 'light',
-    primaryColor: '#8b1a4a',
+    primaryColor: '#902558',
+    accentColor: '#D88BA8',
     bgColor: '#fbf3f6',
   },
   {
@@ -167,7 +169,8 @@ export const THEME_PRESETS = [
     taglineAr: 'برقوقي غامق مع ليلكي هادئ',
     accent: 'violet',
     mode: 'light',
-    primaryColor: '#6e2a8a',
+    primaryColor: '#7e2d92',
+    accentColor: '#C985DB',
     bgColor: '#f8f4fa',
   },
   {
@@ -178,7 +181,8 @@ export const THEME_PRESETS = [
     taglineAr: 'بترولي هادئ مع رمادي ضبابي',
     accent: 'teal',
     mode: 'light',
-    primaryColor: '#0f6e80',
+    primaryColor: '#036b6e',
+    accentColor: '#72D3D6',
     bgColor: '#f1f7f8',
   },
   {
@@ -189,7 +193,8 @@ export const THEME_PRESETS = [
     taglineAr: 'كحلي غامق مع أبيض ورقي',
     accent: 'indigo',
     mode: 'light',
-    primaryColor: '#1e3470',
+    primaryColor: '#044175',
+    accentColor: '#91BCEB',
     bgColor: '#f4f6fb',
   },
   {
@@ -222,7 +227,8 @@ export const THEME_PRESETS = [
     taglineAr: 'أسود صافي مع أبيض',
     accent: 'slate',
     mode: 'dark',
-    primaryColor: '#18181b',
+    primaryColor: '#121110',
+    accentColor: '#C9B99A',
     bgColor: '#f5f5f5',
   },
   {
@@ -233,7 +239,8 @@ export const THEME_PRESETS = [
     taglineAr: 'فحمي غامق مع لمسة نعناع',
     accent: 'emerald',
     mode: 'light',
-    primaryColor: '#2f8f74',
+    primaryColor: '#1d7450',
+    accentColor: '#86D8AE',
     bgColor: '#f3f6f5',
   },
   {
@@ -266,7 +273,8 @@ export const THEME_PRESETS = [
     taglineAr: 'ليلكي هادئ مع بنفسجي',
     accent: 'violet',
     mode: 'light',
-    primaryColor: '#6246cf',
+    primaryColor: '#6f41c1',
+    accentColor: '#B9A0FF',
     bgColor: '#f8f7fb',
   },
   {
@@ -470,9 +478,14 @@ export function ThemeProvider({ children }) {
     }
   }, [preset, markSwitching]);
 
+  // Set by AccountPreferencesProvider while somebody is signed in.
+  const saveRef = useRef(null);
+  const setSaveHandler = useCallback((handler) => { saveRef.current = handler; }, []);
+
   const setTheme = useCallback((next) => {
     setThemeState(next);
     try { localStorage.setItem(STORAGE_KEY, next); } catch {}
+    saveRef.current?.({ theme: next });
   }, []);
 
   const setAccent = useCallback((next) => {
@@ -481,16 +494,30 @@ export function ThemeProvider({ children }) {
     try { localStorage.setItem(ACCENT_KEY, next); } catch {}
   }, []);
 
-  const applyPreset = useCallback((presetId) => {
+  const showPreset = useCallback((presetId) => {
     const found = THEME_PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
+    if (!found) return false;
     setPresetState(found.id);
     setAccentState(found.accent);
     try {
       localStorage.setItem(PRESET_KEY, found.id);
       localStorage.setItem(ACCENT_KEY, found.accent);
     } catch {}
+    return true;
   }, []);
+
+  const applyPreset = useCallback((presetId) => {
+    if (showPreset(presetId)) saveRef.current?.({ preset: presetId });
+  }, [showPreset]);
+
+  // The signed-in account's own choice: shown, but not saved back.
+  const loadAppearance = useCallback(({ theme: nextTheme, preset: nextPreset }) => {
+    if (['light', 'dark', 'system'].includes(nextTheme)) {
+      setThemeState(nextTheme);
+      try { localStorage.setItem(STORAGE_KEY, nextTheme); } catch {}
+    }
+    if (nextPreset) showPreset(GALLERY_SET.has(nextPreset) ? nextPreset : RETIRED_PRESETS[nextPreset] || 'lavender-haze');
+  }, [showPreset]);
 
   const toggleTheme = useCallback(() => {
     setTheme(resolved === 'dark' ? 'light' : 'dark');
@@ -507,8 +534,10 @@ export function ThemeProvider({ children }) {
       preset,
       applyPreset,
       presets: THEME_GALLERY_PRESETS,
+      loadAppearance,
+      setSaveHandler,
     }),
-    [theme, resolved, setTheme, toggleTheme, accent, setAccent, preset, applyPreset],
+    [theme, resolved, setTheme, toggleTheme, accent, setAccent, preset, applyPreset, loadAppearance, setSaveHandler],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

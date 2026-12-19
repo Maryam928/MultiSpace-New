@@ -143,7 +143,7 @@ export default function TaskCalendar({ tasks = [], onSelect, showSpace = false, 
               <span
                 className={cn(
                   'mb-1 inline-flex size-6 items-center justify-center rounded-full text-xs font-bold',
-                  isToday ? 'bg-brand-500 text-white' : 'text-ink-600 dark:text-ink-300',
+                  isToday ? 'bg-brand-500 text-on-brand' : 'text-ink-600 dark:text-ink-300',
                 )}
               >
                 {d.getDate()}

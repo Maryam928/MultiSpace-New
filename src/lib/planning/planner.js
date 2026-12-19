@@ -167,6 +167,10 @@ export function buildPlan(tasks = [], options = {}) {
     if (deadline !== null && deadline < now) {
       warnings.push({ type: 'overdue', taskId: id, deadline: iso(deadline) });
     }
+    // Preparing for an event means being done before it, whatever the task's own deadline says.
+    if (prepOf.has(id) && deadline !== null && deadline > prepOf.get(id).cutoff) {
+      warnings.push({ type: 'prep_deadline_after_event', taskId: id, eventId: prepOf.get(id).eventId, deadline: iso(deadline), cutoff: iso(prepOf.get(id).cutoff) });
+    }
     if (unfinalizedFocusTaskId !== null && String(unfinalizedFocusTaskId) === id) {
       results.push({ ...base, outcome: 'deferred_focus', scheduledMinutes: 0, remainingMinutes: null, blocks: [] });
       continue;
@@ -253,7 +257,8 @@ export function buildPlan(tasks = [], options = {}) {
   // 4a) Pinned blocks: the user fixed this time themselves, so it is used as-is
   //     (even outside working hours). Conflicts are reported, never silently moved.
   const fixedByTask = new Map();
-  const busyList = (options.busy || []).map((x) => ({ start: toMs(x.start), end: toMs(x.end) })).filter((x) => x.start !== null && x.end !== null);
+  const busyList = (options.busy || []).map((x) => ({ start: toMs(x.start), end: toMs(x.end), kind: x.source === 'important_event' ? 'event' : 'busy', title: x.inScope === false ? '' : x.title || '' })).filter((x) => x.start !== null && x.end !== null);
+  const fixedTimes = []; // pins already placed
   const pins = (Array.isArray(options.pinnedBlocks) ? options.pinnedBlocks : [])
     .map((p) => ({ id: p.id ?? null, taskId: String(p.task_id ?? p.taskId ?? ''), start: toMs(p.starts_at ?? p.start), end: toMs(p.ends_at ?? p.end) }))
     .filter((p) => p.start !== null && p.end !== null && p.end > now && p.end > p.start)
@@ -274,9 +279,12 @@ export function buildPlan(tasks = [], options = {}) {
       warnings.push({ type: 'pinned_after_event', taskId: c.base.taskId, pinId: pin.id, eventId: c.base.prepEventId });
       continue;
     }
-    if (busyList.some((x) => x.start < end && x.end > start)) {
-      warnings.push({ type: 'pinned_conflict', taskId: c.base.taskId, pinId: pin.id, start: iso(start) });
+    // Fixed events and busy time first, then another time the user fixed.
+    const clash = busyList.find((x) => x.start < end && x.end > start) || fixedTimes.find((x) => x.start < end && x.end > start);
+    if (clash) {
+      warnings.push({ type: 'pinned_conflict', taskId: c.base.taskId, pinId: pin.id, start: iso(start), with: clash.kind, withTitle: clash.title || '', withTaskId: clash.taskId ?? null });
     }
+    fixedTimes.push({ start, end, kind: 'task', taskId: c.base.taskId });
     if (start < c.earliestStart) {
       warnings.push({ type: 'pinned_before_available', taskId: c.base.taskId, pinId: pin.id, start: iso(start) });
     }
@@ -445,6 +453,9 @@ export function buildPlan(tasks = [], options = {}) {
     const unknown = open.filter((p) => !byId.has(p) || finished.get(p) == null);
     const fixed = fixedByTask.get(c.base.taskId) || [];
     if (unknown.length) {
+      for (const x of fixed) {
+        if (x.pinned) warnings.push({ type: 'pinned_before_prerequisite', taskId: c.base.taskId, pinId: x.pinId, prerequisiteId: unknown[0], finishAt: null });
+      }
       finish(c, { taskBlocks: fixed, left: c.remaining - fixed.reduce((sum, x) => sum + x.minutes, 0) }, unknown);
       continue;
     }
@@ -452,7 +463,8 @@ export function buildPlan(tasks = [], options = {}) {
     const outcome = allocate(c, notBefore);
     for (const x of outcome.taskBlocks) {
       if (x.pinned && toMs(x.start) < notBefore) {
-        warnings.push({ type: 'pinned_before_prerequisite', taskId: c.base.taskId, pinId: x.pinId });
+        const last = open.find((p) => finished.get(p) === notBefore);
+        warnings.push({ type: 'pinned_before_prerequisite', taskId: c.base.taskId, pinId: x.pinId, prerequisiteId: last ?? null, finishAt: iso(notBefore) });
       }
     }
     finish(c, outcome);

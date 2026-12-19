@@ -5,6 +5,7 @@
  * file metadata, and optional task integration.
  */
 import { supabase } from '../lib/supabase';
+import { fetchAllPages } from '../lib/fetchAllPages';
 import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs, setOwnerSharedItemVisibility, isMissingSharedVisibilitySupport } from './hiddenItems.service';
 import { createTask } from './tasks.service';
 import { isSpaceSuspendedError } from './spacePreferences.service';
@@ -65,6 +66,8 @@ const FILE_COLUMNS =
 export function validateFile(file) {
   if (!file) return { valid: false, error: 'No file provided.' };
 
+  if (!file.size) return { valid: false, code: 'empty', error: 'This file is empty (0 bytes).' };
+
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
       valid: false,
@@ -118,13 +121,13 @@ export function generateStoragePath(userId, workspaceId, filename) {
 
 export async function getFilesForWorkspace(workspaceId) {
   if (!supabase || !workspaceId) return { data: [], error: null };
-  let query = supabase
+  const res = await fetchAllPages((from, to) => supabase
     .from('files')
     .select(FILE_COLUMNS)
     .eq('workspace_id', workspaceId)
-    .order('created_at', { ascending: false });
-
-  const res = await query;
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to));
 
   // Fallback in case newly added columns aren't in older DB rows
   if (res.error && res.error.message?.includes('column')) {
@@ -140,10 +143,12 @@ export async function getFilesForWorkspace(workspaceId) {
 
 export async function getAllFilesForUser(userId) {
   if (!supabase || !userId) return { data: [], error: null };
-  const res = await supabase
+  const res = await fetchAllPages((from, to) => supabase
     .from('files')
     .select(FILE_COLUMNS)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to));
 
   if (res.error && res.error.message?.includes('column')) {
     return supabase
@@ -269,10 +274,12 @@ export async function uploadFile({
 
   const createdFile = dbResult.data;
 
-  // 5. Optional Task Conversion/Creation
+  // 5. Optional Task Conversion/Creation. The file is already saved, so a problem here is
+  // returned as `linkError` next to the file, never hidden.
+  let linkError = null;
   if (createLinkedTask) {
     try {
-      const taskRes = await createTask({
+      const taskRes = await createTaskForFile(createdFile.id, userId, {
         userId,
         workspaceId,
         title: (title || file.name).trim(),
@@ -283,20 +290,29 @@ export async function uploadFile({
         deadline,
       });
 
-      if (taskRes.data?.id) {
-        // Link task ID to file
-        await supabase
-          .from('files')
-          .update({ linked_task_id: taskRes.data.id })
-          .eq('id', createdFile.id);
-        createdFile.linked_task_id = taskRes.data.id;
-      }
-    } catch {
-      // Non-fatal if task creation had minor issue
+      if (taskRes.error) linkError = taskRes.error;
+      else createdFile.linked_task_id = taskRes.data.id;
+    } catch (err) {
+      linkError = err;
     }
   }
 
-  return { data: createdFile, error: null };
+  return { data: createdFile, error: null, linkError };
+}
+
+/** Creates a task and links the file to it. If the link fails the new task is removed again. */
+async function createTaskForFile(fileId, userId, task) {
+  const created = await createTask({ userId, ...task });
+  if (created.error || !created.data?.id) return { data: null, error: created.error || new Error('The task was not created.') };
+  const linked = await updateFileMetadata(fileId, userId, { linkedTaskId: created.data.id });
+  if (!linked.error) return { data: created.data, error: null };
+  const undone = await supabase.from('tasks').delete().eq('id', created.data.id);
+  return {
+    data: null,
+    error: new Error(undone.error
+      ? `The task “${created.data.title}” was created, but the file could not be linked to it.`
+      : 'The file could not be linked to a task, so the task was not kept. Please try again.'),
+  };
 }
 
 /**
@@ -429,8 +445,7 @@ export async function convertFileToTask({ file, userId, workspaceId, status, pri
     return { data: null, error: new Error('Choose a task status and priority before converting this file.') };
   }
 
-  const { data: task, error: taskErr } = await createTask({
-    userId,
+  return createTaskForFile(file.id, userId, {
     workspaceId,
     title: (file.title || file.name || file.file_name).trim(),
     description: file.personal_note || file.personalNote
@@ -441,13 +456,6 @@ export async function convertFileToTask({ file, userId, workspaceId, status, pri
     estimatedMinutes: 30,
     deadline: new Date(deadlineMs).toISOString(),
   });
-
-  if (taskErr) return { data: null, error: taskErr };
-
-  // Update file record with linked_task_id
-  await updateFileMetadata(file.id, userId, { linkedTaskId: task.id });
-
-  return { data: task, error: null };
 }
 
 // ── Folders ─────────────────────────────────────────────────────────────────

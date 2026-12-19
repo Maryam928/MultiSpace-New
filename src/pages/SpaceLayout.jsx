@@ -85,7 +85,7 @@ export default function SpaceLayout() {
         action={
           <Link
             to="/app/spaces"
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-soft hover:bg-brand-600 dark:bg-brand-600 dark:hover:bg-brand-500"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-on-brand shadow-soft hover:bg-brand-600 dark:bg-brand-600 dark:hover:bg-brand-500"
           >
             {t('spaces.backToSpaces')}
           </Link>

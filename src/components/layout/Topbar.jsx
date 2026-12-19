@@ -100,7 +100,7 @@ export default function Topbar() {
             type="button"
             disabled={quickAddDisabled}
             onClick={() => navigate(workspace ? `/app/w/${workspace.id}/tasks` : '/app/tasks', { state: { quickAddTask: true } })}
-            className="hidden h-10 items-center gap-1.5 rounded-[10px] bg-brand-600 px-4 text-[13px] font-semibold text-white transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500 disabled:opacity-100 dark:disabled:bg-ink-800 dark:disabled:text-ink-500 ms-1 lg:inline-flex"
+            className="hidden h-10 items-center gap-1.5 rounded-[10px] bg-brand-600 px-4 text-[13px] font-semibold text-on-brand transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500 disabled:opacity-100 dark:disabled:bg-ink-800 dark:disabled:text-ink-500 ms-1 lg:inline-flex"
           >
             <Plus className="size-4" /> {t('topbar.quickAdd')}
           </button>

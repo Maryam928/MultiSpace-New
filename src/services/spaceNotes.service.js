@@ -116,13 +116,26 @@ export async function createSpaceNote(workspaceId, userId, note) {
   return supabase.from('space_notes').insert({ workspace_id: workspaceId, created_by: userId, ...note }).select().single();
 }
 
-export async function updateSpaceNote(noteId, changes, workspaceId, userId) {
+/**
+ * `base` = the note's updated_at when it was opened. If somebody saved it since, nothing is
+ * written and error code 'note_conflict' is returned.
+ */
+export async function updateSpaceNote(noteId, changes, workspaceId, userId, { base = null } = {}) {
   if (!supabase) {
     const notes = readLocalNotes(workspaceId, userId).map((note) => note.id === noteId ? { ...note, ...changes } : note);
     saveLocalNotes(workspaceId, userId, notes);
     return { data: notes.find((note) => note.id === noteId), error: null };
   }
-  return supabase.from('space_notes').update(changes).eq('id', noteId).select().single();
+  if (!base) return supabase.from('space_notes').update(changes).eq('id', noteId).select().single();
+  const res = await supabase.from('space_notes').update(changes).eq('id', noteId).eq('updated_at', base).select().maybeSingle();
+  if (res.error || res.data) return res;
+  // Nothing was written: either the note changed, or it can't be edited any more.
+  const now = await supabase.from('space_notes').select('updated_at').eq('id', noteId).maybeSingle();
+  if (now.error) return { data: null, error: now.error };
+  if (now.data && new Date(now.data.updated_at).getTime() !== new Date(base).getTime()) {
+    return { data: null, error: Object.assign(new Error('Someone else changed this note after it was opened.'), { code: 'note_conflict' }) };
+  }
+  return { data: null, error: new Error(now.data ? 'You can no longer edit this note.' : 'This note was deleted.') };
 }
 
 export async function deleteSpaceNote(noteId, workspaceId, userId) {

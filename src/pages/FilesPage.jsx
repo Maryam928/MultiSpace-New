@@ -27,7 +27,7 @@ import FileDetailsModal from '../features/files/components/FileDetailsModal';
 import FileUploadModal from '../features/files/components/FileUploadModal';
 import FilePreviewModal from '../features/files/components/FilePreviewModal';
 import DeleteFileModal from '../features/files/components/DeleteFileModal';
-import { ensureHiddenLoaded, getHiddenIds } from '../services/hiddenItems.service';
+import { ensureHiddenLoaded, withoutTrashed } from '../services/hiddenItems.service';
 import TrashBinModal from '../features/files/components/TrashBinModal';
 import { fileKind } from '../features/files/components/FileTypeIcon';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
@@ -102,10 +102,8 @@ export default function FilesPage() {
         setError(res.error.message);
       } else {
         await ensureHiddenLoaded(user.id);
-        const trashIds = getHiddenIds('file');
         setFiles(
-          (res.data || [])
-            .filter((f) => !trashIds.has(f.id))
+          withoutTrashed('file', res.data)
             .map((f) => ({
               ...f,
               name: f.file_name || f.name,
@@ -264,7 +262,7 @@ export default function FilesPage() {
     if (!uploadSpaceId || spaceIsReadOnly(uploadSpaceId)) {
       return { error: new Error(t('files.noUpload')) };
     }
-    const { data: created, error: uploadErr } = await uploadFile({
+    const { data: created, error: uploadErr, linkError } = await uploadFile({
       ...uploadPayload,
       userId: user.id,
       // Upload into the folder that is open (only when it belongs to the same space).
@@ -284,6 +282,10 @@ export default function FilesPage() {
     };
 
     setFiles((prev) => [normalized, ...prev]);
+    if (linkError) {
+      toast({ title: t('files.toast.linkFailed'), description: t('files.toast.linkFailedHint'), type: 'error' });
+      return { data: normalized, error: null };
+    }
     toast({
       title: t('files.toast.uploaded'),
       description: t('files.toast.uploadedHint', { name: normalized.title || normalized.name }),
@@ -337,7 +339,11 @@ export default function FilesPage() {
       action: {
         label: t('common.undo'),
         onClick: async () => {
-          await restoreFileRecord(file.id, user?.id);
+          const { error: restoreError } = await restoreFileRecord(file.id, user?.id);
+          if (restoreError) {
+            toast({ title: t('files.toast.restoreFailed'), description: restoreError.message, type: 'error' });
+            return;
+          }
           fetchFiles();
           toast({ title: t('files.toast.restored'), type: 'success' });
         },

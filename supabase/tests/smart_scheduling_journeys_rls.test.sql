@@ -14,8 +14,8 @@ values
   ('33333333-3333-4333-8333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','phase1-m@example.invalid');
 insert into public.workspaces(id,user_id,name,type)
 values ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111','RLS Test Space','study');
-insert into public.workspace_members(workspace_id,user_id)
-values ('44444444-4444-4444-8444-444444444444','33333333-3333-4333-8333-333333333333');
+insert into public.workspace_members(workspace_id,user_id,role)
+values ('44444444-4444-4444-8444-444444444444','33333333-3333-4333-8333-333333333333','editor');
 select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',true);
 insert into public.important_events(user_id,workspace_id,title,starts_at)
 values ('11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444','Test interview',now()+interval '2 days');

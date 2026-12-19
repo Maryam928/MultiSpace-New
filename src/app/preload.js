@@ -2,7 +2,7 @@
 export function preloadAppPages() {
   const loaders = [
     () => import('../pages/DashboardPage'), () => import('../pages/MySpacesPage'), () => import('../pages/SpaceLayout'),
-    () => import('../pages/SpaceOverviewPage'), () => import('../pages/TasksPage'), () => import('../pages/FilesPage'),
+    () => import('../pages/SpaceOverviewPage'), () => import('../pages/TasksPage'), () => import('../pages/SchedulePage'), () => import('../pages/FilesPage'),
     () => import('../pages/FocusPage'), () => import('../pages/JourneyPage'), () => import('../pages/SettingsPage'),
     () => import('../pages/ResourcesPage'), () => import('../pages/ConnectedAppsPage'), () => import('../pages/CodeVaultPage'),
     () => import('../pages/SpaceExtrasPages'), () => import('../pages/ChatPage'), () => import('../pages/MiaPage'),

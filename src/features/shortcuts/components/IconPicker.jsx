@@ -34,7 +34,7 @@ import {
   GeminiIcon,
   ClaudeIcon,
 } from './BrandAppIcon';
-import { ACCENTS } from '../../../lib/constants';
+import { ACCENTS, accentKey } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 import { useT } from '../../../contexts/LanguageContext';
 
@@ -104,7 +104,7 @@ export default function IconPicker({
 }) {
   const { t } = useT();
   const IconComponent = APP_ICONS_MAP[selectedIcon] || Globe;
-  const accent = ACCENTS[selectedColor] || ACCENTS.sky;
+  const accent = ACCENTS[accentKey(selectedColor)] || ACCENTS.sky;
 
   return (
     <div className="space-y-4 rounded-2xl border border-ink-100 bg-ink-50/50 p-4 dark:border-ink-800 dark:bg-ink-850/50">

@@ -9,6 +9,7 @@ import Modal from '../components/ui/Modal';
 import { Field, Input, Switch } from '../components/ui/FormControls';
 import Alert from '../components/ui/Alert';
 import { useAuth } from '../contexts/AuthContext';
+import { useAccountPreferences } from '../contexts/AccountPreferences';
 import { useTheme } from '../contexts/ThemeContext';
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
@@ -16,6 +17,7 @@ import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { uploadProfileAvatar, removeProfileAvatar } from '../services/profile.service';
 import { getAllTasksForUser } from '../services/tasks.service';
 import { getAllFilesForUser } from '../services/files.service';
+import { ensureTrashLoaded, withoutTrashed } from '../services/hiddenItems.service';
 import { getAllAppsForUser } from '../services/connectedApps.service';
 import { deleteWorkspace } from '../services/workspaces.service';
 import { exportUserReportPdf } from '../utils/exportPdf';
@@ -24,17 +26,6 @@ import { DISPLAY_NAME_MAX, validateDisplayName } from '../lib/validation';
 import { cn } from '../utils/cn';
 import MemorySettingsCard from '../features/mia/MemorySettingsCard';
 import DeleteAccountCard from '../features/account/DeleteAccountCard';
-
-const NOTIF_STORAGE_KEY = 'ms-notifications';
-const DEFAULT_NOTIF_PREFS = { deadlines: true, storage: true, weekly: false };
-
-function readNotifPrefs() {
-  try {
-    const raw = localStorage.getItem(NOTIF_STORAGE_KEY);
-    if (raw) return { ...DEFAULT_NOTIF_PREFS, ...JSON.parse(raw) };
-  } catch {}
-  return DEFAULT_NOTIF_PREFS;
-}
 
 export default function SettingsPage() {
   const { theme, setTheme, preset, applyPreset, presets } = useTheme();
@@ -52,8 +43,8 @@ export default function SettingsPage() {
   const [avatarUploading, setAvatarUploading] = useState(false);
   const fileInputRef = useRef(null);
 
-  /* ── Notification prefs (persisted in localStorage) ── */
-  const [notifPrefs, setNotifPrefs] = useState(readNotifPrefs);
+  /* ── Notification prefs (saved in the account) ── */
+  const { notifications: notifPrefs, setNotifications } = useAccountPreferences();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState(() => (['account', 'appearance', 'notifications', 'privacy', 'memory'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'account'));
 
@@ -113,19 +104,17 @@ export default function SettingsPage() {
     toast({ type: 'success', title: t('settings.profile.photoRemoved') });
   }
 
-  async function handleThemeSelect(nextTheme) {
+  // Saved to the account by AccountPreferencesProvider, like every other theme button.
+  function handleThemeSelect(nextTheme) {
     setTheme(nextTheme);
-    if (user?.id) {
-      await updateProfile({ preferred_theme: nextTheme });
-    }
   }
 
-  function handleToggleNotif(key) {
-    setNotifPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try { localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
+  async function handleToggleNotif(key) {
+    const { error } = await setNotifications({ ...notifPrefs, [key]: !notifPrefs[key] });
+    if (error) {
+      toast({ type: 'error', title: t('error.profileSave'), description: friendlyAuthError(error) });
+      return;
+    }
     toast({ type: 'success', title: t('settings.notifications.saved') });
   }
 
@@ -137,6 +126,7 @@ export default function SettingsPage() {
         getAllTasksForUser(user.id),
         getAllFilesForUser(user.id),
         getAllAppsForUser(user.id),
+        ensureTrashLoaded(),
       ]);
 
       exportUserReportPdf({
@@ -147,8 +137,8 @@ export default function SettingsPage() {
           avatarUrl,
         },
         workspaces,
-        tasks: tasksRes.data || [],
-        files: filesRes.data || [],
+        tasks: withoutTrashed('task', tasksRes.data),
+        files: withoutTrashed('file', filesRes.data),
         apps: appsRes.data || [],
       });
 
@@ -361,7 +351,7 @@ export default function SettingsPage() {
                     className={cn(
                       'inline-flex h-9 min-w-20 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition',
                       active
-                        ? 'border-brand-600 bg-brand-600 text-white'
+                        ? 'border-brand-600 bg-brand-600 text-on-brand'
                         : 'border-ink-200 bg-white text-ink-800 hover:border-brand-200 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-200',
                     )}
                   >

@@ -14,6 +14,7 @@ export const MAIN_NAV = [
   { to: '/app/contacts',   key: 'nav.contacts',  label: 'Contacts',       icon: AddressBook, group: 'tools', hidden: true },
   { to: '/app/chat',       key: 'nav.chat',      label: 'Chat',           icon: ChatsTeardrop, group: 'tools' },
   { to: '/app/tasks',      key: 'nav.tasks',     label: 'Task Manager',   icon: CheckSquareOffset },
+  { to: '/app/schedule',   key: 'nav.schedule',  label: 'Schedule',       icon: CalendarCheck },
   { to: '/app/journey',    key: 'nav.journey',   label: 'My Journey',     icon: Path },
   { to: '/app/focus',      key: 'nav.focus',     label: 'Focus Timer',    icon: HourglassMedium },
   { to: '/app/files',      key: 'nav.files',     label: 'Files',          icon: FolderSimpleStar },
@@ -41,7 +42,7 @@ export const SPACE_TABS = [
   { path: 'apps',       key: 'tab.apps',      label: 'Connected Apps',   icon: PlugsConnected, more: true },
   { path: 'resources',  key: 'tab.resources', label: 'Resources',        icon: ChartDonut, more: true },
   { path: 'vault',      key: 'tab.vault',     label: 'Code Vault',       icon: Vault, codingOnly: true },
-  { path: 'scheduler',  key: 'tab.scheduler', label: 'Smart Scheduling', icon: CalendarCheck, more: true },
+  { path: 'scheduler',  key: 'tab.scheduler', label: 'Schedule',         icon: CalendarCheck },
   { path: 'notes',      key: 'tab.notes',     label: 'Notes',            icon: NotePencil },
   { path: 'deadlines',  key: 'tab.deadlines', label: 'Deadlines',        icon: Alarm },
 ];

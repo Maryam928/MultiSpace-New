@@ -18,11 +18,12 @@ import {
   summarizePreparation,
   toMs,
 } from '../../lib/planning';
+import { withoutSpaces } from '../../lib/spacePreferences';
 import { formatDurationLabel } from './schedulerHelpers';
 
 const REFRESH_MS = 10 * 60 * 1000;
 const ACTIVE = (e) => !['cancelled', 'canceled', 'completed', 'done'].includes(String(e.status || '').toLowerCase());
-const SCHEDULE_URL = '/app/tasks?view=schedule';
+const SCHEDULE_URL = '/app/schedule';
 
 function readStyle(userId) {
   try {
@@ -34,12 +35,13 @@ function readStyle(userId) {
 }
 
 /**
- * @param {Array} tasks  every task the user can see (WorkspaceContext)
+ * @param {Array} tasks  the tasks of the general plan (WorkspaceContext planningTasks)
  * @param {(key:string, vars?:object)=>string} t
  * @param {string} lang
  * @param {boolean} enabled  the user's "deadline reminders" preference
+ * @param {Set<string>|null} excludedSpaceIds  Spaces left out of the general plan
  */
-export function useScheduleAlerts(tasks, t, lang, enabled = true) {
+export function useScheduleAlerts(tasks, t, lang, enabled = true, excludedSpaceIds = null) {
   const { user } = useAuth();
   const userId = user?.id || null;
   const [events, setEvents] = useState([]);
@@ -67,7 +69,7 @@ export function useScheduleAlerts(tasks, t, lang, enabled = true) {
   return useMemo(() => {
     if (!userId || !enabled) return [];
     const dur = (m) => formatDurationLabel(m, lang);
-    const mine = events.filter((e) => e.user_id === userId || e.workspace_id);
+    const mine = withoutSpaces(events, excludedSpaceIds).filter((e) => e.user_id === userId || e.workspace_id);
     const plan = buildPlan(tasks, {
       now,
       availability: loadAvailability(userId),
@@ -150,5 +152,5 @@ export function useScheduleAlerts(tasks, t, lang, enabled = true) {
       });
     }
     return out;
-  }, [userId, enabled, events, links, tasks, now, t, lang]);
+  }, [userId, enabled, events, excludedSpaceIds, links, tasks, now, t, lang]);
 }

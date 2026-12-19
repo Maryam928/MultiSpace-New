@@ -4,7 +4,7 @@ import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import ProgressBar from '../../../components/ui/ProgressBar';
 import { Input, Select } from '../../../components/ui/FormControls';
-import { MINUTE_MS, toMs } from '../../../lib/planning';
+import { MINUTE_MS, prepLinkIssue, toMs } from '../../../lib/planning';
 import { cn } from '../../../utils/cn';
 import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 
@@ -30,6 +30,9 @@ export default function EventDetailsModal({
   tasks,
   userId,
   prepAvailable,
+  linkedElsewhere = new Set(),
+  canManageTask = () => true,
+  now = Date.now(),
   canWriteSpace,
   readOnly = false,
   getSpace,
@@ -57,6 +60,8 @@ export default function EventDetailsModal({
   if (!event) return null;
 
   const isOwner = event.user_id === userId;
+  // The Space Owner can remove an event whose creator left the Space.
+  const canDelete = isOwner || Boolean(event.workspace_id && getSpace(event.workspace_id)?.my_role === 'owner');
   const start = toMs(event.starts_at);
   const end = event.duration_minutes ? start + event.duration_minutes * MINUTE_MS : null;
   const byId = new Map(tasks.map((task) => [String(task.id), task]));
@@ -65,9 +70,14 @@ export default function EventDetailsModal({
   const writableSpaces = workspaces.filter((w) => canWriteSpace(w.id));
   const spaceChoices = event.workspace_id ? writableSpaces.filter((w) => w.id === event.workspace_id) : writableSpaces;
   const linkChoices = tasks.filter(
-    (task) => OPEN(task) && !linkedIds.has(String(task.id)) && canWriteSpace(task.workspace_id) && (!event.workspace_id || task.workspace_id === event.workspace_id),
+    (task) => OPEN(task) && !linkedIds.has(String(task.id)) && !linkedElsewhere.has(String(task.id)) && canWriteSpace(task.workspace_id) && (!event.workspace_id || task.workspace_id === event.workspace_id),
   );
-  const canManage = !readOnly && isOwner && prepAvailable && event.status === 'scheduled';
+  const canManage = !readOnly && isOwner && prepAvailable && event.status === 'scheduled' && start > now;
+  // Does the chosen task's own timing fit before the event?
+  const linkChoice = linkId ? byId.get(linkId) : null;
+  const linkIssue = linkChoice ? prepLinkIssue(event, linkChoice, now) : null;
+  const fixesDeadline = linkIssue?.type === 'deadline_after' && canManageTask(linkChoice);
+  const linkBlocked = Boolean(linkIssue) && !fixesDeadline;
   const pct = prep.progress === null ? 0 : Math.round(prep.progress * 100);
 
   const create = async (e) => {
@@ -81,18 +91,20 @@ export default function EventDetailsModal({
     setBusy(true);
     const res = await onCreatePrepTask({ title: title.trim(), minutes: m, workspaceId: target });
     setBusy(false);
-    if (!res?.error) {
-      setTitle('');
-      setMinutes('60');
-    }
+    if (res?.error) return setFormError(res.error.message);
+    setTitle('');
+    setMinutes('60');
+    return undefined;
   };
 
   const link = async () => {
-    if (!linkId) return;
+    if (!linkId || linkBlocked) return;
+    setFormError('');
     setBusy(true);
     const res = await onLink(linkId);
     setBusy(false);
-    if (!res?.error) setLinkId('');
+    if (res?.error) setFormError(res.error.message);
+    else setLinkId('');
   };
 
   const taskLine = (task) => {
@@ -117,7 +129,7 @@ export default function EventDetailsModal({
       description={t(`schedule.event.type.${event.event_type || 'other'}`)}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          {!readOnly && isOwner ? (
+          {!readOnly && canDelete ? (
             confirmDelete ? (
               <span className="flex items-center gap-2 text-sm text-rose-600 dark:text-rose-400">
                 {t('schedule.event.deleteConfirm')}
@@ -247,10 +259,16 @@ export default function EventDetailsModal({
                     aria-label={t('schedule.prep.linkExisting')}
                     className="min-w-0 flex-1"
                     value={linkId}
-                    onChange={(e) => setLinkId(e.target.value)}
+                    onChange={(e) => { setLinkId(e.target.value); setFormError(''); }}
                     options={[{ value: '', label: t('schedule.prep.linkExisting') }, ...linkChoices.map((task) => ({ value: String(task.id), label: task.title }))]}
                   />
-                  <Button size="sm" variant="secondary" icon={Link2} disabled={!linkId} loading={busy} onClick={link}>{t('schedule.prep.link')}</Button>
+                  <Button size="sm" variant="secondary" icon={Link2} disabled={!linkId || linkBlocked} loading={busy} onClick={link}>{t(fixesDeadline ? 'schedule.prep.linkMove' : 'schedule.prep.link')}</Button>
+                  {linkIssue && (
+                    <p role="status" className={cn('flex w-full items-start gap-2 rounded-lg px-3 py-2 text-xs', fixesDeadline ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300')}>
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                      {t(fixesDeadline ? 'schedule.prep.issue.deadline_fix' : `schedule.prep.issue.${linkIssue.type}`, { event: event.title, date: dateFmt.format(linkIssue.cutoff) })}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

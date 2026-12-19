@@ -6,7 +6,7 @@ import { useT } from '../../contexts/LanguageContext';
 
 const VARIANTS = {
   primary:
-    'bg-brand-600 text-white hover:bg-brand-700 hover:shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--color-brand-600)_70%,transparent)] active:bg-brand-800 active:shadow-none',
+    'bg-brand-600 text-on-brand hover:bg-brand-700 hover:shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--color-brand-600)_70%,transparent)] active:bg-brand-800 active:shadow-none',
   secondary:
     'bg-white text-ink-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50 hover:text-ink-900 dark:bg-ink-850 dark:text-ink-100 dark:ring-ink-700 dark:hover:bg-ink-800',
   soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-200 dark:hover:bg-brand-500/25',

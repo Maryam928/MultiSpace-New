@@ -1,0 +1,61 @@
+// Code Vault: the repository link and the current version are really saved.
+// Own fictional account, removed at the end.
+import { createClient } from '@supabase/supabase-js';
+import { TEST_PASSWORD } from '../fixtures/fixtures.mjs';
+import { readLocalEnv } from '../lib/safety.mjs';
+import { adminClient, expect, settled, test } from './helpers.mjs';
+
+const EMAIL = `vault.${Date.now()}.${process.pid}@multispace.test`;
+const LINK = 'https://example.test/owner/repo';
+const db = adminClient();
+const env = readLocalEnv();
+const me = createClient(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const ok = (res) => { if (res.error) throw new Error(res.error.message); return res.data; };
+let uid;
+let session;
+let project;
+
+test.beforeAll(async () => {
+  uid = ok(await db.auth.admin.createUser({ email: EMAIL, password: TEST_PASSWORD, email_confirm: true, user_metadata: { display_name: 'Vault Tester' } })).user.id;
+  session = ok(await me.auth.signInWithPassword({ email: EMAIL, password: TEST_PASSWORD })).session;
+  const ws = ok(await me.from('workspaces').insert({ user_id: uid, name: 'Vault Lab', type: 'coding', color: 'sky' }).select('id').single()).id;
+  project = ok(await me.from('code_projects').insert({ user_id: uid, workspace_id: ws, project_name: 'Weather app' }).select('id').single()).id;
+  for (const version_name of ['v1.0', 'v2.0']) {
+    ok(await me.from('code_versions').insert({ user_id: uid, project_id: project, version_name }));
+  }
+});
+test.afterAll(async () => { if (uid) await db.auth.admin.deleteUser(uid); });
+
+const current = async () => ({
+  pointer: ok(await me.from('code_projects').select('current_version_id').eq('id', project).single()).current_version_id,
+  marked: ok(await me.from('code_versions').select('id, version_name').eq('project_id', project).eq('is_current', true)),
+});
+
+test('the repository link and the current version survive a reload', async ({ page }) => {
+  await page.addInitScript(([key, value]) => {
+    localStorage.setItem('ms-lang', 'en');
+    if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+  }, [`sb-${new URL(env.url).hostname.split('.')[0]}-auth-token`, JSON.stringify(session)]);
+  await page.goto(`app/vault?project=${project}`);
+  await settled(page);
+
+  await page.getByRole('button', { name: 'Edit Project' }).click();
+  await page.getByRole('dialog').getByLabel('GitHub Repository URL').fill(LINK);
+  await page.getByRole('dialog').getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByText('Project updated')).toBeVisible();
+
+  for (const name of ['v1.0', 'v2.0']) {
+    // Only the versions that are not current have this button; the newest is listed first.
+    await page.getByRole('button', { name: 'Mark as Current' }).nth(name === 'v1.0' ? -1 : 0).click();
+    await expect.poll(async () => (await current()).marked.map((v) => v.version_name)).toEqual([name]);
+    const { pointer, marked } = await current();
+    expect(pointer).toBe(marked[0].id);
+  }
+
+  await page.reload();
+  await settled(page);
+  await expect(page.getByRole('button', { name: 'GitHub', exact: true })).toBeVisible();
+  await expect(page.getByText('Current Active', { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Edit Project' }).click();
+  await expect(page.getByRole('dialog').getByLabel('GitHub Repository URL')).toHaveValue(LINK);
+});

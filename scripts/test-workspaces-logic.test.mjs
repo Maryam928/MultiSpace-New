@@ -30,7 +30,7 @@ describe('MultiSpace Workspace Configuration & Logic', () => {
   });
 
   it('provides all accent colors with theme styling tokens', () => {
-    const requiredColors = ['violet', 'sky', 'mint', 'peach', 'lavender', 'rose'];
+    const requiredColors = ['violet', 'sky', 'mint', 'peach', 'lavender', 'blush'];
     for (const colorKey of requiredColors) {
       const accent = ACCENTS[colorKey];
       assert.ok(accent, `Missing accent: ${colorKey}`);
@@ -38,6 +38,11 @@ describe('MultiSpace Workspace Configuration & Logic', () => {
       assert.ok(accent.soft);
       assert.ok(accent.text);
       assert.ok(accent.gradient);
+    }
+    // Red was retired from Space colors (it reads as overdue); older spaces map to a near one.
+    for (const old of ['rose', 'red', 'wine']) {
+      assert.equal(ACCENTS[old], undefined);
+      assert.notEqual(getAccent(old).label, undefined);
     }
     // Default fallback
     assert.equal(getAccent('non_existent').label, ACCENTS.violet.label);

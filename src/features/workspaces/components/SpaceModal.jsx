@@ -5,7 +5,7 @@ import Button from '../../../components/ui/Button';
 import Badge from '../../../components/ui/Badge';
 import { Field, Input } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
-import { WORKSPACE_ICONS, ACCENTS, getAccent } from '../../../lib/constants';
+import { WORKSPACE_ICONS, ACCENTS, accentKey, getAccent } from '../../../lib/constants';
 import { cn } from '../../../utils/cn';
 import { useT } from '../../../contexts/LanguageContext';
 
@@ -107,7 +107,7 @@ export default function SpaceModal({ open, onClose, onSave, initialData = null }
         setDescription(initialData.description || '');
         setCategory(initialData.type || 'custom');
         setIcon(initialData.icon || 'folder');
-        setColor(initialData.color || 'violet');
+        setColor(accentKey(initialData.color || 'violet'));
       } else {
         setName('');
         setDescription('');

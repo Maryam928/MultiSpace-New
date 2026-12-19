@@ -29,7 +29,7 @@ export function MiaAvatar({ size = 'md' }) {
   return (
     <span
       className={cn(
-        'grid shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-soft ring-4 ring-brand-500/15 dark:bg-brand-500',
+        'grid shrink-0 place-items-center rounded-full bg-brand-600 text-on-brand shadow-soft ring-4 ring-brand-500/15 dark:bg-brand-500',
         size === 'sm' ? 'size-7' : 'size-10',
       )}
       aria-hidden="true"
@@ -121,7 +121,7 @@ function Bubble({ role, children, failed }) {
         className={cn(
           'max-w-[85%] rounded-2xl px-4 py-2.5 sm:max-w-[75%]',
           mine
-            ? 'rounded-ee-md bg-brand-600 text-white dark:bg-brand-500'
+            ? 'rounded-ee-md bg-brand-600 text-on-brand dark:bg-brand-500'
             : 'rounded-es-md border border-ink-200/80 bg-white text-ink-800 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-100',
           failed && 'opacity-70',
         )}
@@ -374,7 +374,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
                     <span
                       className={cn(
                         'grid size-4 shrink-0 place-items-center rounded border',
-                        on ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-300 dark:border-ink-600',
+                        on ? 'border-brand-500 bg-brand-500 text-on-brand' : 'border-ink-300 dark:border-ink-600',
                       )}
                     >
                       {on && <Check className="size-3" />}
@@ -424,7 +424,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
         >
           <Paperclip className="size-4" />
           {attached.length > 0 && (
-            <span className="absolute -end-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-brand-600 text-[9px] font-bold text-white">
+            <span className="absolute -end-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-brand-600 text-[9px] font-bold text-on-brand">
               {attached.length}
             </span>
           )}
@@ -449,7 +449,7 @@ export default function MiaChat({ workspace, belowHeader = false }) {
         <button
           type="submit"
           disabled={!input.trim() || sending || tooLong || unavailable}
-          className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 dark:disabled:bg-ink-800"
+          className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-on-brand transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 dark:disabled:bg-ink-800"
           aria-label={t('mia.send')}
           title={t('mia.send')}
         >
