@@ -103,6 +103,26 @@ export async function login(page, key) {
   await expect(page.locator('html'), 'account language left in another state by an earlier test').toHaveAttribute('lang', /^en/, { timeout: 5_000 });
 }
 
+/**
+ * Signs in, runs `fn` with the account really in `lang`, and puts it back to English.
+ * (Setting 'ms-lang' is not enough: after sign-in the language saved on the account wins.)
+ */
+export async function loggedInAs(page, key, lang, fn) {
+  const save = async (value) => {
+    const { error } = await adminClient().from('profiles').update({ preferred_language: value }).eq('id', ids().uid[key]);
+    expect(error).toBeNull();
+  };
+  await login(page, key);
+  try {
+    await save(lang);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    await fn();
+  } finally {
+    await save('en');
+  }
+}
+
 export async function logout(page) {
   await page.getByRole('button', { name: /^(Profile|الملف الشخصي)$/ }).first().click();
   await page.getByRole('menuitem', { name: /sign out|تسجيل الخروج/i }).or(page.getByRole('button', { name: /sign out|تسجيل الخروج/i })).first().click();

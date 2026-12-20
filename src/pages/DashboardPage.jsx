@@ -324,7 +324,7 @@ export default function DashboardPage() {
 
   // ---- Smart previews: each list is capped, ordered by importance, and when it is
   // short the spare room gets one useful action instead of empty space.
-  const TASK_CAP = 4;
+  const TASK_CAP = 6;
   const tomorrow = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + 1);
   const dueAt = (task) => (task.deadline || task.due_at ? new Date(task.deadline || task.due_at) : null);
   const shortDay = (date) => (date.toDateString() === tomorrow.toDateString()
@@ -534,16 +534,17 @@ export default function DashboardPage() {
                 </div>
               );
             })()}
-            <ul className="divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800">
+            {/* A full list shares the card's spare height between its rows, so no gap is left below it. */}
+            <ul className={`flex flex-col divide-y divide-ink-100 border-t border-ink-100 dark:divide-ink-800 dark:border-ink-800 ${planRows.length === TASK_CAP ? 'flex-1' : ''}`}>
               {planRows.slice(1).map(({ task, kind, when }, i) => {
                 const index = i + 1;
                 const space = workspaces.find((item) => item.id === task.workspace_id);
                 const firstOfKind = planRows[index - 1].kind !== kind;
                 const groupLabel = kind === 'upcoming' ? (ar ? 'القادم' : 'Coming up') : kind === 'anytime' ? (ar ? 'بدون موعد' : 'No date') : null;
                 return (
-                  <li key={task.id}>
+                  <li key={task.id} className="flex grow flex-col">
                     {firstOfKind && groupLabel && <p className="bg-ink-50/70 px-5 py-1.5 text-[10.5px] font-semibold text-ink-500 dark:bg-ink-800/40 dark:text-ink-400">{groupLabel}</p>}
-                    <div className="group flex min-w-0 items-center gap-3 px-5 py-3 transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
+                    <div className="group flex min-w-0 grow items-center gap-3 px-5 py-3 transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
                       <button type="button" onClick={() => handleToggleDone(task)} disabled={!canManageTask(task) || !isTaskAssignee(task, user?.id)} aria-label={ar ? `إكمال ${task.title}` : `Complete ${task.title}`} className="grid size-[18px] shrink-0 place-items-center rounded-md border border-ink-300 text-transparent transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-ink-600 dark:hover:bg-brand-500/10"><Check className="size-3" /></button>
                       <div className="min-w-0 flex-1">
                         <button type="button" onClick={() => setSelected(task)} className="block max-w-full truncate text-start text-[14px] font-medium text-ink-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300">{task.title}</button>
@@ -571,7 +572,7 @@ export default function DashboardPage() {
                 </li>
               )}
             </ul>
-            {planRows.length < 3 && (
+            {planRows.length < TASK_CAP - 1 && (
               <div className="flex flex-1 flex-col border-t border-ink-100 dark:border-ink-800">
                 <p className="flex items-center justify-between px-5 pt-3 pb-1 text-[11px] font-semibold text-ink-500 dark:text-ink-400">
                   <span>{ar ? 'أُنجز مؤخرًا' : 'Recently done'}</span>
@@ -583,7 +584,7 @@ export default function DashboardPage() {
                   </p>
                 ) : (
                   <ul className="pb-2">
-                    {recentDone.slice(0, 4 - planRows.length).map((task) => (
+                    {recentDone.slice(0, TASK_CAP - planRows.length).map((task) => (
                       <li key={`done:${task.id}`}>
                         <button type="button" onClick={() => setSelected(task)} className="flex w-full min-w-0 items-center gap-3 px-5 py-2 text-start transition hover:bg-ink-50/60 dark:hover:bg-ink-800/30">
                           <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"><Check className="size-3" /></span>

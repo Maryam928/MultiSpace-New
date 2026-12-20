@@ -1,5 +1,5 @@
 // E2E-03 / E2E-12 / E2E-14: Dashboard, Connected Apps and the two daily goals.
-import { adminClient, ids, test, expect, login, logout, kind, settled, mainText, gate, requestUserId, userKeyOf, simulatedFeed, appNotificationsText, CORS, FEEDS } from './helpers.mjs';
+import { adminClient, asUser, ids, test, expect, loggedInAs, login, logout, kind, settled, mainText, gate, requestUserId, userKeyOf, simulatedFeed, appNotificationsText, CORS, FEEDS } from './helpers.mjs';
 
 test('E2E-03 (negative) a Connected-App feed still loading for the Owner never reaches the next account', async ({ page }, testInfo) => {
   kind(testInfo, 'real client logic (IntegrationsContext) + SIMULATED app-feed provider response (held in flight)');
@@ -125,3 +125,41 @@ test('NOTIF-02 app notifications live in the top bar only, with their source, ev
     await admin.from('app_notifications').delete().like('source_notification_id', `${tag}-%`);
   }
 });
+
+for (const lang of ['en', 'ar']) {
+  test(`today's plan lists up to six tasks and leaves no gap below them (${lang})`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    kind(testInfo, 'real app UI (layout)');
+    const db = await asUser('owner');
+    const { data: space } = await db.from('tasks').select('workspace_id').eq('id', ids().task.t5).single();
+    const due = (n) => new Date(Date.now() + (n + 2) * 86_400_000).toISOString();
+    const added = await db.from('tasks').insert([1, 2, 3, 4, 5, 6].map((n) => ({
+      user_id: ids().uid.owner, workspace_id: space.workspace_id, title: `Plan row ${n}`, status: 'todo', priority: 3, estimated_minutes: 30, deadline: due(n),
+    }))).select('id');
+    expect(added.error).toBeNull();
+    try {
+      await loggedInAs(page, 'owner', lang, async () => {
+        for (const width of [1440, 1000, 390]) {
+          await page.setViewportSize({ width, height: 1400 });
+          await page.goto('app');
+          await settled(page);
+          await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${lang}`));
+          const rows = page.locator('#focus ul > li');
+          await expect(rows, `${width}px`).toHaveCount(5); // and the large "up next" card
+          const { gap, wide } = await page.locator('#focus').evaluate((card) => {
+            const list = card.querySelector('ul');
+            return {
+              gap: Math.round(list.parentElement.getBoundingClientRect().bottom - list.lastElementChild.getBoundingClientRect().bottom),
+              wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            };
+          });
+          expect(gap, `${width}px`).toBeLessThanOrEqual(1);
+          expect(wide, `${width}px`).toBe(false);
+          await page.screenshot({ path: testInfo.outputPath(`plan-${lang}-${width}.png`) });
+        }
+      });
+    } finally {
+      await db.from('tasks').delete().in('id', (added.data || []).map((t) => t.id));
+    }
+  });
+}

@@ -1,5 +1,5 @@
 // A milestone can start only after every earlier milestone is completed.
-import { test, expect, login, kind, asUser, ids, settled } from './helpers.mjs';
+import { test, expect, loggedInAs, login, kind, asUser, ids, settled } from './helpers.mjs';
 
 test('JOURNEY-04 a milestone stays locked until all earlier ones are completed', async ({ page }, testInfo) => {
   test.setTimeout(120_000); // several reloads and saves: too close to the default minute on a busy machine
@@ -96,25 +96,27 @@ test('JOURNEY-05 a milestone without tasks can be marked as already done, in ord
 
 for (const lang of ['en', 'ar']) {
   test(`opening the new journey form never slides the header sideways (${lang})`, async ({ page }) => {
-    await page.addInitScript((l) => localStorage.setItem('ms-lang', l), lang);
-    await login(page, 'owner');
-    for (const width of [1400, 1100, 800, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto('app/journey');
-      await settled(page);
-      const hero = page.locator('.journey-hero');
-      const form = hero.locator('form');
-      if (!(await form.count())) await hero.locator('button[aria-expanded]').click();
-      await expect(form).toBeVisible();
-      const slid = await hero.evaluate((el) => {
-        for (const x of el.querySelectorAll('button, input, select')) x.scrollIntoView({ inline: 'center', block: 'center' });
-        el.scrollLeft = 64;
-        const right = el.scrollLeft;
-        el.scrollLeft = -64;
-        const [card, inner] = [el.getBoundingClientRect(), el.querySelector('form').getBoundingClientRect()];
-        return { right, left: el.scrollLeft, fits: inner.left >= card.left && inner.right <= card.right };
-      });
-      expect(slid, `${width}px`).toEqual({ right: 0, left: 0, fits: true });
-    }
+    test.setTimeout(180_000); // four full page loads
+    await loggedInAs(page, 'owner', lang, async () => {
+      for (const width of [1400, 1100, 800, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('app/journey');
+        await settled(page);
+        await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${lang}`));
+        const hero = page.locator('.journey-hero');
+        const form = hero.locator('form');
+        if (!(await form.count())) await hero.locator('button[aria-expanded]').click();
+        await expect(form).toBeVisible();
+        const slid = await hero.evaluate((el) => {
+          for (const x of el.querySelectorAll('button, input, select')) x.scrollIntoView({ inline: 'center', block: 'center' });
+          el.scrollLeft = 64;
+          const right = el.scrollLeft;
+          el.scrollLeft = -64;
+          const [card, inner] = [el.getBoundingClientRect(), el.querySelector('form').getBoundingClientRect()];
+          return { right, left: el.scrollLeft, fits: inner.left >= card.left && inner.right <= card.right };
+        });
+        expect(slid, `${width}px`).toEqual({ right: 0, left: 0, fits: true });
+      }
+    });
   });
 }
