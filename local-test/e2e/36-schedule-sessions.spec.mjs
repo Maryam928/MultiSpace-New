@@ -34,18 +34,19 @@ async function person(name) {
   return people.at(-1);
 }
 
-async function seed(who, tasks) {
+async function seed(who, tasks, { deps = [], hours = ['09:00', '17:00'] } = {}) {
   for (const table of ['focus_sessions', 'planning_pinned_blocks', 'important_events', 'tasks']) ok(await db.from(table).delete().eq('user_id', who.uid));
   ok(await db.from('profiles').update({ ui_preferences: {} }).eq('id', who.uid));
-  const everyDay = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ start: '09:00', end: '17:00' }]]));
+  const everyDay = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ start: hours[0], end: hours[1] }]]));
   ok(await db.from('planning_availability').upsert({ user_id: who.uid, time_zone: TZ, days: everyDay, breaks: [], unavailable: [] }));
   const id = {};
   for (const t of tasks) {
-    const row = ok(await db.from('tasks').insert({ user_id: who.uid, workspace_id: who.ws, title: t.title, status: 'todo', priority: t.priority ?? 3, estimated_minutes: t.minutes, original_estimated_minutes: t.minutes, deadline: at(9, 17), arrival_at: at(0, 0) }).select('id').single());
+    const row = ok(await db.from('tasks').insert({ user_id: who.uid, workspace_id: who.ws, title: t.title, status: 'todo', priority: t.priority ?? 3, estimated_minutes: t.minutes, original_estimated_minutes: t.minutes, deadline: t.deadline === undefined ? at(9, 17) : t.deadline, arrival_at: at(0, 0) }).select('id').single());
     id[t.title] = row.id;
     const has = ok(await db.from('task_assignees').select('task_id').eq('task_id', row.id));
     if (!has.length) ok(await db.from('task_assignees').insert({ task_id: row.id, workspace_id: who.ws, user_id: who.uid, status: 'todo', estimated_minutes: t.minutes }));
   }
+  for (const [task, before] of deps) ok(await db.from('task_dependencies').insert({ task_id: id[task], depends_on_task_id: id[before], workspace_id: who.ws }));
   return id;
 }
 
@@ -134,9 +135,9 @@ test('timer on a session: its own length, stays on the board, pause, then Comple
   // Nothing moved, and the plan and the page agree after a refresh and an update.
   await page.reload();
   await ready(page);
-  await expect(page.locator('[data-session="completed"]', { hasText: 'Thesis' })).toHaveCount(1);
+  await expect(page.locator('[data-session="completed"]')).toHaveCount(0);
   await accept(page, me);
-  await expect(page.locator('[data-session="completed"]', { hasText: 'Thesis' })).toHaveCount(1);
+  await expect(page.locator('[data-session="completed"]')).toHaveCount(0);
   expect((await taskRow(id.Thesis)).estimated_minutes).toBe(120);
   const list = await stored(page, me);
   expect(list[0]).toMatchObject({ id: ids[0], done: 3600 });
@@ -205,6 +206,168 @@ test('part of a session by hand, then a missed one: history stays and only what 
     const now = await page.evaluate(() => Date.now());
     expect(mine.filter((s) => s.taskId === id[t] && Date.parse(s.end) > now).reduce((n, s) => n + s.minutes, 0)).toBe(left);
   }
+});
+
+test('a task cannot be started or finished before the one it waits for, from anywhere', async ({ page }) => {
+  const [me] = people;
+  const id = await seed(me, [{ title: 'Collect data', minutes: 60 }, { title: 'Analyse data', minutes: 60 }], { deps: [['Analyse data', 'Collect data']] });
+  const untouched = async () => {
+    expect(await taskRow(id['Analyse data'])).toMatchObject({ status: 'todo', estimated_minutes: 60, focus_seconds: 0 });
+    expect(await workOf(id['Analyse data'])).toHaveLength(0);
+  };
+  const running = () => page.evaluate(() => JSON.parse(localStorage.getItem('ms-focus-session') || 'null')?.running || false);
+  const refused = () => expect(page.getByText(/Finish this first: “Collect data”/).first()).toBeVisible();
+  await open(page, me);
+  await accept(page, me);
+  const plan = (await stored(page, me)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  expect(plan.map((s) => s.taskId)).toEqual([id['Collect data'], id['Analyse data']]);
+
+  // Its session on the schedule: the timer, the whole session by hand, part of it by hand.
+  const session = page.locator('[data-session]', { hasText: 'Analyse data' }).first();
+  await session.click();
+  await button(page, 'Start').click();
+  await refused();
+  expect(await running()).toBe(false);
+  await page.screenshot({ path: path.join(SHOTS, 'prerequisite-refused.png') });
+  await button(page, 'Complete').click();
+  await button(page, 'Yes, complete it').click();
+  await refused();
+  await untouched();
+  await page.reload();
+  await ready(page);
+  await session.click();
+  await button(page, 'Log part').click();
+  await page.getByRole('dialog').getByRole('spinbutton').fill('20');
+  await button(page, 'Save time').click();
+  await refused();
+  await untouched();
+
+  // The focus page.
+  await page.goto('app/focus');
+  await settled(page);
+  await page.getByRole('button', { name: /Analyse data/ }).first().click();
+  await refused();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ms-focus-session') || 'null')?.activeTaskId || null)).toBeNull();
+
+  // The tasks page, where only the database stands in the way.
+  await page.goto('app/tasks');
+  await settled(page);
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await page.getByRole('row', { name: /Analyse data/ }).getByTitle('Mark as done').click();
+  await refused();
+  await untouched();
+  await page.screenshot({ path: path.join(SHOTS, 'prerequisite-tasks.png') });
+
+  // Straight to the database, as this person: refused, and the earlier task is named.
+  const client = createClient(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${me.session.access_token}` } } });
+  for (const status of ['in_progress', 'done']) {
+    const { error } = await client.rpc('update_my_task_assignment', { p_task_id: id['Analyse data'], p_status: status });
+    expect(error?.hint).toBe('task_prerequisites_open');
+    expect(error.details).toContain('Collect data');
+  }
+  await untouched();
+
+  // Once the earlier task is finished, the next one works.
+  ok(await client.rpc('update_my_task_assignment', { p_task_id: id['Collect data'], p_status: 'done' }));
+  await page.goto('app/schedule');
+  await ready(page);
+  await session.click();
+  await button(page, 'Start').click();
+  await expect(page.getByRole('dialog').getByText('In progress', { exact: true })).toBeVisible();
+  expect(await running()).toBe(true);
+  await expect.poll(async () => (await taskRow(id['Analyse data'])).status).toBe('in_progress');
+  await page.clock.fastForward('05:00');
+  await button(page, 'Pause').click();
+  await settled(page);
+});
+
+test('time without a place is counted over a fixed range, and accepting the plan never shrinks it', async ({ page }) => {
+  const [me] = people;
+  // 50 hours of work, 2 free hours a day: 14 days hold 28 at most.
+  await seed(me, [{ title: 'Huge', minutes: 3000, deadline: null }], { hours: ['09:00', '11:00'] });
+  await open(page, me);
+  const side = page.locator('section[aria-labelledby="schedule-unscheduled-h"]').first();
+  const last = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(at(13, 12)));
+  await expect(side).toContainText(`14 days: today to ${last}`);
+  const read = async () => (await side.innerText()).match(/(\S+(?: \d+m)?) has no free working time/)[1];
+  const before = await read();
+  expect(parseInt(before, 10)).toBeGreaterThanOrEqual(22);
+  await accept(page, me);
+  for (let i = 0; i < 4; i += 1) {
+    await page.clock.runFor(3000);
+    await page.waitForTimeout(500);
+    expect(await read()).toBe(before);
+  }
+  await page.getByRole('button', { name: 'Next', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Next', exact: true }).last().click();
+  await settled(page);
+  expect(await read()).toBe(before);
+  await page.getByRole('button', { name: /^(Update plan)$/ }).first().click();
+  await settled(page);
+  expect(await read()).toBe(before);
+  for (const s of await stored(page, me)) expect(Date.parse(s.end)).toBeLessThanOrEqual(Date.parse(at(13, 24 - 1)));
+  await side.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(SHOTS, 'unscheduled-range.png') });
+});
+
+test('what is finished leaves the board at once, with nothing in its place, and stays in the history', async ({ page }) => {
+  const [me] = people;
+  const id = await seed(me, [{ title: 'Logo', minutes: 60, priority: 4 }, { title: 'Poster', minutes: 120, priority: 1 }]);
+  await open(page, me);
+  await accept(page, me);
+  const on = (title) => page.locator('[data-session]', { hasText: title });
+  const plan = await stored(page, me);
+  const logo = plan.find((s) => s.taskId === id.Logo);
+  const posters = plan.filter((s) => s.taskId === id.Poster).length;
+  // A part of a task: only that part goes.
+  await expect(on('Poster')).toHaveCount(posters);
+  await on('Poster').first().click();
+  await button(page, 'Complete').click();
+  await button(page, 'Yes, complete it').click();
+  await expect(page.getByRole('dialog').getByText('Completed', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(on('Poster')).toHaveCount(posters - 1);
+  // A whole task.
+  await on('Logo').first().click();
+  await button(page, 'Complete').click();
+  await button(page, 'Yes, complete it').click();
+  await expect(page.getByRole('dialog').getByText('Completed', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(on('Logo')).toHaveCount(0);
+  await page.reload();
+  await ready(page);
+  await expect(on('Logo')).toHaveCount(0);
+  await expect(page.locator('[data-session="completed"]')).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS, 'finished-gone.png') });
+  expect((await stored(page, me)).find((s) => s.id === logo.id)).toMatchObject({ start: logo.start, done: 3600 });
+  expect((await workOf(id.Logo)).reduce((n, w) => n + w.elapsed_seconds, 0)).toBe(3600);
+});
+
+test('an event keeps its place and its time until it ends', async ({ page }) => {
+  const who = await person('Event');
+  await seed(who, [{ title: 'Essay', minutes: 120 }]);
+  for (const [title, h, minutes] of [['Interview', 10, 120], ['Call', 14, 60]]) {
+    ok(await db.from('important_events').insert({ user_id: who.uid, title, starts_at: at(0, h), duration_minutes: minutes, status: 'scheduled' }));
+  }
+  const event = (title) => page.locator(`[data-date="${day(0)}"] button`, { hasText: title });
+  const clashes = async () => (await stored(page, who)).filter((s) => {
+    const [from, to] = [new Date(s.start).getTime(), new Date(s.end).getTime()];
+    return [[10, 12], [14, 15]].some(([a, b]) => from < Date.parse(at(0, b)) && to > Date.parse(at(0, a)));
+  });
+  await open(page, who, { when: at(0, 9, 50) });
+  await accept(page, who);
+  const seen = [];
+  for (const [label, forward] of [['before', null], ['just started', '11:00'], ['in the middle', '50:00'], ['almost over', '55:00'], ['over', '10:00'], ['next one started', '02:15:00']]) {
+    if (forward) await page.clock.fastForward(forward);
+    await page.clock.runFor(1500);
+    await settled(page);
+    seen.push([label, await event('Interview').count(), await event('Call').count(), (await clashes()).length]);
+  }
+  await page.reload();
+  await ready(page);
+  seen.push(['after a reload', await event('Interview').count(), await event('Call').count(), (await clashes()).length]);
+  await page.screenshot({ path: path.join(SHOTS, 'event-running.png') });
+  expect(seen).toEqual(seen.map(([label]) => [label, 1, 1, 0]));
 });
 
 test('the next account on the same browser sees none of these sessions', async ({ page }) => {

@@ -16,7 +16,7 @@ import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { withoutSpaces } from '../lib/spacePreferences';
 import { hasAssignees, isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
 import { ensureHiddenLoaded, withoutTrashed } from '../services/hiddenItems.service';
-import { getAllTasksForUser, getTasksForWorkspace, updateMyTaskAssignment, updateTask } from '../services/tasks.service';
+import { getAllTasksForUser, getTasksForWorkspace, taskErrorMessage, updateMyTaskAssignment, updateTask } from '../services/tasks.service';
 
 /**
  * The schedule: "My plan" and "Events", each with its own address.
@@ -34,6 +34,7 @@ export default function SchedulePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [taskActions, setTaskActions] = useState(null);
   const base = scoped ? `/app/w/${workspaceId}/scheduler` : '/app/schedule';
 
   const fetchTasks = useCallback(async (isCurrent = () => true) => {
@@ -101,6 +102,12 @@ export default function SchedulePage() {
     const space = task?.workspace_id ? getSpace(task.workspace_id) : null;
     return Boolean(!isReadOnly && space && !space.is_readonly && space.my_role !== 'viewer' && isTaskAssignee(task, user?.id));
   };
+  /** Hands the task, as the planner shows it, to one of the planner's own dialogs. */
+  const runTaskAction = (action) => (taskActions && canChangeProgress(selected) ? () => {
+    const task = visibleTasks.find((row) => row.id === selected.id) || selected;
+    setSelected(null);
+    action(task);
+  } : undefined);
   const handleToggleDone = async (task) => {
     if (!canChangeProgress(task)) return;
     const shared = hasAssignees(task);
@@ -110,7 +117,7 @@ export default function SchedulePage() {
       ? await updateMyTaskAssignment(task.id, { status })
       : await updateTask(task.id, user.id, { status });
     if (saveError) {
-      toast({ title: t('ui.failed_to_update_task'), description: saveError.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: taskErrorMessage(saveError, t), type: 'error' });
       return;
     }
     setTasks((prev) => prev.map((row) => (row.id === task.id ? updated : row)));
@@ -143,7 +150,7 @@ export default function SchedulePage() {
           workspaceId={scoped ? workspaceId : null}
           workspaceName={scoped ? workspace?.name || '' : ''}
           readOnly={isReadOnly}
-          onSelectTask={setSelected}
+          onSelectTask={(task, actions) => { setSelected(task); setTaskActions(actions); }}
           section={section === 'events' ? 'events' : 'plan'}
           onSectionChange={(next) => navigate(next === 'events' ? `${base}/events` : base)}
         />
@@ -153,6 +160,8 @@ export default function SchedulePage() {
         onClose={() => setSelected(null)}
         onTaskUpdated={(u) => { setTasks((prev) => prev.map((x) => (x.id === u.id ? u : x))); setSelected(u); refreshWorkspaces(true); }}
         onMarkDone={canChangeProgress(selected) ? () => handleToggleDone(selected) : undefined}
+        onEdit={runTaskAction(taskActions?.edit)}
+        onDelete={runTaskAction(taskActions?.remove)}
       />
     </div>
   );

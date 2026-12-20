@@ -6,7 +6,6 @@ import {
   defaultAvailability,
   normalizeAvailability,
   importantEventsToBusy,
-  calendarViewToBusy,
   zonedTimeToUtc,
   summarizePreparation,
 } from '../src/lib/planning/index.js';
@@ -134,28 +133,21 @@ describe('Planning engine', () => {
     );
   });
 
-  it('respects important events and calendar busy time', () => {
+  it('respects important events and other busy time', () => {
     const busy = [
       ...importantEventsToBusy([
         { id: 'e1', starts_at: '2026-12-06T09:00:00Z', duration_minutes: 60, status: 'planned' },
         { id: 'e2', starts_at: '2026-12-06T10:00:00Z', duration_minutes: 600, status: 'cancelled' },
       ]),
-      ...calendarViewToBusy({
-        kind: 'google-calendar',
-        events: [
-          { id: 'g1', start: '2026-12-06T10:00:00Z', end: '2026-12-06T10:30:00Z', allDay: false },
-          { id: 'g2', start: '2026-12-06', end: '2026-12-07', allDay: true },
-        ],
-      }).busy,
+      { start: '2026-12-06T10:00:00Z', end: '2026-12-06T10:30:00Z', source: 'other_space' },
     ];
     const plan = buildPlan([task({ id: 'a', estimated_minutes: 30 })], {
       now: NOW,
       availability: UTC_WEEK,
       busy,
-      calendar: { status: 'connected' },
     });
     assert.equal(plan.blocks[0].start, '2026-12-06T10:30:00.000Z');
-    assert.deepEqual(ids(plan, 'calendar_unavailable'), []);
+    assert.deepEqual(plan.warnings, []);
   });
 
   it('reports infeasible deadlines, risk and overdue tasks without changing them', () => {
@@ -203,22 +195,6 @@ describe('Planning engine', () => {
     assert.deepEqual(all.teammateTasks.map((t) => t.taskId), ['theirs']);
     const space = buildPlan(tasks, { now: NOW, availability: UTC_WEEK, userId: 'me', workspaceId: 'ws-2' });
     assert.deepEqual(space.tasks.map((t) => t.taskId), ['mine-2']);
-  });
-
-  it('flags a missing or partial calendar instead of assuming free time', () => {
-    const off = buildPlan([], { now: NOW, availability: UTC_WEEK });
-    assert.equal(off.warnings[0].type, 'calendar_unavailable');
-    const err = buildPlan([], { now: NOW, availability: UTC_WEEK, calendar: { status: 'error' } });
-    assert.equal(err.warnings[0].status, 'error');
-    const full = calendarViewToBusy({
-      kind: 'google-calendar',
-      events: Array.from({ length: 30 }, (_, i) => ({
-        id: `e${i}`, start: `2026-12-07T${String(9 + (i % 8)).padStart(2, '0')}:00:00Z`, end: `2026-12-07T${String(9 + (i % 8)).padStart(2, '0')}:30:00Z`,
-      })),
-    });
-    const partial = buildPlan([], { now: NOW, availability: UTC_WEEK, calendar: full });
-    assert.equal(partial.warnings[0].type, 'calendar_partial');
-    assert.equal(calendarViewToBusy(null).status, 'not_connected');
   });
 });
 

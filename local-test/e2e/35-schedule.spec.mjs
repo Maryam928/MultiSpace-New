@@ -68,7 +68,7 @@ const card = (page, title) => page.locator('[data-date] [draggable] [role=button
 /** Screen point of a time in the board, scrolled into view. */
 async function pointAt(page, n, h, m = 0) {
   return page.locator(`[data-date="${day(n)}"]`).first().evaluate((el, minute) => {
-    // Hours differ in height: data-axis lists "minute:top" for each row of the board.
+    // Hours differ in height: data-axis lists "minute:top" for each stretch of the board.
     const rows = el.dataset.axis.split(' ').map((p) => p.split(':').map(Number));
     const i = Math.max(0, rows.findLastIndex(([m], n) => m <= minute && n < rows.length - 1));
     const [[m0, y0], [m1, y1]] = [rows[i], rows[i + 1]];
@@ -81,6 +81,8 @@ async function pointAt(page, n, h, m = 0) {
 const nextDay = (page) => page.getByRole('button', { name: 'Next', exact: true }).last().click();
 /** Opens the folded empty hours, like the button in the board's corner. */
 async function unfold(page) {
+  // Before the board is there nothing looks folded, and the click would be skipped.
+  await expect(page.locator('[data-date]').first()).toBeVisible({ timeout: 20_000 });
   const all = page.getByRole('button', { name: 'Show all hours' });
   if (await all.count()) await all.first().click();
   await expect(page.locator('[data-fold]')).toHaveCount(0);
@@ -120,6 +122,8 @@ test.beforeAll(async () => {
   if (error) throw error;
   uid = data.user.id;
   session = ok(await me.auth.signInWithPassword({ email: EMAIL, password: TEST_PASSWORD })).session;
+  // Some tests set the browser's clock to another hour of the day; the sign-in itself stays valid.
+  session = { ...session, expires_at: session.expires_at + 30 * 86400 };
   ws = ok(await db.from('workspaces').insert({ user_id: uid, name: 'Schedule Lab', type: 'study', color: 'sky' }).select('id').single()).id;
 });
 test.afterAll(async () => { if (uid) await db.auth.admin.deleteUser(uid); });
@@ -243,19 +247,23 @@ test('typing a time follows the same rules and replaces the earlier one', async 
   expect(await pinsOf(id.Review)).toEqual([at(2, 14)]);
 });
 
-test('the connected calendar blocks time; updating the plan keeps fixed times; urgent work moves only the rest', async ({ page }) => {
+test('an event blocks its time and a calendar linked earlier does not; updating the plan keeps fixed times; urgent work moves only the rest', async ({ page }) => {
   const id = await seed({
     tasks: [{ title: 'Essay', minutes: 1500, from: at(0, 0) }, { title: 'Fixed job', minutes: 60, from: at(0, 0) }],
+    events: [{ title: 'Team day', at: at(0, 9), minutes: 180 }],
     pins: [{ task: 'Fixed job', at: at(0, 14) }],
   });
+  // Google Calendar is switched off for now: an account linked before is neither read nor shown.
+  let asked = 0;
   ok(await db.from('connected_accounts').insert({ user_id: uid, app_id: 'google-calendar', provider: 'google', connection_status: 'active' }));
-  await page.route('**/functions/v1/app-feed', (route) => route.fulfill({
-    json: { view: { kind: 'google-calendar', timeZone: TZ, events: [{ id: 'g1', title: 'Dentist visit', start: at(0, 9), end: at(0, 12), allDay: false }] }, notifications: [] },
-  }));
+  await page.route('**/functions/v1/app-feed', (route) => { asked += 1; return route.fulfill({
+    json: { view: { kind: 'google-calendar', timeZone: TZ, events: [{ id: 'g1', title: 'Dentist visit', start: at(0, 15), end: at(0, 16), allDay: false }] }, notifications: [] },
+  }); });
   await page.clock.setFixedTime(new Date(at(0, 9)));
   await openSchedule(page);
   const today = page.locator(`[data-date="${day(0)}"]`);
-  await expect(today.getByText('Dentist visit')).toBeVisible();
+  await expect(today.getByText('Team day')).toBeVisible();
+  await expect(page.getByText('Dentist visit')).toHaveCount(0);
   await expect(today.locator('[draggable] [role=button]').first()).toContainText('12:00');
   await page.getByRole('button', { name: 'Update plan' }).click();
   await toast(page, /Plan updated/);
@@ -274,6 +282,10 @@ test('the connected calendar blocks time; updating the plan keeps fixed times; u
   expect(await times()).toBe(fixedAt);
   expect(await pinsOf(id['Fixed job'])).toEqual([at(0, 14)]);
   await page.screenshot({ path: path.join(SHOTS, 'calendar-urgent.png') });
+  await page.goto('app/apps');
+  await settled(page);
+  await expect(page.getByText(/Google Calendar/i)).toHaveCount(0);
+  expect(asked).toBe(0);
   ok(await db.from('connected_accounts').delete().eq('user_id', uid));
 });
 
@@ -360,10 +372,19 @@ test('each day keeps its own breaks', async ({ page }) => {
   expect(saved.days['0']).toHaveLength(3);
   expect(saved.days['1']).toEqual([{ start: '09:00', end: '15:00' }, { start: '15:20', end: '17:00' }]);
   expect(saved.days['2']).toEqual([{ start: '09:00', end: '17:00' }]);
+  // A slow connection: the page is there well before its board.
+  await page.route('**/rest/v1/planning_availability*', async (route) => {
+    await new Promise((done) => setTimeout(done, 8000));
+    await route.continue();
+  });
   await page.reload();
   await settled(page);
   await unfold(page);
-  await expect(page.locator('[data-date]').getByText('Break', { exact: true })).toHaveCount(3);
+  // Two breaks on Sunday, one on Monday, none on any other day.
+  for (let n = 0; n < 7; n += 1) {
+    const weekday = new Date(`${day(n)}T12:00:00Z`).getUTCDay();
+    await expect(page.locator(`[data-date="${day(n)}"]`).getByText('Break', { exact: true })).toHaveCount([2, 1][weekday] ?? 0);
+  }
   // A cancelled edit is forgotten.
   dialog = await open();
   await expect(dialog.getByLabel('Monday Break 1 From')).toHaveValue('15:00');
@@ -470,6 +491,93 @@ test('name and time never overlap while a long day scrolls', async ({ page }) =>
     });
     expect(gap).toBeGreaterThanOrEqual(0);
   }
+});
+
+for (const view of ['week', 'day']) {
+  test(`a one-minute task sits above the next one, not beside it (${view})`, async ({ page }) => {
+    await seed({
+      tasks: [{ title: 'Blink', minutes: 1 }, { title: 'Next up', minutes: 59 }],
+      pins: [{ task: 'Blink', at: at(1, 9), minutes: 1 }, { task: 'Next up', at: at(1, 9, 1), minutes: 59 }],
+    });
+    await openSchedule(page, { view });
+    if (view === 'day' || !(await card(page, 'Blink').count())) await nextDay(page);
+    await expect(card(page, 'Blink')).toBeVisible();
+    const [a, b] = [await card(page, 'Blink').boundingBox(), await card(page, 'Next up').boundingBox()];
+    expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+    expect(Math.abs(a.width - b.width)).toBeLessThan(1);
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+    await page.locator(`[data-date="${day(1)}"]`).first().screenshot({ path: path.join(SHOTS, `one-minute-${view}.png`) });
+  });
+}
+
+for (const width of [1600, 1000, 390]) {
+  test(`day cards show whole rows only, never cut in half (${width}px)`, async ({ page }) => {
+    const sizes = [60, 45, 30, 90, 120];
+    await seed({
+      tasks: sizes.map((minutes) => ({ title: `Job ${minutes}`, minutes, deadline: at(3, 21) })),
+      pins: sizes.map((minutes, i) => ({ task: `Job ${minutes}`, at: at(1, 9 + i * 2), minutes })),
+    });
+    await page.setViewportSize({ width, height: 1250 });
+    await openSchedule(page, { view: 'day' });
+    await nextDay(page);
+    await expect(card(page, 'Job 60')).toBeVisible();
+    const cut = await page.locator('[data-date] [draggable] [role=button]').evaluateAll((els) => els.flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      const details = el.querySelector('[data-details]');
+      const rows = details ? [...details.children].map((c) => c.getBoundingClientRect()) : [];
+      const limit = details?.getBoundingClientRect().bottom;
+      const half = rows.some((r) => r.top < limit - 1 && r.bottom > limit + 1);
+      return half || el.firstElementChild.getBoundingClientRect().bottom > box.bottom ? [el.textContent] : [];
+    }));
+    expect(cut).toEqual([]);
+    if (width === 1600) await expect(card(page, 'Job 60').getByText('To do')).toBeInViewport();
+    await page.locator('[data-date]').first().screenshot({ path: path.join(SHOTS, `day-cards-${width}.png`) });
+  });
+}
+
+test('the full details of a scheduled task can edit and delete it', async ({ page }) => {
+  const id = await seed({ tasks: [{ title: 'Editable', minutes: 60 }], pins: [{ task: 'Editable', at: at(1, 9) }] });
+  await openSchedule(page);
+  const details = async (title) => {
+    await card(page, title).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Task details' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'All details' }).click();
+    await expect(page.getByRole('dialog').getByText('Original Estimate')).toBeVisible();
+  };
+  await details('Editable');
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
+  const title = page.getByRole('dialog').locator('input[type=text], input:not([type])').first();
+  await expect(title).toHaveValue('Editable');
+  await title.fill('Edited name');
+  await page.getByRole('dialog').getByRole('button', { name: /save/i }).click();
+  await expect(card(page, 'Edited name')).toBeVisible();
+  expect(ok(await db.from('tasks').select('title').eq('id', id.Editable).single()).title).toBe('Edited name');
+  await details('Edited name');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /trash|delete/i }).last().click();
+  await expect(card(page, 'Edited name')).toHaveCount(0);
+});
+
+test('a deadline flag goes under the day headers while the week scrolls', async ({ page }) => {
+  await seed({ tasks: [{ title: 'Flagged', minutes: 60, deadline: at(2, 10) }], pins: [{ task: 'Flagged', at: at(1, 9) }] });
+  await page.setViewportSize({ width: 1366, height: 480 });
+  await openSchedule(page);
+  await page.getByRole('button', { name: /^Open the schedule|Enlarge/ }).click();
+  const dialog = page.getByRole('dialog');
+  await unfold(page);
+  const flag = dialog.getByRole('button', { name: /Flagged/ }).filter({ hasNot: page.locator('[data-session]') }).and(dialog.locator('.bg-rose-50')).first();
+  await expect(flag).toBeVisible();
+  const onTop = await flag.evaluate((el) => {
+    const region = el.closest('[role=region]');
+    const head = region.querySelector('button[title="Open this day"]');
+    region.scrollTop += el.getBoundingClientRect().top - head.getBoundingClientRect().top - 15;
+    const r = el.getBoundingClientRect();
+    const h = head.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + 10, r.top + r.height / 2);
+    return { under: r.top >= h.top && r.bottom <= h.bottom, header: Boolean(hit?.closest('button[title="Open this day"]')) };
+  });
+  await page.screenshot({ path: path.join(SHOTS, 'flag-under-header.png') });
+  expect(onTop).toEqual({ under: true, header: true });
 });
 
 test('a task dragged over folded hours opens them and lands at an exact time', async ({ page }) => {

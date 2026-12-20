@@ -37,13 +37,6 @@ export const SUGGESTED_APPS = {
       description: 'Professional network & career',
     },
     {
-      name: 'Google Calendar',
-      url: 'https://calendar.google.com',
-      icon: 'calendar',
-      color: 'sky',
-      description: 'Meetings, schedules & agendas',
-    },
-    {
       name: 'Microsoft Teams',
       url: 'https://teams.microsoft.com',
       icon: 'message-square',
@@ -98,13 +91,6 @@ export const SUGGESTED_APPS = {
     },
   ],
   personal: [
-    {
-      name: 'Google Calendar',
-      url: 'https://calendar.google.com',
-      icon: 'calendar',
-      color: 'sky',
-      description: 'Personal events, birthdays & routines',
-    },
     {
       name: 'Spotify',
       url: 'https://open.spotify.com',

@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import { listEventPrepLinks, listImportantEvents } from '../../services/importantEvents.service';
 import {
   DAY_MS,
@@ -16,13 +17,13 @@ import {
   importantEventsToBusy,
   loadAvailability,
   pinsLeft,
+  planRangeEnd,
   sessionKeepBlocks,
   summarizePreparation,
   toMs,
 } from '../../lib/planning';
 import { withoutSpaces } from '../../lib/spacePreferences';
-import { listPinnedBlocks, listTaskDependencies } from '../../services/planningLinks.service';
-import { useCalendarBusy } from './useCalendarBusy';
+import { listPinnedBlocks } from '../../services/planningLinks.service';
 import { readPlanSessions } from './planPreferences';
 import { usePlanPreferences } from './usePlanPreferences';
 import { formatDurationLabel } from './schedulerHelpers';
@@ -41,24 +42,23 @@ const SCHEDULE_URL = '/app/schedule';
 export function useScheduleAlerts(tasks, t, lang, enabled = true, excludedSpaceIds = null) {
   const { user } = useAuth();
   const userId = user?.id || null;
+  const { taskLinks } = useWorkspaces();
+  const dependencies = taskLinks.list;
   const [events, setEvents] = useState([]);
   const [links, setLinks] = useState([]);
   const [pins, setPins] = useState([]);
-  const [dependencies, setDependencies] = useState([]);
   const [now, setNow] = useState(() => Date.now());
-  const calendar = useCalendarBusy();
   const [preferences] = usePlanPreferences(userId);
 
   useEffect(() => {
     if (!userId || !enabled) return undefined;
     let active = true;
     const load = async () => {
-      const [ev, ln, pinned, deps] = await Promise.all([listImportantEvents(null), listEventPrepLinks(), listPinnedBlocks(userId), listTaskDependencies()]);
+      const [ev, ln, pinned] = await Promise.all([listImportantEvents(null), listEventPrepLinks(), listPinnedBlocks(userId)]);
       if (!active) return;
       setEvents(ev.error ? [] : ev.data || []);
       setLinks(ln.data || []);
       setPins(pinned.data || []);
-      setDependencies(deps.data || []);
       setNow(Date.now());
     };
     load();
@@ -74,11 +74,12 @@ export function useScheduleAlerts(tasks, t, lang, enabled = true, excludedSpaceI
     const dur = (m) => formatDurationLabel(m, lang);
     const mine = withoutSpaces(events, excludedSpaceIds).filter((e) => e.user_id === userId || e.workspace_id);
     const sessions = readPlanSessions(userId);
+    const availability = loadAvailability(userId);
     const plan = buildPlan(tasks, {
       now,
-      availability: loadAvailability(userId),
-      busy: [...importantEventsToBusy(mine), ...calendar.busy, ...finishedNow(sessions, now)],
-      calendar,
+      availability,
+      rangeEnd: planRangeEnd(now, availability),
+      busy: [...importantEventsToBusy(mine), ...finishedNow(sessions, now)],
       userId,
       events: mine,
       eventPrep: links,
@@ -160,5 +161,5 @@ export function useScheduleAlerts(tasks, t, lang, enabled = true, excludedSpaceI
       });
     }
     return out;
-  }, [userId, enabled, events, excludedSpaceIds, links, pins, dependencies, calendar, tasks, now, t, lang]);
+  }, [userId, enabled, events, excludedSpaceIds, links, pins, dependencies, tasks, now, t, lang]);
 }

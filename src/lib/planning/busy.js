@@ -34,37 +34,3 @@ export function importantEventsToBusy(events = []) {
   }
   return out;
 }
-
-/**
- * Google Calendar feed (app-feed `view` of kind 'google-calendar') -> busy intervals.
- * All-day events are not treated as busy (they are usually reminders/holidays);
- * they are returned separately so the UI can show them.
- *
- * @param {object|null} view  app-feed view, or null when the calendar is not connected
- * @param {object} [opts]
- * @param {'connected'|'not_connected'|'error'} [opts.status]
- * @returns {{ status: string, busy: Array, allDay: Array, coverageEnd: number|null }}
- */
-export function calendarViewToBusy(view, { status } = {}) {
-  if (!view || view.kind !== 'google-calendar' || !Array.isArray(view.events)) {
-    return { status: status && status !== 'connected' ? status : 'not_connected', busy: [], allDay: [], coverageEnd: null };
-  }
-  const busy = [];
-  const allDay = [];
-  for (const e of view.events) {
-    if (e?.allDay) {
-      allDay.push({ id: e.id, title: e.title || '', date: e.start });
-      continue;
-    }
-    const start = toMs(e?.start);
-    const end = toMs(e?.end);
-    if (start === null || end === null || end <= start) continue;
-    busy.push({ start, end, source: 'google_calendar', id: e.id ?? null, title: e.title || '' });
-  }
-  // app-feed returns at most 30 events for the next 14 days. When the list is full,
-  // the real coverage ends at the last returned event, not at day 14.
-  const coverageEnd = view.events.length >= 30 && busy.length
-    ? Math.max(...busy.map((b) => b.end))
-    : null;
-  return { status: 'connected', busy, allDay, coverageEnd };
-}

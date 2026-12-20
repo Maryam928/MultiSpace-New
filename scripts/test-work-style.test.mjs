@@ -14,7 +14,7 @@ const week = (start = '09:00', end = '17:00', breaks = []) => ({
 const task = (id, minutes, due = null, over = {}) => ({
   id, title: id, status: 'todo', priority: 3, estimated_minutes: minutes, arrival_at: iso('2026-12-20 08:00'), deadline: due ? iso(due) : null, ...over,
 });
-const plan = (tasks, preferences = {}, over = {}) => buildPlan(tasks, { now: NOW, availability: week(), calendar: { status: 'connected' }, ...normalizePlanPreferences(preferences), ...over });
+const plan = (tasks, preferences = {}, over = {}) => buildPlan(tasks, { now: NOW, availability: week(), ...normalizePlanPreferences(preferences), ...over });
 const of = (p, id) => p.blocks.filter((b) => b.taskId === id);
 const shape = (p, id) => of(p, id).map((b) => [b.start.slice(5, 16), b.minutes]);
 const days = (p, id = null) => new Set(p.blocks.filter((b) => !id || b.taskId === id).map((b) => b.start.slice(0, 10)));

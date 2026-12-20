@@ -388,7 +388,7 @@ begin
     from pg_temp.chat_foundation_assertions;
   end;
 
-  select count(*) into n from public.conversations;
+  select count(*) into n from public.conversations x where x.participant_a in (a, b, c) or x.participant_b in (a, b, c);
   insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
   select coalesce(max(ordinal), 0) + 1, not (n <> 2), 'exactly two conversations exist'
   from pg_temp.chat_foundation_assertions;
@@ -729,7 +729,7 @@ begin
   select coalesce(max(ordinal), 0) + 1, not (n <> 5), 'reaccepted conversation has five messages'
   from pg_temp.chat_foundation_assertions;
 
-  select count(*) into n from public.conversations;
+  select count(*) into n from public.conversations x where x.participant_a in (a, b, c) or x.participant_b in (a, b, c);
   insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
   select coalesce(max(ordinal), 0) + 1, not (n <> 2), 'reacceptance leaves two conversations'
   from pg_temp.chat_foundation_assertions;
@@ -780,7 +780,7 @@ begin
   end;
 
   begin
-    select count(*) into n from public.conversations;
+    select count(*) into n from public.conversations x where x.participant_a in (a, b, c) or x.participant_b in (a, b, c);
     insert into pg_temp.chat_foundation_assertions (ordinal, passed, description)
     select coalesce(max(ordinal), 0) + 1, false, 'anonymous users cannot read conversations'
     from pg_temp.chat_foundation_assertions;

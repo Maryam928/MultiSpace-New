@@ -30,6 +30,17 @@ describe('schedule board axis', () => {
     const a = buildBoardAxis([{ start: h(9), end: h(9) + 15, minPx: 50 }], opts());
     assert.ok(a.y(h(9) + 15) - a.y(h(9)) >= 50);
   });
+  it('a one-minute task gets its room without pushing the next one aside or enlarging the whole hour', () => {
+    const items = [{ start: h(9), end: h(9) + 1, minPx: 50 }, { start: h(9) + 1, end: h(10), minPx: 50 }];
+    for (const stretch of [1, 2]) {
+      const a = buildBoardAxis(items, opts({ stretch }));
+      assert.ok(a.y(h(9) + 1) - a.y(h(9)) >= 49.9);
+      assert.ok(a.y(h(10)) <= 76 * stretch + 50);
+      assert.ok(Math.abs(a.minuteAt(a.y(h(9) + 1)) - h(9) - 1) < 0.01);
+      assert.ok(Math.abs(a.minuteAt(a.y(h(9) + 40)) - h(9) - 40) < 0.01);
+      assert.equal(a.y(h(17)), a.height);
+    }
+  });
   it('position and time convert both ways, in order', () => {
     const a = buildBoardAxis([{ start: h(9) + 30, end: h(12) }, { start: h(15), end: h(15) }], opts({ stretch: 1.3 }));
     let last = -1;

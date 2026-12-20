@@ -43,7 +43,7 @@ begin
   insert into public.tasks (workspace_id, user_id, title, status, completed_at)
   values (other_ws, outsider, 'Not my space', 'done', now() - interval '10 days') returning id into t_other;
 
-  select count(*) into n from public.memory_events;
+  select count(*) into n from public.memory_events where owner_user_id in (owner, editor, viewer, outsider);
   if n <> 0 then failures := failures || '[events recorded before any consent] '; end if;
 
   -- ── Consent enforcement ───────────────────────────────────────────────────
@@ -108,6 +108,11 @@ begin
   if n <> 0 then failures := failures || '[viewer without consent got events] '; end if;
 
   -- ── Capture: editor completes and re-estimates the owner''s task ──────────
+  -- Progress belongs to the people on a task (20261219120000), so the editor is put on it first.
+  perform set_config('request.jwt.claims', json_build_object('sub', owner, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  perform public.set_task_assignees(t1, array[editor]);
+  execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub', editor, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   update public.tasks set estimated_minutes = 90 where id = t1;
@@ -125,7 +130,7 @@ begin
   if n <> 1 then failures := failures || '[estimate change not captured with from/to] '; end if;
 
   -- Change made without a user (service/admin): actor must be unknown, never guessed.
-  update public.tasks set status = 'in_progress' where id = t1;
+  update public.task_assignees set status = 'in_progress' where task_id = t1 and user_id = editor;
   select count(*) into n from public.memory_events
   where owner_user_id = owner and event_type = 'task.status_changed' and entity_id = t1
     and actor_kind = 'unknown' and actor_user_id is null;

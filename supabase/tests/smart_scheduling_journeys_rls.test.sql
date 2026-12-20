@@ -5,7 +5,7 @@
 -- The CLI targets local by default; never pass --remote or a remote --db-url for this test.
 
 begin;
-select plan(22);
+select plan(23);
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -42,6 +42,9 @@ select is((select count(*)::int from storage.objects where bucket_id='space-file
 select is((select count(*)::int from public.schedule_proposals),1,'owner reads own schedule proposal');
 reset role;
 
+insert into public.important_events(user_id,title,starts_at)
+values ('11111111-1111-4111-8111-111111111111','Personal event',now()+interval '2 days');
+
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',true);
 select is((select count(*)::int from public.important_events),0,'unrelated user cannot read event');
@@ -55,11 +58,13 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}',true);
-select is((select count(*)::int from public.important_events),0,'workspace member cannot read another users event');
+-- Space events are shared with its members (20261210130000); personal ones are not.
+select is((select count(*)::int from public.important_events),1,'workspace member reads the Space event');
+select is((select count(*)::int from public.important_events where title='Personal event'),0,'workspace member cannot read another users personal event');
 select is((select count(*)::int from public.journeys),0,'workspace member cannot read another users Journey');
 insert into public.important_events(user_id,workspace_id,title,starts_at)
 values ('33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444','Member own event',now()+interval '3 days');
-select is((select count(*)::int from public.important_events),1,'workspace member can create and read own related event');
+select is((select count(*)::int from public.important_events),2,'workspace member can create and read own related event');
 insert into public.journeys(user_id,workspace_id,title)
 values ('33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444','Member own Journey');
 select is((select count(*)::int from public.journeys),1,'workspace member can create and read own related Journey');

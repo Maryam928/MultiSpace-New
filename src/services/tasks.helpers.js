@@ -3,6 +3,7 @@
  * Kept separate from the Supabase client so Node unit tests can import it directly.
  */
 import { normalizeAssignees } from '../lib/taskAssignees.js';
+import { prerequisitesError } from '../lib/taskPrerequisites.js';
 
 export {
   assigneeProgress,
@@ -129,6 +130,11 @@ export function friendlyTaskError(error) {
     return Object.assign(new Error('Only the Space owner and editors can manage assignees.'), { code: 'task_assignees_forbidden' });
   }
 
+  if (hint === 'task_prerequisites_open') {
+    let titles = [];
+    try { titles = JSON.parse(details); } catch { /* the message still says what is wrong */ }
+    return prerequisitesError(Array.isArray(titles) ? titles : []);
+  }
   if (hint === 'task_conflict') {
     return Object.assign(new Error('Someone else changed this task after it was opened. Nothing was overwritten.'), { code: 'task_conflict' });
   }
@@ -165,6 +171,9 @@ export function taskErrorMessage(error, t) {
   if (friendly?.code === 'space_suspended' && typeof t === 'function') {
     const text = t('spacePrefs.frozenError');
     if (text && text !== 'spacePrefs.frozenError') return text;
+  }
+  if (friendly?.code === 'task_prerequisites_open' && typeof t === 'function') {
+    return t('tasks.prerequisites.open', { tasks: (friendly.titles || []).map((title) => `“${title}”`).join(t('tasks.prerequisites.join')) });
   }
   if (friendly?.code && typeof t === 'function') {
     const key = `tasks.assignees.error.${friendly.code}`;

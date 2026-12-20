@@ -145,10 +145,11 @@ export function FiltersCard({ filters, onChange, t }) {
 }
 
 /** Tasks with no time in the plan. Each can be dragged onto the board. */
-export function UnscheduledCard({ items, reasonOf, canPlace, placeMinutes, getSpace, dur, openTask, readOnly, linksAvailable, onFixHours, onFixEstimate, canFixEstimate, t }) {
+export function UnscheduledCard({ items, rangeText, reasonOf, canPlace, placeMinutes, getSpace, dur, openTask, readOnly, linksAvailable, onFixHours, onFixEstimate, canFixEstimate, t }) {
   return (
     <section className={panel} aria-labelledby="schedule-unscheduled-h">
       <h3 id="schedule-unscheduled-h" className="text-sm font-semibold text-ink-900 dark:text-white">{t('schedule.unscheduled.title', { n: items.length })}</h3>
+      <p className="mt-0.5 text-[11px] text-ink-500 dark:text-ink-400">{rangeText}</p>
       {items.length > 0 && !readOnly && linksAvailable && (
         <p className="mt-0.5 text-[11px] text-ink-500 dark:text-ink-400">{t('schedule.drag.asideHint')}</p>
       )}

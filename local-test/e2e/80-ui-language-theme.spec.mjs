@@ -23,10 +23,13 @@ test('UI-01 Arabic switches the page to RTL and Arabic text', async ({ page }, t
   await expect(page.locator('html')).toHaveAttribute('lang', /^ar/);
   await page.goto('app/tasks');
   await settled(page);
-  const text = await page.locator('main').innerText();
-  const arabic = (text.match(/[؀-ۿ]/g) || []).length;
+  let arabic = 0;
+  // The page may still be loading its tasks; only its real text counts.
+  await expect.poll(async () => {
+    arabic = ((await page.locator('main').innerText()).match(/[؀-ۿ]/g) || []).length;
+    return arabic;
+  }, { timeout: 20_000 }).toBeGreaterThan(50);
   testInfo.annotations.push({ type: 'evidence', description: `Arabic letters on Tasks page: ${arabic}` });
-  expect(arabic).toBeGreaterThan(50);
 });
 
 test('UI-02 dark mode is applied and survives a reload', async ({ page }, testInfo) => {

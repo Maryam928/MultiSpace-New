@@ -159,7 +159,7 @@ export default function SpaceOverviewPage() {
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     const { error: apiErr } = await updateTask(task.id, user.id, { status: nextStatus });
     if (apiErr) {
-      toast({ title: t('ui.failed_to_update_task'), description: apiErr.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: taskErrorMessage(apiErr, t), type: 'error' });
       return;
     }
     setSelectedTask(null);

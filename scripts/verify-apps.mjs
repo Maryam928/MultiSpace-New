@@ -72,10 +72,9 @@ async function run() {
   console.log('\n--- 2. Suggested Apps Catalog ---');
 
   const workApps = SUGGESTED_APPS.work.map((a) => a.name);
-  check('2a. Work apps include Gmail, LinkedIn, Google Calendar, Teams',
+  check('2a. Work apps include Gmail, LinkedIn, Teams',
     workApps.includes('Gmail') &&
     workApps.includes('LinkedIn') &&
-    workApps.includes('Google Calendar') &&
     workApps.includes('Microsoft Teams')
   );
 
@@ -94,8 +93,7 @@ async function run() {
   );
 
   const personalApps = SUGGESTED_APPS.personal.map((a) => a.name);
-  check('2d. Personal apps include Google Calendar, Spotify, YouTube',
-    personalApps.includes('Google Calendar') &&
+  check('2d. Personal apps include Spotify, YouTube',
     personalApps.includes('Spotify') &&
     personalApps.includes('YouTube')
   );

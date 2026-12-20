@@ -3,7 +3,7 @@
  * Pure, framework-free planning on real time. The legacy CPU-style simulator in
  * src/lib/scheduling stays available until this engine is verified in the UI.
  */
-export { buildPlan, DEFAULT_RESERVE_PERCENT, DEFAULT_SESSION_MINUTES, BALANCES, PLAN_DEFAULTS, RESERVE_PERCENTS, SESSION_LENGTHS, TASK_SESSIONS } from './planner.js';
+export { buildPlan, DEFAULT_RESERVE_PERCENT, DEFAULT_SESSION_MINUTES, BALANCES, PLAN_DEFAULTS, RESERVE_PERCENTS, SESSION_LENGTHS, TASK_SESSIONS, planRangeEnd } from './planner.js';
 export { PLACEMENT_BLOCKERS, checkPlacement, pinsToReplace, swapTimes } from './placement.js';
 export { groupPrepLinks, prepCutoff, prepLinkIssue, summarizePreparation } from './preparation.js';
 export {
@@ -21,7 +21,7 @@ export {
   saveAvailability,
   subtractIntervals,
 } from './availability.js';
-export { DEFAULT_EVENT_MINUTES, calendarViewToBusy, eventMinutes, importantEventsToBusy } from './busy.js';
+export { DEFAULT_EVENT_MINUTES, eventMinutes, importantEventsToBusy } from './busy.js';
 export { BASELINE_VERSION, baselineKeepBlocks, createBaseline, diffBaseline, isValidBaseline, relocateBaseline } from './baseline.js';
 export {
   MANUAL_PRESET,
@@ -39,6 +39,7 @@ export {
   sessionTimerKey,
   sessionsFromBaseline,
   syncSessions,
+  unfinishedSessions,
   withUnsavedWork,
   workedInSessions,
 } from './sessions.js';

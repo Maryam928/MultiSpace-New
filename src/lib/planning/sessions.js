@@ -319,6 +319,15 @@ export function describeSession(s, { done = null, now, byId, timer = null }) {
   };
 }
 
+/**
+ * The sessions to draw on the board: finished ones leave it at once, and so does whatever is
+ * left of a finished task. They stay in the history; only the drawing leaves them out.
+ * Expects described sessions.
+ */
+export function unfinishedSessions(sessions, isTaskDone = () => false) {
+  return sessions.filter((s) => s.status !== 'completed' && !isTaskDone(s.taskId));
+}
+
 /** Seconds a hand-typed entry still has to add: never what the timer or an earlier entry saved. */
 export function manualSecondsToAdd(s, savedSeconds, totalMinutes = null) {
   const goal = Math.min(s.minutes, totalMinutes ?? s.minutes) * 60;

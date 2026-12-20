@@ -12,7 +12,7 @@ import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { listJourneys, saveJourney, deleteJourney, saveMilestone, deleteMilestone, saveCheckin, deleteCheckin, uploadCheckinImages, getJourneyImageUrl, removeJourneyPhotos, saveJourneyProgressMode, linkTaskToMilestone, unlinkTaskFromMilestone } from '../services/journey.service';
-import { createTask, updateTask } from '../services/tasks.service';
+import { createTask, taskErrorMessage, updateTask } from '../services/tasks.service';
 import { journeyProgressDetails, taskFocusCredit, taskSizeMinutes, nextMilestonePosition } from '../features/journey/journeyProgress';
 import { earlierMilestonesDone } from '../features/journey/milestoneOrder';
 import { withoutTrashedLinks } from '../lib/trashFilter';
@@ -165,7 +165,7 @@ export default function JourneyPage(){
   }
   setTaskOverrides(current=>({...current,[task.id]:{...current[task.id],status}}));
   const {data,error:err}=await updateTask(task.id,user.id,{status});
-  if(err){setTaskOverrides(current=>{const next={...current};delete next[task.id];return next;});if(regressions.length)setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(item=>{const previous=regressions.find(change=>change.item.id===item.id);return previous&&item.status===previous.status?{...item,status:previous.item.status}:item;})}:row));toast({title:tr('Could not update task','تعذّر تحديث المهمة'),description:err.message,type:'error'});return;}
+  if(err){setTaskOverrides(current=>{const next={...current};delete next[task.id];return next;});if(regressions.length)setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(item=>{const previous=regressions.find(change=>change.item.id===item.id);return previous&&item.status===previous.status?{...item,status:previous.item.status}:item;})}:row));toast({title:tr('Could not update task','تعذّر تحديث المهمة'),description:taskErrorMessage(err,t),type:'error'});return;}
   setTaskOverrides(current=>({...current,[task.id]:{...current[task.id],status:data.status}}));
   if(regressions.length){const saves=await Promise.all(regressions.map(({item,status:changeStatus})=>saveMilestone(journey.id,{...item,status:changeStatus},item.id)));saves.forEach((result,index)=>{if(!result.error)return;const change=regressions[index];setJourneys(current=>current.map(row=>row.id===journey.id?{...row,milestones:row.milestones.map(item=>item.id===change.item.id&&item.status===change.status?{...item,status:change.item.status}:item)}:row));toast({title:tr('Task updated, but milestone status could not be saved','تم تحديث المهمة لكن تعذّر حفظ حالة المرحلة'),description:result.error.message,type:'error'});});}
   void refreshWorkspaces(true);

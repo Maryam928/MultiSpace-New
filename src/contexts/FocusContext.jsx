@@ -16,7 +16,7 @@ import { useToast } from './ToastContext';
 import { useWorkspaces } from './WorkspaceContext';
 import { useT } from './LanguageContext';
 import { useAuth } from './AuthContext';
-import { listMyFocusSessions, recordUntaskedFocusSession } from '../services/tasks.service';
+import { listMyFocusSessions, recordUntaskedFocusSession, taskErrorMessage } from '../services/tasks.service';
 import { getSignedInUserId } from '../services/auth.service';
 import {
   adoptExternalFocusState,
@@ -27,6 +27,7 @@ import {
   persistAsOwner,
 } from '../features/focus/focusOwnership';
 import { MANUAL_PRESET, sessionOfKey } from '../lib/planning';
+import { prerequisitesError } from '../lib/taskPrerequisites';
 import { focusTotalsForDay, localDayKey, startOfLocalDay, uniqueSessions } from '../lib/dashboardStats';
 import {
   addPendingFocus,
@@ -149,8 +150,9 @@ export function FocusProvider({ children }) {
     saveFocusCheckpoint,
     finalizeFocusSession,
     dataUserId,
+    getOpenPrerequisites,
   } = useWorkspaces();
-  const { lang } = useT();
+  const { lang, t } = useT();
   const { user, loading: authLoading } = useAuth();
   const userId = user?.id || null;
   const userIdRef = useRef(userId);
@@ -562,10 +564,22 @@ export function FocusProvider({ children }) {
     [runTransition],
   );
 
+  /** Work on a task never begins before the tasks it waits for are finished. Says which, and returns the error. */
+  const refuseWaiting = useCallback((taskId) => {
+    const before = taskId ? getOpenPrerequisites(taskId) : [];
+    if (!before.length) return null;
+    const error = new Error(taskErrorMessage(prerequisitesError(before.map((task) => task.title)), t));
+    toast({ type: 'error', title: t('tasks.prerequisites.title'), description: error.message });
+    return error;
+  }, [getOpenPrerequisites, toast, t]);
+
   const toggleRunning = useCallback(() => {
-    const result = toggleFocusTimer(pullSharedState(), Date.now());
+    const current = pullSharedState();
+    // Pausing is always possible, and so is a break.
+    if (!current.running && current.phase === 'focus' && refuseWaiting(current.activeTaskId)) return;
+    const result = toggleFocusTimer(current, Date.now());
     runTransition(result);
-  }, [runTransition]);
+  }, [runTransition, pullSharedState, refuseWaiting]);
 
   const pauseTimer = useCallback(() => {
     const current = pullSharedState();
@@ -591,18 +605,20 @@ export function FocusProvider({ children }) {
 
   const setActiveTask = useCallback(
     (task) => {
+      if (refuseWaiting(task?.id)) return;
       const result = selectFocusTask(pullSharedState(), task || null, Date.now());
       runTransition(result);
     },
-    [runTransition],
+    [runTransition, pullSharedState, refuseWaiting],
   );
 
   const startTaskFocus = useCallback(
     (task, planSession = null) => {
+      if (refuseWaiting(task?.id)) return;
       const result = startFocusForTask(pullSharedState(), task || null, Date.now(), planSession);
       runTransition(result);
     },
-    [runTransition],
+    [runTransition, pullSharedState, refuseWaiting],
   );
 
   // Work of this account: saved rows, and what still waits on this device to be sent.
@@ -642,6 +658,8 @@ export function FocusProvider({ children }) {
   const recordManualWork = useCallback(async ({ task, seconds, key, reason }) => {
     const owner = userIdRef.current;
     if (!owner) return { error: new Error('Not signed in') };
+    const refused = refuseWaiting(task.id);
+    if (refused) return { error: refused, refused: true };
     const endedAt = new Date();
     const res = await sendFinishedSession('task', {
       taskId: String(task.id),
@@ -659,7 +677,7 @@ export function FocusProvider({ children }) {
     }, owner);
     await loadFocusHistory();
     return res || { error: null };
-  }, [sendFinishedSession, loadFocusHistory]);
+  }, [sendFinishedSession, loadFocusHistory, refuseWaiting]);
 
   // Called before signing out on purpose: the running session is stopped and saved for
   // its owner while still signed in (Stop semantics). The timer is detached first, so
@@ -749,6 +767,7 @@ export function FocusProvider({ children }) {
       savingWork,
       settleTaskWork,
       recordManualWork,
+      refuseWaiting,
       selectPreset,
       toggleRunning,
       pauseTimer,
@@ -782,6 +801,7 @@ export function FocusProvider({ children }) {
       savingWork,
       settleTaskWork,
       recordManualWork,
+      refuseWaiting,
       selectPreset,
       toggleRunning,
       pauseTimer,

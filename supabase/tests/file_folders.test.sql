@@ -118,9 +118,10 @@ select is(
 update public.file_folders set name = 'mine now' where id = (select fa from pg_temp.file_folder_test_ids);
 select is(
   (select count(*)::int from public.file_folders
-   where id = (select fa from pg_temp.file_folder_test_ids) and name = 'Lectures'),
-  1, 'Member M cannot rename A folder'
+   where id = (select fa from pg_temp.file_folder_test_ids) and name = 'mine now'),
+  1, 'Editor M can rename A folder: the content of a Space is shared (20261225130000)'
 );
+update public.file_folders set name = 'Lectures' where id = (select fa from pg_temp.file_folder_test_ids);
 update public.file_folders set name = 'Renamed by M' where id = (select fm from pg_temp.file_folder_test_ids);
 select is(
   (select count(*)::int from public.file_folders

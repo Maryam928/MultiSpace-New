@@ -528,7 +528,7 @@ export function SpaceDeadlinesPage() {
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     const { data: updated, error } = await updateTask(task.id, user.id, { status: nextStatus });
     if (error) {
-      toast({ title: t('ui.failed_to_update_task'), description: error.message, type: 'error' });
+      toast({ title: t('ui.failed_to_update_task'), description: taskErrorMessage(error, t), type: 'error' });
       return;
     }
     setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)));

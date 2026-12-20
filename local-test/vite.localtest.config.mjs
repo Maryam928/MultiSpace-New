@@ -36,7 +36,9 @@ export default defineConfig(() => {
     envDir: ENV_DIR,
     cacheDir: path.join(ROOT, 'node_modules', '.vite-localtest'),
     plugins: [isolationGuard()],
-    server: { host: '127.0.0.1', port: APP_PORT, strictPort: true },
+    // The tests write their recordings under local-test/results while they run. An .html file
+    // among them would make Vite reload the page in the middle of a test.
+    server: { host: '127.0.0.1', port: APP_PORT, strictPort: true, watch: { ignored: ['**/local-test/results/**', '**/local-test/.work/**'] } },
     preview: { host: '127.0.0.1', port: APP_PORT, strictPort: true },
   });
 });

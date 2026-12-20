@@ -55,6 +55,8 @@ import {
   processStorageCleanupJobs,
 } from '../services/hiddenItems.service';
 import { trashedTaskIds } from '../lib/trashFilter';
+import { addTaskDependency, listTaskDependencies, removeTaskDependency } from '../services/planningLinks.service';
+import { openPrerequisites } from '../lib/taskPrerequisites';
 import { leaveSpace, listMyInvites, respondToInvite, getLocalSpaceRole, setLocalSpaceRole } from '../services/invites.service';
 
 const WorkspaceContext = createContext(null);
@@ -73,6 +75,10 @@ export function WorkspaceProvider({ children }) {
   const [trashedTasks, setTrashedTasks] = useState(() => new Set());
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
+  // Which task waits for which. `userId`: whose links these are (null until they load).
+  const [taskLinks, setTaskLinks] = useState({ userId: null, available: false, list: [] });
+  const taskLinksRef = useRef(taskLinks.list);
+  taskLinksRef.current = taskLinks.list;
   const [files, setFiles] = useState([]);
   const [incomingInvites, setIncomingInvites] = useState([]);
   const [invitesError, setInvitesError] = useState(false);
@@ -98,6 +104,7 @@ export function WorkspaceProvider({ children }) {
       shownUserIdRef.current = null;
       setWorkspaces([]);
       setTasks([]);
+      setTaskLinks({ userId: null, available: false, list: [] });
       setFiles([]);
       setIncomingInvites([]);
       setInvitesError(false);
@@ -111,6 +118,7 @@ export function WorkspaceProvider({ children }) {
       shownUserIdRef.current = user.id;
       setWorkspaces([]);
       setTasks([]);
+      setTaskLinks({ userId: null, available: false, list: [] });
       setFiles([]);
       setIncomingInvites([]);
       setInvitesError(false);
@@ -126,12 +134,13 @@ export function WorkspaceProvider({ children }) {
       await migrateLocalTrashOnce(user.id);
       await ensureHiddenLoaded(user.id, { force: true });
 
-      const [wsRes, tasksRes, filesRes, invitesRes, prefsRes] = await Promise.all([
+      const [wsRes, tasksRes, filesRes, invitesRes, prefsRes, linksRes] = await Promise.all([
         getMyWorkspaces(user.id),
         getAllTasksForUser(user.id),
         getAllFilesForUser(user.id),
         listMyInvites(),
         listMySpacePreferences(),
+        listTaskDependencies(),
       ]);
       if (!isCurrent()) return;
       const prefRows = prefsRes?.data || null;
@@ -196,6 +205,8 @@ export function WorkspaceProvider({ children }) {
         if (isSilent) window.dispatchEvent(new CustomEvent('ms:tasks-reloaded', { detail: { tasks: visibleTasks } }));
         setTrashedTasks(trashedTaskIds(tasksRes.data, getTrash()));
       }
+      // A failed read keeps the links already known.
+      if (!linksRes.error) setTaskLinks({ userId: user.id, available: !linksRes.missing, list: linksRes.data });
       if (filesRes.data) {
         setFiles(withoutTrashed('file', filesRes.data));
       }
@@ -660,6 +671,21 @@ export function WorkspaceProvider({ children }) {
     } catch {}
   }, []);
 
+  const addDependency = useCallback(async (link) => {
+    const res = await addTaskDependency(link);
+    if (res.data) setTaskLinks((old) => ({ ...old, list: [...old.list, res.data] }));
+    return res;
+  }, []);
+  const removeDependency = useCallback(async (taskId, dependsOnTaskId) => {
+    const res = await removeTaskDependency(taskId, dependsOnTaskId);
+    if (!res.error) {
+      setTaskLinks((old) => ({ ...old, list: old.list.filter((d) => !(d.task_id === taskId && d.depends_on_task_id === dependsOnTaskId)) }));
+    }
+    return res;
+  }, []);
+  /** The open tasks this one waits for: while there are any it can't be started or finished. */
+  const getOpenPrerequisites = useCallback((taskId) => openPrerequisites(taskId, taskLinksRef.current, tasksRef.current), []);
+
   // Transition a linked To Do task to 'in_progress' when starting/resuming focus.
   const startTaskFocusSession = useCallback(
     async (taskId, focusMeta = {}) => {
@@ -741,7 +767,11 @@ export function WorkspaceProvider({ children }) {
 
       // Shared tasks wait for the database: only it knows everyone's progress.
       const shared = hasAssignees(currentTask) && currentTask.assignees.length > 1;
-      const optimisticTask = shared ? currentTask : applyFinalizedFocusToTask(currentTask, finalizedFocus).task;
+      const applied = shared ? currentTask : applyFinalizedFocusToTask(currentTask, finalizedFocus).task;
+      // The time counts, but it can't finish a task that still waits for another one.
+      const optimisticTask = applied.status === 'done' && currentTask.status !== 'done' && getOpenPrerequisites(currentTask.id).length
+        ? { ...applied, status: 'todo', completed_at: null }
+        : applied;
       setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? optimisticTask : t)));
       broadcastTaskFocusUpdate(optimisticTask);
 
@@ -760,7 +790,7 @@ export function WorkspaceProvider({ children }) {
       broadcastTaskFocusUpdate(finalTask);
       return { ...res, data: finalTask };
     },
-    [user?.id, broadcastTaskFocusUpdate],
+    [user?.id, broadcastTaskFocusUpdate, getOpenPrerequisites],
   );
 
   // Global views (not the Space pages) leave out this person's isolated
@@ -799,8 +829,12 @@ export function WorkspaceProvider({ children }) {
       saveFocusCheckpoint,
       finalizeFocusSession,
       dataUserId,
+      taskLinks,
+      addDependency,
+      removeDependency,
+      getOpenPrerequisites,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, trashedTasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, trashedTasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId, taskLinks, addDependency, removeDependency, getOpenPrerequisites],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

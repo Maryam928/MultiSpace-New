@@ -41,7 +41,8 @@ test('SEC-02 (negative) planning availability is stored per account and never sh
   const keysOwner = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ms-planning-availability')));
   const ownerValue = await page.evaluate((k) => localStorage.getItem(k), `ms-planning-availability:${F.uid.owner}`);
   // The schedule opens a one-time "How to use your schedule" help dialog; close it before signing out.
-  if (await page.getByRole('dialog', { name: 'How to use your schedule' }).count()) await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'How to use your schedule' })).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'How to use your schedule' })).toHaveCount(0);
   await logout(page);
   await login(page, 'editor');

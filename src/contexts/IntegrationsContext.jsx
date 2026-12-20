@@ -33,6 +33,9 @@ try {
   /* storage unavailable */
 }
 
+/** Rows of apps the app offers. An account linked earlier to one that was removed is left alone: never synced or shown. */
+const offered = (rows) => (rows || []).filter((row) => INTEGRATIONS[row.app_id]);
+
 /** Missing table = the connected-accounts migration has not been run yet. */
 function isMissingTable(error) {
   return error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|schema cache/i.test(error.message || ''));
@@ -69,8 +72,8 @@ export function IntegrationsProvider({ children }) {
       return;
     }
     setSetupMissing(false);
-    if (!acc.error) setAccounts(Object.fromEntries(acc.data.map((a) => [a.app_id, a])));
-    if (!notifs.error) setNotifications(notifs.data);
+    if (!acc.error) setAccounts(Object.fromEntries(offered(acc.data).map((a) => [a.app_id, a])));
+    if (!notifs.error) setNotifications(offered(notifs.data));
     setReady(true);
   }, [user?.id]);
 

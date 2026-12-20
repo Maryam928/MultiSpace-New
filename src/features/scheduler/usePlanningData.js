@@ -2,12 +2,12 @@
  * Collects everything the planning engine needs from real data (tasks are passed in):
  * - working hours (local, editable, saved on this device)
  * - important events (busy time)
- * - Google Calendar busy time, only when the user asks for it
  * and returns a proposal from `buildPlan`. Nothing here writes to tasks.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFocus } from '../../contexts/FocusContext';
+import { useWorkspaces } from '../../contexts/WorkspaceContext';
 import {
   deleteImportantEvent,
   linkPrepTask,
@@ -19,15 +19,11 @@ import {
 import { withoutSpaces } from '../../lib/spacePreferences';
 import { getPlanningAvailability, savePlanningAvailability } from '../../services/planning.service';
 import {
-  addTaskDependency,
   listPinnedBlocks,
-  listTaskDependencies,
   pinBlock,
-  removeTaskDependency,
   unpinBlock,
 } from '../../services/planningLinks.service';
 import {
-  DAY_MS,
   buildPlan,
   createBaseline,
   describeSession,
@@ -42,6 +38,7 @@ import {
   moveSessions,
   normalizeAvailability,
   pinsLeft,
+  planRangeEnd,
   relocateBaseline,
   saveAvailability,
   sessionKeepBlocks,
@@ -51,11 +48,9 @@ import {
   workedInSessions,
 } from '../../lib/planning';
 import { personalTaskView } from '../../lib/taskAssignees';
-import { useCalendarBusy } from './useCalendarBusy';
 import { planSessionsKey, readPlanSessions, savePlanSessions } from './planPreferences';
 import { usePlanPreferences } from './usePlanPreferences';
 
-const MAX_HORIZON_DAYS = 60;
 const CLOSED = new Set(['done', 'cancelled', 'canceled']);
 
 export function usePlanningData({
@@ -64,7 +59,6 @@ export function usePlanningData({
   scoped = false,
   workspaceId = null,
   includeOthers = false,
-  viewEnd = null,
   readOnly = false,
   allTasks = null,
 }) {
@@ -73,8 +67,9 @@ export function usePlanningData({
     activeTask, phase, running, unfinalizedSessionSeconds, secondsLeft, sessionKey, sessionStartedAt,
     workHistory, allWork, savingWork, loadFocusHistory,
   } = useFocus();
+  const { taskLinks, addDependency, removeDependency } = useWorkspaces();
   const userId = user?.id || null;
-  // Every Space member plans against their own work hours, calendar and task assignments.
+  // Every Space member plans against their own work hours, events and task assignments.
   const planningUserId = userId;
 
   // `savedTasks` and `savingWork` are here because what waits to be sent changes with them.
@@ -234,17 +229,13 @@ export function usePlanningData({
     [userId],
   );
 
-  // Google Calendar ------------------------------------------------------------
-  // The copy the app already syncs every few minutes for connected accounts.
-  const calendar = useCalendarBusy();
-
   // Plan ------------------------------------------------------------------------
   const focusTaskId =
     planningUserId === userId && phase === 'focus' && activeTask?.id != null && (running || unfinalizedSessionSeconds > 0)
       ? activeTask.id
       : null;
 
-  const eventBusy = useMemo(() => {
+  const busy = useMemo(() => {
     const relevant = events.filter((e) => e.user_id === userId || e.workspace_id);
     return importantEventsToBusy(relevant).map((b) => ({
       ...b,
@@ -252,10 +243,6 @@ export function usePlanningData({
       inScope: !scoped || b.workspaceId === workspaceId,
     }));
   }, [events, userId, scoped, workspaceId]);
-
-  const busy = useMemo(() => {
-    return [...eventBusy, ...calendar.busy.map((b) => ({ ...b, inScope: true }))];
-  }, [eventBusy, calendar]);
 
   // Sessions: their ids, original times and history, one list per account on this device.
   // The same list serves the whole schedule and each Space, so they never disagree.
@@ -298,44 +285,31 @@ export function usePlanningData({
   // A running timer isn't settled yet; a paused one holds no time, so its minutes count as worked.
   const done = focusRunning ? saved : withLive;
 
-  const horizonDays = useMemo(() => {
-    const last = Math.max(viewEnd || 0, ...sessions.filter((s) => s.accepted).map((s) => toMs(s.end)));
-    if (last <= now) return 14;
-    return Math.min(MAX_HORIZON_DAYS, Math.max(14, Math.ceil((last - now) / DAY_MS) + 1));
-  }, [viewEnd, now, sessions]);
+  // Never depends on what is already planned or on the page being looked at: a plan that grows
+  // with its own sessions would hide the work that doesn't fit.
+  const rangeEnd = useMemo(() => planRangeEnd(now, availability), [now, availability]);
 
   // Dependencies & pinned blocks (Phase 5 tables; optional until applied) ---------
-  const [dependencies, setDependencies] = useState([]);
+  // Which task waits for which is shared with the focus timer, which obeys it too.
+  const dependencies = taskLinks.list;
   const [pins, setPins] = useState([]);
-  const [linksAvailable, setLinksAvailable] = useState(false);
-  const [linksLoadedFor, setLinksLoadedFor] = useState(null);
+  const [pinsAvailable, setPinsAvailable] = useState(false);
+  const [pinsLoadedFor, setPinsLoadedFor] = useState(null);
+  const linksAvailable = taskLinks.available && pinsAvailable;
   useEffect(() => {
     let active = true;
     if (!userId) return undefined;
-    Promise.all([listTaskDependencies(), listPinnedBlocks(userId)]).then(([deps, pinned]) => {
+    listPinnedBlocks(userId).then((pinned) => {
       if (!active) return;
-      setLinksAvailable(!deps.missing && !pinned.missing);
-      setDependencies(deps.data);
+      setPinsAvailable(!pinned.missing);
       setPins(pinned.data);
-      setLinksLoadedFor((deps.error && !deps.missing) || (pinned.error && !pinned.missing) ? null : userId);
+      setPinsLoadedFor(pinned.error && !pinned.missing ? null : userId);
     });
     return () => {
       active = false;
     };
   }, [userId]);
 
-  const addDependency = useCallback(async (link) => {
-    const res = await addTaskDependency(link);
-    if (res.data) setDependencies((old) => [...old, res.data]);
-    return res;
-  }, []);
-  const removeDependency = useCallback(async (taskId, dependsOnTaskId) => {
-    const res = await removeTaskDependency(taskId, dependsOnTaskId);
-    if (!res.error) {
-      setDependencies((old) => old.filter((d) => !(d.task_id === taskId && d.depends_on_task_id === dependsOnTaskId)));
-    }
-    return res;
-  }, []);
   const pin = useCallback(async (block) => {
     const res = await pinBlock({ taskId: block.taskId, workspaceId: block.workspaceId, start: block.start, end: block.end });
     if (res.data) setPins((old) => [...old, res.data]);
@@ -382,7 +356,6 @@ export function usePlanningData({
       now,
       availability,
       busy: [...busyElsewhere, ...finishedNow(sessions, now, done)],
-      calendar,
       userId: planningUserId,
       includeOthers,
       workspaceId: scoped ? workspaceId : null,
@@ -390,14 +363,14 @@ export function usePlanningData({
       focusMinutesLeft,
       pausedMinutes: live && !focusRunning ? { [focusTaskId]: Math.floor(live.elapsed_seconds / 60) } : undefined,
       holdCurrent: true,
-      horizonDays,
+      rangeEnd,
       dependencies,
       pinnedBlocks: pinsLeft(pins, sessions, done),
       events,
       eventPrep: prepLinks,
       ...preferences,
     }),
-    [now, availability, busyElsewhere, calendar, planningUserId, includeOthers, scoped, workspaceId, focusTaskId, focusRunning, focusMinutesLeft, live, sessions, done, horizonDays, dependencies, pins, events, prepLinks, preferences],
+    [now, availability, busyElsewhere, planningUserId, includeOthers, scoped, workspaceId, focusTaskId, focusRunning, focusMinutesLeft, live, sessions, done, rangeEnd, dependencies, pins, events, prepLinks, preferences],
   );
   const runningTaskId = focusRunning ? String(focusTaskId) : null;
   const plan = useMemo(
@@ -433,8 +406,8 @@ export function usePlanningData({
     });
     return () => { active = false; };
   }, [userId, workKey, workLoaded, retryAt, loadFocusHistory]);
-  const ready = Boolean(userId) && !readOnly && syncStatus !== 'loading' && !eventsLoading && !eventsError && calendar.settled
-    && linksLoadedFor === userId && prepLoadedFor === userId && workLoaded && work !== null && !savingWork;
+  const ready = Boolean(userId) && !readOnly && syncStatus !== 'loading' && !eventsLoading && !eventsError
+    && taskLinks.userId === userId && pinsLoadedFor === userId && prepLoadedFor === userId && workLoaded && work !== null && !savingWork;
   const settling = useRef({ context: null, rounds: 0 });
   useEffect(() => {
     if (!ready || nextSessions === sessions) return undefined;
@@ -593,7 +566,6 @@ export function usePlanningData({
     busy: busyElsewhere,
     eventsError,
     eventsLoading,
-    calendar,
     userId,
   };
 }

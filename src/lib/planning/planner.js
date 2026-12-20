@@ -35,7 +35,7 @@
  *   assignee has finished it.
  */
 import { buildFreeSlots, normalizeAvailability, subtractIntervals } from './availability.js';
-import { DAY_MS, MINUTE_MS, toMs, zonedParts } from './time.js';
+import { DAY_MS, MINUTE_MS, toMs, zonedParts, zonedTimeToUtc } from './time.js';
 import { hasAssignees, personalTaskView } from '../taskAssignees.js';
 
 /**
@@ -54,6 +54,8 @@ export const RESERVE_PERCENTS = Object.freeze([0, 10, 20, 30]);
 /** What the app plans with until the person chooses (the engine itself applies neither). */
 export const DEFAULT_SESSION_MINUTES = 60;
 export const DEFAULT_RESERVE_PERCENT = 20;
+/** How far ahead a deadline is checked against free time; further than this is never called impossible. */
+const FEASIBILITY_DAYS = 60;
 /** How far ahead the balanced style evens out the work. */
 const BALANCE_DAYS = 7;
 /** Tries at saving tasks that would be late; each one re-plans, so keep it small. */
@@ -95,12 +97,24 @@ function sumMinutesBetween(slots, fromMs, untilMs) {
 const iso = (ms) => new Date(ms).toISOString();
 
 /**
+ * Where the plan stops: the end of the 14th day, today included, in the person's time zone.
+ * Fixed for the whole day and the same for everyone who asks, whatever is planned or shown,
+ * so work that doesn't fit stays visible as unscheduled.
+ */
+export function planRangeEnd(now, availability) {
+  const { timeZone } = normalizeAvailability(availability);
+  const today = zonedParts(now, timeZone);
+  const end = new Date(Date.UTC(today.year, today.month - 1, today.day + PLAN_DEFAULTS.horizonDays));
+  return zonedTimeToUtc(end.getUTCFullYear(), end.getUTCMonth() + 1, end.getUTCDate(), 0, timeZone);
+}
+
+/**
  * @param {Array<object>} tasks  rows from `tasks` (not modified)
  * @param {object} options
  * @param {number|string|Date} [options.now=Date.now()]
  * @param {object} [options.availability]          see availability.js (defaults to Sun–Thu 09:00–17:00)
- * @param {Array<{start,end,source?}>} [options.busy]  busy intervals (important events, calendar…)
- * @param {{status:string, coverageEnd?:number|null}} [options.calendar]  calendar source state
+ * @param {Array<{start,end,source?}>} [options.busy]  busy intervals (important events, sessions of other Spaces…)
+ * @param {number} [options.rangeEnd]  where the plan stops (see planRangeEnd); default: now + horizonDays
  * @param {string|null} [options.userId]            current user; with includeOthers=false only their tasks are planned
  * @param {boolean} [options.includeOthers=false]
  * @param {string|null} [options.workspaceId]       plan a single space
@@ -118,12 +132,23 @@ const iso = (ms) => new Date(ms).toISOString();
  */
 export function buildPlan(tasks = [], options = {}) {
   const now = toMs(options.now) ?? Date.now();
+  const horizonEnd = options.rangeEnd ?? now + (options.horizonDays ?? PLAN_DEFAULTS.horizonDays) * DAY_MS;
   const keepBlocks = Array.isArray(options.keepBlocks) ? options.keepBlocks : [];
   // The same for every try below, and the slowest part, so worked out once.
-  const range = { fromMs: now, toMs: now + (options.horizonDays ?? PLAN_DEFAULTS.horizonDays) * DAY_MS };
+  const range = { fromMs: now, toMs: horizonEnd };
   const freeSlots = buildFreeSlots(options.availability, { ...range, busy: options.busy || [] });
   const workSlots = options.reservePercent ? buildFreeSlots(options.availability, range) : [];
-  const shared = { ...options, now, freeSlots, workSlots };
+  // Work with a deadline after the plan's range still has the time between the two: nothing is
+  // planned there, it only tells a task that comes later from one that really can't be done.
+  let later = null;
+  const laterMinutes = (from, deadline) => {
+    if (deadline === null || deadline <= horizonEnd) return 0;
+    const until = now + FEASIBILITY_DAYS * DAY_MS;
+    if (deadline > until) return Infinity;
+    later ??= buildFreeSlots(options.availability, { fromMs: horizonEnd, toMs: until, busy: options.busy || [] });
+    return sumMinutesBetween(later, from, deadline);
+  };
+  const shared = { ...options, now, horizonEnd, laterMinutes, freeSlots, workSlots };
   if (options.quick) return planOnce(tasks, { ...shared, keepBlocks }, new Set(), new Set());
   let best = settle(tasks, { ...shared, keepBlocks });
   // Something is still late that need not be. Give up, one step at a time, what is in its way:
@@ -187,7 +212,7 @@ function settle(tasks, options) {
 function lateTasks(plan, now) {
   const hopeless = new Set(plan.warnings.filter((w) => w.type === 'deadline_infeasible').map((w) => w.taskId));
   return plan.tasks.filter((r) => r.deadline && toMs(r.deadline) > now && !hopeless.has(r.taskId) && r.outcome !== 'blocked'
-    && (r.unscheduledMinutes > 0 || toMs(r.finishAt) > toMs(r.deadline)));
+    && (r.unscheduledMinutes > r.laterMinutes || toMs(r.finishAt) > toMs(r.deadline)));
 }
 
 /** How bad a plan's delays are: an important late task weighs more. */
@@ -195,12 +220,10 @@ const lateness = (plan, now) => lateTasks(plan, now).reduce((sum, r) => sum + 6 
 
 /** One pass over all tasks. `rush`: tasks to place first; `urgent`: those that may take accepted times. */
 function planOnce(tasks, options, rush, urgentNow) {
-  const { now } = options;
-  const horizonDays = options.horizonDays ?? PLAN_DEFAULTS.horizonDays;
+  const { now, horizonEnd, laterMinutes } = options;
   const minBlock = Math.max(1, options.minBlockMinutes ?? PLAN_DEFAULTS.minBlockMinutes);
   const agingDays = options.agingDays ?? PLAN_DEFAULTS.agingDays;
   const urgentWindowMs = (options.urgentWindowHours ?? PLAN_DEFAULTS.urgentWindowHours) * 60 * MINUTE_MS;
-  const horizonEnd = now + horizonDays * DAY_MS;
   const { userId = null, includeOthers = false, workspaceId = null, unfinalizedFocusTaskId = null } = options;
   const taskSessions = TASK_SESSIONS.includes(options.taskSessions) ? options.taskSessions : PLAN_DEFAULTS.taskSessions;
   const balance = BALANCES.includes(options.balance) ? options.balance : PLAN_DEFAULTS.balance;
@@ -705,6 +728,7 @@ function planOnce(tasks, options, rush, urgentNow) {
     blocks.push(...taskBlocks);
     const scheduledMinutes = c.remaining - left;
     const finishMs = taskBlocks.length ? toMs(taskBlocks[taskBlocks.length - 1].end) : null;
+    const afterRange = laterMinutes(c.earliestStart, c.deadline);
     const outcome = blockedBy
       ? 'blocked'
       : left === 0 ? 'scheduled' : scheduledMinutes > 0 ? 'partial' : 'unscheduled';
@@ -715,6 +739,7 @@ function planOnce(tasks, options, rush, urgentNow) {
       remainingMinutes: c.remaining,
       scheduledMinutes,
       unscheduledMinutes: left,
+      laterMinutes: afterRange, // free time between the plan's range and the deadline
       priority: c.priority,
       effectivePriority: c.effectivePriority,
       urgent: c.urgent,
@@ -745,7 +770,7 @@ function planOnce(tasks, options, rush, urgentNow) {
     }
     if (c.deadline !== null && Number.isFinite(c.deadline) && c.deadline >= now) {
       // Infeasible even if this task had all free time to itself.
-      const available = sumMinutesBetween(originalSlots, c.earliestStart, c.deadline);
+      const available = sumMinutesBetween(originalSlots, c.earliestStart, c.deadline) + afterRange;
       if (available < c.remaining && !taskBlocks.some((x) => x.pinned)) {
         warnings.push({
           type: 'deadline_infeasible',
@@ -754,7 +779,7 @@ function planOnce(tasks, options, rush, urgentNow) {
           neededMinutes: c.remaining,
           availableMinutes: available,
         });
-      } else if (finishMs === null || left > 0 || finishMs > c.deadline) {
+      } else if (left > 0 ? left > afterRange : finishMs === null || finishMs > c.deadline) {
         warnings.push({ type: 'deadline_at_risk', taskId: c.base.taskId, deadline: iso(c.deadline) });
       }
     }
@@ -825,14 +850,6 @@ function planOnce(tasks, options, rush, urgentNow) {
   }
   for (const [eventId, gap] of prepGaps) {
     warnings.push({ type: 'prep_at_risk', eventId, unscheduledMinutes: gap.minutes, taskIds: gap.taskIds });
-  }
-
-  // 6) Calendar source state: never pretend unknown time is free.
-  const calendar = options.calendar || { status: 'not_connected' };
-  if (calendar.status !== 'connected') {
-    warnings.push({ type: 'calendar_unavailable', status: calendar.status || 'not_connected' });
-  } else if (calendar.coverageEnd && calendar.coverageEnd < horizonEnd) {
-    warnings.push({ type: 'calendar_partial', coveredUntil: iso(calendar.coverageEnd) });
   }
 
   blocks.sort((a, b) => a.start.localeCompare(b.start));

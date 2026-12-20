@@ -28,6 +28,7 @@ import {
   summarizePreparation,
   swapTimes,
   toMs,
+  unfinishedSessions,
   workedInSessions,
   zonedParts,
   zonedTimeToUtc,
@@ -260,7 +261,6 @@ export default function SmartPlanner({
     workspaceId,
     includeOthers: scoped || includeOthers,
     excludedSpaceIds: scoped ? null : planningExcludedIds,
-    viewEnd,
     readOnly,
     allTasks: scoped ? allTasks : null,
   });
@@ -271,6 +271,7 @@ export default function SmartPlanner({
   const dateFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }), [locale, tz]);
   const timeFmt = useMemo(() => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: tz }), [locale, tz]);
   const dayFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: tz }), [locale, tz]);
+  const dayMonthFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz }), [locale, tz]);
   const rangeFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: view === 'day' ? 'long' : undefined, day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }), [locale, tz, view]);
 
   const tasksById = useMemo(() => new Map(scheduleTasks.map((task) => [String(task.id), task])), [scheduleTasks]);
@@ -400,7 +401,10 @@ export default function SmartPlanner({
     if (!sharedOnly) return () => true;
     return (row) => othersOnTask(tasksById.get(String(row.taskId)), user?.id).length > 0;
   }, [sharedOnly, tasksById, user?.id]);
-  const boardBlocks = useMemo(() => viewBlocks.filter(inBoard), [viewBlocks, inBoard]);
+  const boardBlocks = useMemo(() => unfinishedSessions(
+    viewBlocks.filter(inBoard),
+    (taskId) => personalTaskView(tasksById.get(taskId), user?.id)?.status === 'done',
+  ), [viewBlocks, inBoard, tasksById, user?.id]);
   const boardDeadlines = useMemo(() => deadlines.filter(inBoard), [deadlines, inBoard]);
 
   const nextBlockMs = useMemo(() => {
@@ -488,12 +492,13 @@ export default function SmartPlanner({
       case 'unscheduled': {
         if (toMs(r.earliestStart) >= toMs(plan.horizon.end)) return { text: t('schedule.unscheduled.later', { date: dateFmt.format(toMs(r.earliestStart)) }), action: null };
         if (r.prepEventId) return { text: t('schedule.unscheduled.prep', { time: dur(left), event: eventTitle(r.prepEventId) }), action: 'hours' };
-        return { text: t('schedule.unscheduled.capacity', { time: dur(left) }), action: 'hours' };
+        return { text: t('schedule.unscheduled.capacity', { time: dur(left), date: rangeEndText }), action: 'hours' };
       }
       default:
         return null;
     }
   };
+  const rangeEndText = dayMonthFmt.format(toMs(plan.horizon.end) - 1); // the last day of the plan
   const unscheduled = plan.tasks.filter((r) => r.outcome !== 'scheduled' && !(r.outcome === 'deferred_focus' && results.get(String(r.taskId)).blocks.length));
 
   // Actions ---------------------------------------------------------------------------
@@ -529,6 +534,9 @@ export default function SmartPlanner({
   const saveSessionWork = async (session, totalMinutes = null) => {
     const task = tasksById.get(session.taskId);
     if (savingSession.current || !canWorkSession(task)) return { error: null };
+    // Before the timer is settled: a refused entry must change nothing.
+    const refused = focus.refuseWaiting(task.id);
+    if (refused) return { error: refused };
     savingSession.current = true;
     try {
       const rows = await focus.settleTaskWork(session.taskId, session.id);
@@ -542,7 +550,7 @@ export default function SmartPlanner({
           key: sessionManualKey(session.id, saved),
           reason: totalMinutes === null ? 'completed' : 'stopped',
         });
-        if (res.error) return { error: new Error(t('schedule.session.saveError')) };
+        if (res.error) return { error: res.refused ? res.error : new Error(t('schedule.session.saveError')) };
       }
       toast({ title: t(totalMinutes === null ? 'schedule.session.completed' : 'schedule.session.partial.saved'), type: 'success' });
       return { error: null };
@@ -625,7 +633,7 @@ export default function SmartPlanner({
       ? await updateMyTaskAssignment(task.id, { status })
       : await updateTask(task.id, user.id, { status });
     if (error) {
-      toast({ title: t('schedule.task.saveError'), description: friendlyTaskError(error).message, type: 'error' });
+      toast({ title: t('schedule.task.saveError'), description: taskErrorMessage(error, t), type: 'error' });
       return;
     }
     setTasks((prev) => prev.map((x) => (x.id === task.id ? updated : x)));
@@ -926,6 +934,7 @@ export default function SmartPlanner({
       <FiltersCard filters={filters} onChange={changeFilters} t={t} />
       <UnscheduledCard
         items={unscheduled}
+        rangeText={t('schedule.unscheduled.range', { date: rangeEndText })}
         reasonOf={reasonOf}
         canPlace={canPlaceTask}
         placeMinutes={placeMinutes}
@@ -1390,7 +1399,11 @@ export default function SmartPlanner({
           }}
           onTogglePin={togglePin}
           onMove={moveTask}
-          onFullDetails={onSelectTask ? () => onSelectTask(selectedTask) : null}
+          onFullDetails={onSelectTask ? () => onSelectTask(selectedTask, {
+            // The full details edit and delete through the same forms and checks as here.
+            edit: (task) => setTaskForm({ open: true, task }),
+            remove: setDeletingTask,
+          }) : null}
           dateFmt={dateFmt}
           timeZone={tz}
           timeFmt={timeFmt}

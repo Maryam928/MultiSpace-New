@@ -18,7 +18,7 @@ const MIN_SPAN = 8 * 60;
 const GUTTER = '3.75rem';
 const VIEW = {
   week: { hourPx: 88, minCol: 92 },
-  day: { hourPx: 80, minCol: 200 },
+  day: { hourPx: 100, minCol: 200 },
 };
 /** In the week, even a short task keeps room for its name and its Space. */
 const WEEK_TASK_PX = 50;
@@ -26,6 +26,9 @@ const EMPTY_DAY_PX = 260;
 /** How long a dragged task waits over folded hours before they open. */
 const SPRING_MS = 300;
 const ORDER = { event: 0, busy: 1, block: 2 };
+/** Height of one row of details on a card (deadline, session number, badges), and the gap between rows. */
+const DETAIL_ROW = { day: 20, week: 16 };
+const DETAIL_GAP = 2;
 /** How a session looks once it is more than a plan. */
 const SESSION_LOOK = {
   in_progress: { icon: Play, text: 'text-sky-700 dark:text-sky-300', box: 'ring-1 ring-sky-400/60' },
@@ -199,7 +202,7 @@ function CalendarGrid(props) {
     const folds = natural.folds.reduce((sum, f) => sum + f.px, 0);
     const room = size.room - size.head - 24 - folds;
     if (!fill || room <= natural.height - folds || natural.height === folds) return natural;
-    return buildBoardAxis(items, { ...base, stretch: Math.min(room / (natural.height - folds), 2.2) });
+    return buildBoardAxis(items, { ...base, stretch: Math.min((room - natural.extra) / (natural.height - folds - natural.extra), 2.2) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columns, days, availability, lo, hi, cfg.hourPx, opened, dayView, emptyDay, fill, size, tz]);
 
@@ -334,8 +337,8 @@ function CalendarGrid(props) {
       tabIndex={0}
     >
       <div className="grid min-w-fit" style={{ gridTemplateColumns: template }}>
-        {/* Column headers */}
-        <div ref={headRef} className="sticky start-0 top-0 z-40 grid place-items-center bg-white dark:bg-ink-900">
+        {/* Column headers: above everything that scrolls under them (lines, flags, the drag preview) */}
+        <div ref={headRef} className="sticky start-0 top-0 z-[60] grid place-items-center bg-white dark:bg-ink-900">
           {!emptyDay && (axis.folds.length > 0 || hasOpened) && (
             <button
               type="button"
@@ -348,9 +351,9 @@ function CalendarGrid(props) {
             </button>
           )}
         </div>
-        {emptyDay && <div className="sticky top-0 z-30 h-3 bg-white dark:bg-ink-900" />}
+        {emptyDay && <div className="sticky top-0 z-50 h-3 bg-white dark:bg-ink-900" />}
         {!emptyDay && columns.map((col, i) => (
-          <div key={`${col.key}-head`} className="sticky top-0 z-30 bg-white px-1 pt-2 pb-2 dark:bg-ink-900">
+          <div key={`${col.key}-head`} className="sticky top-0 z-50 bg-white px-1 pt-2 pb-2 dark:bg-ink-900">
             <ColumnHeader col={col} dayView={dayView} today={!dayView && i === todayIndex} weekdayFmt={weekdayFmt} dayNumFmt={dayNumFmt} onOpenDay={onOpenDay} t={t} />
           </div>
         ))}
@@ -358,7 +361,7 @@ function CalendarGrid(props) {
         {/* Hours */}
         <div className="sticky start-0 z-20 bg-white dark:bg-ink-900" style={{ gridRow: 2, gridColumn: 1, height: bodyH + 16 }}>
           <div className="relative mt-2" style={{ height: bodyH }}>
-            {ticks.map((m) => (
+            {ticks.filter((m) => !nowVisible || Math.abs(px(m) - px(nowM)) >= 16).map((m) => (
               <span
                 key={m}
                 className="absolute end-2 -translate-y-1/2 whitespace-nowrap text-[11px] font-medium tabular-nums text-ink-400 dark:text-ink-500"
@@ -369,7 +372,7 @@ function CalendarGrid(props) {
             ))}
             {nowVisible && (
               <span
-                className="absolute end-1 z-10 -translate-y-1/2 rounded-md bg-brand-500 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-on-brand"
+                className="absolute end-1 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-brand-500 px-1 py-0.5 text-[10px] font-semibold tabular-nums text-on-brand"
                 style={{ top: px(nowM) }}
               >
                 {timeFmt.format(now)}
@@ -547,7 +550,7 @@ function DayColumn({ col, ctx, dayView, today, lo, hi, px, bodyH, ticks, minuteI
         data-lane={col.lane?.id}
         data-from-minute={lo}
         data-to-minute={hi}
-        data-axis={[...axis.rows.map((row) => `${row.from}:${Math.round(row.top)}`), `${hi}:${Math.round(bodyH)}`].join(' ')}
+        data-axis={[...axis.pieces.map((piece) => `${piece.from}:${Math.round(piece.top)}`), `${hi}:${Math.round(bodyH)}`].join(' ')}
         onDragOver={onDragOver}
         onDrop={onDrop}
         onDragLeave={onDragLeave}
@@ -698,6 +701,14 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
   const spaceName = dayView ? '' : lane?.label || '';
   // Too short for three lines: the Space takes the place of the time, which the hour lines already show.
   const spaceOnly = Boolean(spaceName) && medium && height < 62;
+  // Only whole rows of details are shown: what doesn't fit is left out, never cut in half.
+  const twoLineTitle = height >= (dayView ? 116 : 84);
+  const rowPx = dayView ? DETAIL_ROW.day : DETAIL_ROW.week;
+  const usedPx = 18 // padding, border and the gap above the details
+    + (dayView ? 19.25 : 17.2) * (twoLineTitle ? 2 : 1)
+    + (shared && dayView ? 22 : 16)
+    + (dayView ? 0 : 18 + (shared ? 26 : 0));
+  const detailRows = Math.max(0, Math.floor((height - usedPx + DETAIL_GAP + 3) / (rowPx + DETAIL_GAP)));
 
   // Not a <button>: Firefox doesn't start a drag from inside one.
   return (
@@ -726,7 +737,7 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
       {/* The details follow the scroll as one block on long sessions, under the column header. */}
       <div className="sticky min-w-0" style={medium ? { top: headH + 6 } : undefined}>
         <span className="flex min-w-0 items-start gap-1">
-          <span dir="auto" className={cn('min-w-0 flex-1 font-semibold leading-snug text-ink-900 rtl:text-right dark:text-ink-50', dayView && roomy ? 'text-sm' : 'text-[12.5px]', roomy ? 'line-clamp-2' : 'truncate')}>{task?.title}</span>
+          <span dir="auto" className={cn('min-w-0 flex-1 font-semibold leading-snug text-ink-900 rtl:text-right dark:text-ink-50', dayView && roomy ? 'text-sm' : 'text-[12.5px]', twoLineTitle ? 'line-clamp-2' : 'truncate')}>{task?.title}</span>
           <span className="mt-0.5 flex shrink-0 items-center gap-1 text-ink-500 dark:text-ink-300">
             {shared && !medium && <Users className="size-3.5" aria-hidden="true" />}
             {StatusIcon && <StatusIcon className={cn('size-3.5', look.text)} aria-hidden="true" />}
@@ -760,17 +771,21 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
             {shared && !large && <AvatarStack people={people} extra={unnamed} max={1} />}
           </span>
         )}
-        {(dayView ? roomy : large) && (dayView || deadlineMs !== null || label) && (
-          <span className={cn('mt-1 flex min-w-0 gap-x-3 gap-y-0.5 text-[11px] text-ink-600 dark:text-ink-300', dayView ? 'flex-wrap items-center' : 'flex-col')}>
+        {(dayView ? roomy : large) && detailRows > 0 && (dayView || deadlineMs !== null || label) && (
+          <span
+            className="mt-1 flex min-w-0 flex-wrap content-start gap-x-3 overflow-hidden text-[11px] text-ink-600 dark:text-ink-300"
+            style={{ rowGap: DETAIL_GAP, maxHeight: detailRows * (rowPx + DETAIL_GAP) - DETAIL_GAP }}
+            data-details
+          >
             {deadlineMs !== null && (
-              <span className={cn('flex min-w-0 items-center gap-1', late && 'font-semibold text-rose-600 dark:text-rose-300')}>
+              <span style={{ height: rowPx }} className={cn('flex min-w-0 max-w-full items-center gap-1', late && 'font-semibold text-rose-600 dark:text-rose-300')}>
                 <Flag className="size-3 shrink-0" aria-hidden="true" />
                 <span className="truncate">{late ? t('schedule.timeline.lateBadge') : t('schedule.card.due', { date: dayView ? `${dayFmt.format(deadlineMs)} · ${timeFmt.format(deadlineMs)}` : dayFmt.format(deadlineMs) })}</span>
               </span>
             )}
-            {!look && label && <span className="truncate">{label}</span>}
+            {!look && label && <span style={{ height: rowPx, lineHeight: `${rowPx}px` }} className="max-w-full truncate">{label}</span>}
             {dayView && task && (
-              <span className="flex items-center gap-1.5">
+              <span style={{ height: rowPx }} className="flex items-center gap-1.5 whitespace-nowrap">
                 <PriorityBadge priority={task.priority || 3} />
                 <StatusBadge status={status || 'todo'} />
               </span>

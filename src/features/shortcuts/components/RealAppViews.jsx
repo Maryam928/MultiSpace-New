@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowLeft, CalendarDays, MapPin, Video, PlayCircle, ExternalLink, FileText, GitPullRequest, CircleDot, Lock, LogIn, Mail, MailOpen, RefreshCw, ShieldCheck, Star, Tag } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, PlayCircle, ExternalLink, FileText, GitPullRequest, CircleDot, Lock, LogIn, Mail, MailOpen, RefreshCw, ShieldCheck, Star, Tag } from 'lucide-react';
 import Spinner from '../../../components/ui/Spinner';
 import Button from '../../../components/ui/Button';
 import BrandAppIcon from './BrandAppIcon';
@@ -17,7 +17,6 @@ const READ_SCOPE = {
   gmail: { en: 'Read-only: inbox subjects, senders and unread count. We can never send or delete mail.', ar: 'قراءة فقط: عناوين الرسائل والمرسلين وعدد غير المقروء. لا يمكننا إرسال أو حذف أي رسالة.' },
   github: { en: 'Read-only: your notifications and profile. No access to change your code.', ar: 'قراءة فقط: تنبيهاتك وملفك الشخصي. لا يوجد أي صلاحية لتعديل الكود.' },
   'google-drive': { en: 'Read-only: file names and who changed them. File contents stay private.', ar: 'قراءة فقط: أسماء الملفات ومن عدّلها. محتوى الملفات لا نقرأه.' },
-  'google-calendar': { en: 'Read-only: your upcoming events. We can never create, change or delete an event.', ar: 'قراءة فقط: مواعيدك الجاية. لا يمكننا إضافة أو تعديل أو حذف أي ميعاد.' },
   youtube: { en: 'Read-only: your subscriptions and their new videos. We can never like, comment or upload.', ar: 'قراءة فقط: اشتراكاتك والفيديوهات الجديدة. لا يمكننا عمل لايك أو تعليق أو رفع أي فيديو.' },
 };
 
@@ -374,80 +373,7 @@ function YouTubeView({ view, isAr }) {
   );
 }
 
-// ── Google Calendar ─────────────────────────────────────────────────────────
-function CalendarView({ view, isAr }) {
-  const locale = isAr ? 'ar-EG' : undefined;
-  const dayFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
-  const timeFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
-  const dayKey = (e) => (e.allDay ? e.start : new Date(e.start).toDateString());
-  const dayDate = (e) => (e.allDay ? new Date(`${e.start}T00:00:00`) : new Date(e.start));
-  const today = new Date().toDateString();
-  const tomorrow = new Date(Date.now() + 86400000).toDateString();
-
-  const groups = [];
-  view.events.forEach((e) => {
-    const key = dayKey(e);
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) last.events.push(e);
-    else groups.push({ key, date: dayDate(e), events: [e] });
-  });
-
-  const label = (d) => {
-    const s = d.toDateString();
-    if (s === today) return isAr ? 'النهارده' : 'Today';
-    if (s === tomorrow) return isAr ? 'بكرة' : 'Tomorrow';
-    return dayFmt.format(d);
-  };
-
-  return (
-    <>
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-bold text-ink-400">
-        <CalendarDays className="size-3.5" /> {isAr ? 'مواعيدك في الأسبوعين الجايين' : 'Next two weeks'}
-      </div>
-      {groups.length === 0 ? (
-        <Empty>{isAr ? 'مفيش مواعيد في الأسبوعين الجايين.' : 'No events in the next two weeks.'}</Empty>
-      ) : (
-        groups.map((g) => (
-          <section key={g.key} className="pt-2">
-            <h3 className="px-4 pb-1 text-xs font-bold text-brand-600 dark:text-brand-300">{label(g.date)}</h3>
-            <ul className="divide-y divide-ink-100 dark:divide-ink-800">
-              {g.events.map((e) => (
-                <Row key={`${e.id}:${e.start}`} onClick={() => openExternal(e.url)}>
-                  <span className="w-16 shrink-0 pt-0.5 text-xs font-semibold text-ink-500 dark:text-ink-400">
-                    {e.allDay ? (isAr ? 'طول اليوم' : 'All day') : timeFmt.format(new Date(e.start))}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink-900 dark:text-white">{e.title}</span>
-                    {e.location && (
-                      <span className="flex items-center gap-1 truncate text-xs text-ink-500 dark:text-ink-400">
-                        <MapPin className="size-3 shrink-0" /> {e.location}
-                      </span>
-                    )}
-                  </span>
-                  {e.meetUrl && (
-                    <span
-                      role="link"
-                      tabIndex={0}
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        openExternal(e.meetUrl);
-                      }}
-                      className="inline-flex shrink-0 items-center gap-1 self-center rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
-                    >
-                      <Video className="size-3.5" /> Meet
-                    </span>
-                  )}
-                </Row>
-              ))}
-            </ul>
-          </section>
-        ))
-      )}
-    </>
-  );
-}
-
-const VIEWS = { gmail: GmailView, github: GitHubView, 'google-drive': DriveView, youtube: YouTubeView, 'google-calendar': CalendarView };
+const VIEWS = { gmail: GmailView, github: GitHubView, 'google-drive': DriveView, youtube: YouTubeView };
 
 /** The live, real-data body of the mini window for an integrated app. */
 export function RealAppView({ appId, account, feed, onRefresh }) {

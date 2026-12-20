@@ -1,7 +1,7 @@
 // The balanced week: sessions, time kept free, urgent work, and what must never move.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { BALANCES, TASK_SESSIONS, baselineKeepBlocks, buildFreeSlots, buildPlan, createBaseline, diffBaseline, calendarViewToBusy, importantEventsToBusy } from '../src/lib/planning/index.js';
+import { BALANCES, TASK_SESSIONS, baselineKeepBlocks, buildFreeSlots, buildPlan, createBaseline, diffBaseline, importantEventsToBusy } from '../src/lib/planning/index.js';
 import { readPlanPreferences, readPlanSessions, savePlanPreferences } from '../src/features/scheduler/planPreferences.js';
 
 const at = (s) => Date.parse(`${s.replace(' ', 'T')}:00+02:00`); // Cairo, December
@@ -16,7 +16,7 @@ const task = (id, minutes, priority = 3, due = null, over = {}) => ({
   id, title: id, status: 'todo', priority, estimated_minutes: minutes, arrival_at: iso('2026-12-20 08:00'), deadline: due ? iso(due) : null, ...over,
 });
 const plan = (tasks, over = {}) => {
-  const out = buildPlan(tasks, { now: NOW, availability: WEEK, calendar: { status: 'connected' }, sessionMinutes: 60, reservePercent: 20, ...over });
+  const out = buildPlan(tasks, { now: NOW, availability: WEEK, sessionMinutes: 60, reservePercent: 20, ...over });
   sound(out, tasks, over);
   return out;
 };
@@ -128,7 +128,7 @@ describe('One session a day before a second one', () => {
   });
   it('days off and full days are skipped, and their work shared by the others', () => {
     assert.equal(each({ availability: week({ 2: [] }) }), '20:120 21:60 23:60 24:60');
-    assert.equal(each({ busy: [{ start: at('2026-12-22 09:00'), end: at('2026-12-22 17:00'), id: 'g', source: 'google-calendar' }] }), '20:120 21:60 23:60 24:60');
+    assert.equal(each({ busy: [{ start: at('2026-12-22 09:00'), end: at('2026-12-22 17:00'), id: 'g', source: 'other_space' }] }), '20:120 21:60 23:60 24:60');
   });
   it('a close deadline takes several sessions a day', () => {
     assert.equal(each({}, { ...FIVE, deadline: iso('2026-12-21 17:00') }), '20:180 21:120');
@@ -271,10 +271,10 @@ describe('Audit: what used to go wrong', () => {
     assert.ok(of(p, 'second')[0].start >= of(p, 'first')[0].end);
   });
 
-  it('updating an old plan applies the new sessions and keeps every fixed time, event and calendar entry', () => {
+  it('updating an old plan applies the new sessions and keeps every fixed time and event', () => {
     const pins = [{ id: 1, task_id: 'report', starts_at: iso('2026-12-22 14:00'), ends_at: iso('2026-12-22 16:00') }, { id: 2, task_id: 'call', starts_at: iso('2026-12-21 18:00'), ends_at: iso('2026-12-21 19:00') }];
-    const calendar = calendarViewToBusy({ kind: 'google-calendar', events: [{ id: 'g', title: 'Class', start: iso('2026-12-21 09:00'), end: iso('2026-12-21 12:00') }] });
-    const p = plan(TEN, { pinnedBlocks: pins, busy: calendar.busy, calendar });
+    const busy = importantEventsToBusy([{ id: 'g', title: 'Class', starts_at: iso('2026-12-21 09:00'), duration_minutes: 180 }]);
+    const p = plan(TEN, { pinnedBlocks: pins, busy });
     assert.deepEqual(p.blocks.filter((b) => b.pinned).map((b) => [b.start, b.end]).sort(), pins.map((x) => [x.starts_at, x.ends_at]).sort());
     assert.ok(p.blocks.filter((b) => !b.pinned).every((b) => b.minutes < 75));
     TEN.filter((t) => t.deadline).forEach((t) => onTime(p, t));
@@ -385,4 +385,19 @@ it('random weeks: sound plans, and a lone feasible task is never late', () => {
     // Worked out without the planner: the tasks due first, each taking the first free time.
     if (bestPossible(tasks, { availability: WEEK, busy: [], dependencies: [] })) assert.equal(late.length, 0, `week ${i} (${JSON.stringify(way)})`);
   }
+});
+
+describe('Breaks', () => {
+  it('each day keeps its own, in every way of working', () => {
+    // Sunday two breaks, Monday one, Tuesday a whole morning, the rest none.
+    const days = { ...WEEK.days, 0: [{ start: '09:00', end: '11:00' }, { start: '11:30', end: '14:00' }, { start: '14:30', end: '17:00' }], 1: [{ start: '09:00', end: '15:00' }, { start: '15:20', end: '17:00' }], 2: [{ start: '13:00', end: '17:00' }] };
+    const breaks = [['2026-12-20 11:00', '2026-12-20 11:30'], ['2026-12-20 14:00', '2026-12-20 14:30'], ['2026-12-21 15:00', '2026-12-21 15:20'], ['2026-12-22 09:00', '2026-12-22 13:00']];
+    for (const way of WAYS) {
+      const p = plan([task('long', 300), task('more', 900), task('small', 240)], { ...way, reservePercent: 0, availability: { ...WEEK, days } });
+      for (const b of p.blocks) for (const [s, e] of breaks) assert.ok(Date.parse(b.end) <= at(s) || Date.parse(b.start) >= at(e), `${JSON.stringify(way)}: work in the break at ${s}`);
+    }
+    // The same clock times on a day without those breaks are working time.
+    const free = buildFreeSlots({ ...WEEK, days }, { fromMs: at('2026-12-23 00:00'), toMs: at('2026-12-24 00:00') });
+    assert.deepEqual(free.map((f) => [f.start, f.end]), [[at('2026-12-23 09:00'), at('2026-12-23 17:00')]]);
+  });
 });

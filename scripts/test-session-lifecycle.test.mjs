@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   buildPlan, describeSession, finishedNow, manualSecondsToAdd, minutesLeft, moveSessions, pinsLeft, sessionKeepBlocks,
-  sessionManualKey, sessionOfKey, sessionsFromBaseline, syncSessions, withUnsavedWork, workedInSessions,
+  sessionManualKey, sessionOfKey, sessionsFromBaseline, syncSessions, unfinishedSessions, withUnsavedWork, workedInSessions,
 } from '../src/lib/planning/index.js';
 import {
   applyFinalizedFocusToTask, completeFocusPhase, createInitialFocusState, pauseFocusTimer, startFocusForTask, stopFocusTimer,
@@ -303,9 +303,9 @@ describe('the sixteen cases of a session', () => {
     d.noOverlap();
   });
 
-  test('14. fixed times, events and calendar appointments keep their place', () => {
+  test('14. fixed times, events and sessions of other Spaces keep their place', () => {
     const pin = { id: 'p', task_id: 'a', starts_at: iso('2026-12-21 11:00'), ends_at: iso('2026-12-21 12:00') };
-    const busy = [{ start: iso('2026-12-20 09:00'), end: iso('2026-12-20 13:00'), source: 'important_event', title: 'Exam' }, { start: iso('2026-12-21 09:00'), end: iso('2026-12-21 11:00'), source: 'google_calendar', title: 'Class' }];
+    const busy = [{ start: iso('2026-12-20 09:00'), end: iso('2026-12-20 13:00'), source: 'important_event', title: 'Exam' }, { start: iso('2026-12-21 09:00'), end: iso('2026-12-21 11:00'), source: 'other_space', title: 'Class' }];
     const d = accepted([task('a', 180), task('b', 240)], { pinnedBlocks: [pin], busy });
     const fixed = () => d.list('a').find((s) => s.pinId === 'p');
     const { id } = fixed();
@@ -497,5 +497,16 @@ describe('edges', () => {
         if (!d.timer.running) d.noOverlap();
       }
     }
+  });
+});
+
+describe('What the board draws', () => {
+  const list = ['completed', 'scheduled', 'in_progress', 'missed', 'rescheduled'].map((status) => ({ id: status, taskId: 'a', status }));
+  test('finished sessions leave it at once; everything still open stays', () => {
+    assert.deepEqual(unfinishedSessions(list).map((s) => s.id), ['scheduled', 'in_progress', 'missed', 'rescheduled']);
+  });
+  test('a finished task leaves nothing behind, and other tasks are not touched', () => {
+    const other = { id: 'other', taskId: 'b', status: 'missed' };
+    assert.deepEqual(unfinishedSessions([...list, other], (id) => id === 'a'), [other]);
   });
 });

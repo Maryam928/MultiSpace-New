@@ -83,7 +83,10 @@ Check it worked: **Table Editor → code_projects** and **code_versions** exist 
 If you later re-run `20261123120000_spaces_management.sql`, run the invites file again so the
 membership policies are restored.
 
-## 2e. Real connected accounts — Gmail, GitHub, Google Drive, YouTube, Google Calendar (optional)
+## 2e. Real connected accounts — Gmail, GitHub, Google Drive, YouTube (optional)
+
+Google Calendar is switched off for now: the app neither offers it nor reads it. Its database migration
+and the server code stay in place, so the steps about it below are only needed when it comes back.
 
 Clicking Gmail / GitHub / Google Drive in **Connected Apps** opens a window with the user's **real**
 inbox / notifications / files, plus a real notifications panel. These sites refuse to be shown inside

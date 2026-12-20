@@ -73,10 +73,10 @@ If you see "Supabase isn't set up yet", `.env` is missing or wrong (restart `npm
 ## Connected Apps (Workspace Launchers)
 - **Space-Scoped App Launchers**: Each Space maintains its own dedicated collection of web applications and tools.
 - **Curated Suggestions by Space Category**:
-  - **Work**: Gmail, LinkedIn, Google Calendar, Microsoft Teams.
+  - **Work**: Gmail, LinkedIn, Microsoft Teams.
   - **Coding**: GitHub, VS Code Web, Stack Overflow.
   - **Study**: Google Drive, Google Docs, Notion.
-  - **Personal**: Google Calendar, Spotify, YouTube, Todoist.
+  - **Personal**: Spotify, YouTube, Todoist.
 - **Safe External Launches**: Enforces HTTPS/HTTP and safe registered app protocols (`vscode://`, `slack://`). Rejects unsafe schemes (`javascript:`, `data:`). Opens with `target="_blank"` and `rel="noopener noreferrer"`.
 - **Full Custom Apps Support**: Users can add, edit, and remove custom tools, pick from 18 categorized icons, and choose custom color accents.
 - **App Launcher Architecture**: Lightweight, high-performance launcher architecture clearly decoupled from heavy background OAuth integrations.
