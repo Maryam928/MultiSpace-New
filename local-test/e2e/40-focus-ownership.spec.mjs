@@ -121,3 +121,28 @@ test('FOCUS-05 (negative, NEW, security) logging focus on someone else\'s task m
   expect(leakedTitle, 'another user\'s private task title must not be copied into the Editor\'s memory').toBe(false);
   expect(leakedSpace, 'another user\'s private Space name must not be copied into the Editor\'s memory').toBe(false);
 });
+
+for (const lang of ['en', 'ar']) {
+  test(`the focus task list keeps its columns lined up (${lang})`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    kind(testInfo, 'real app UI (layout)');
+    await page.addInitScript((l) => localStorage.setItem('ms-lang', l), lang);
+    await login(page, 'owner');
+    for (const width of [1400, 1100, 800, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('app/focus');
+      await settled(page);
+      const rows = page.locator('section ul.max-h-80 > li > button');
+      await expect(rows.first()).toBeVisible();
+      const starts = await rows.evaluateAll((list, rtl) => list.map((row) => [...row.children]
+        .filter((c) => c.offsetParent)
+        .map((c) => { const b = c.getBoundingClientRect(); return Math.round(rtl ? b.right : b.left); }).join(',')), lang === 'ar');
+      expect(starts.length).toBeGreaterThan(1);
+      expect(new Set(starts).size, `${width}px: ${starts.join(' | ')}`).toBe(1);
+      if (width === 1400) {
+        await rows.first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await page.screenshot({ path: testInfo.outputPath(`focus-${lang}.png`) });
+      }
+    }
+  });
+}

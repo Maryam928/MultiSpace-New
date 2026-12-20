@@ -439,12 +439,15 @@ export default function FocusPage() {
                       {selected ? <CheckCircle2 className="size-4" /> : <Target className="size-3.5" />}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink-900 dark:text-white">{tk.title}</span>
-                    <span className="hidden w-40 truncate text-xs text-ink-600 md:block dark:text-ink-400">
+                    <span className="hidden w-44 shrink-0 truncate text-xs text-ink-600 md:block dark:text-ink-400">
                       {tk.status === 'in_progress' ? (isAr ? 'قيد التنفيذ' : 'In progress') : (isAr ? 'لم تبدأ' : 'To do')}
                       {tkMetrics.totalSpentSeconds > 0 && ` · ${formatFocusDuration(tkMetrics.totalSpentSeconds, lang)} ${isAr ? 'منفذ' : 'spent'}`}
                     </span>
-                    {space && <span className={cn('hidden max-w-28 truncate rounded-md px-2 py-0.5 text-[11px] font-medium sm:block', accent.soft, accent.text)}>{space.name || spaceMap.get(tk.workspace_id)}</span>}
-                    <span className="w-20 text-end text-xs font-medium text-ink-800 dark:text-ink-200">
+                    {/* Fixed width, so a long or short Space name never moves the other columns. */}
+                    <span className="hidden w-32 shrink-0 sm:flex">
+                      {space && <span className={cn('truncate rounded-md px-2 py-0.5 text-[11px] font-medium', accent.soft, accent.text)}>{space.name || spaceMap.get(tk.workspace_id)}</span>}
+                    </span>
+                    <span className="w-20 shrink-0 text-end text-xs font-medium text-ink-800 dark:text-ink-200">
                       {tkMetrics.hasEstimate ? formatFocusDuration(tkMetrics.remainingSeconds, lang) : <PriorityBadge priority={tk.priority} compact />}
                     </span>
                   </button>
