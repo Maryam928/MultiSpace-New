@@ -60,6 +60,27 @@ test('the repository link and the current version survive a reload', async ({ pa
   await expect(page.getByRole('dialog').getByLabel('GitHub Repository URL')).toHaveValue(LINK);
 });
 
+test('every project shows its own number of versions, open or not', async ({ page }) => {
+  const { workspace_id } = ok(await me.from('code_projects').select('workspace_id').eq('id', project).single());
+  const empty = ok(await me.from('code_projects').insert({ user_id: uid, workspace_id, project_name: 'Empty app' }).select('id').single()).id;
+  try {
+    await page.addInitScript(([key, value]) => {
+      localStorage.setItem('ms-lang', 'en');
+      if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+    }, [`sb-${new URL(env.url).hostname.split('.')[0]}-auth-token`, JSON.stringify(session)]);
+    const card = (name) => page.locator('aside button[aria-pressed]', { hasText: name });
+    for (const open of [empty, project]) {
+      await page.goto(`app/vault?project=${open}`);
+      await settled(page);
+      await expect(card('Weather app')).toContainText('2 versions');
+      await expect(card('Weather app')).toContainText('v2.0');
+      await expect(card('Empty app')).toContainText('0 versions');
+    }
+  } finally {
+    await me.from('code_projects').delete().eq('id', empty);
+  }
+});
+
 test('an Editor uploads to and edits a project of the owner, and the owner can delete that version', async ({ page, browser }) => {
   const email = `vault.editor.${Date.now()}.${process.pid}@multispace.test`;
   const editor = ok(await db.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true, user_metadata: { display_name: 'Vault Editor' } })).user.id;

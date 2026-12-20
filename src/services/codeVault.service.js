@@ -150,6 +150,26 @@ export async function getVersionsForProject(projectId) {
 }
 
 /**
+ * How many versions each project has, and its newest one: { [projectId]: { count, latest } }.
+ */
+export async function getVersionSummaries(projectIds = []) {
+  if (!supabase || !projectIds.length) return { data: {}, error: null };
+  const { data, error } = await supabase
+    .from('code_versions')
+    .select('project_id, version_name, created_at')
+    .in('project_id', projectIds)
+    .order('created_at', { ascending: false });
+  if (error) return { data: null, error };
+  const summaries = Object.fromEntries(projectIds.map((id) => [id, { count: 0, latest: null }]));
+  for (const row of data || []) {
+    const entry = summaries[row.project_id];
+    entry.count += 1;
+    entry.latest ||= row; // newest first
+  }
+  return { data: summaries, error: null };
+}
+
+/**
  * Creates a new coding project connected to a coding space.
  */
 export async function createProject({

@@ -27,6 +27,7 @@ import {
   getProjectsForWorkspace,
   getAllProjectsForUser,
   getVersionsForProject,
+  getVersionSummaries,
   createProject,
   updateProject,
   deleteProject,
@@ -49,6 +50,7 @@ export default function CodeVaultPage() {
 
   const [projects, setProjects] = useState([]);
   const [versions, setVersions] = useState([]);
+  const [summaries, setSummaries] = useState({}); // versions of every listed project, for its card
   const [loading, setLoading] = useState(true);
   const [versionsLoading, setVersionsLoading] = useState(false);
 
@@ -93,6 +95,8 @@ export default function CodeVaultPage() {
         name: p.project_name || p.name,
       }));
       setProjects(list);
+      const { data: counted } = await getVersionSummaries(list.map((p) => p.id));
+      if (counted) setSummaries(counted);
     } catch (err) {
       console.error('Failed to load code projects:', err);
       toast({
@@ -163,6 +167,8 @@ export default function CodeVaultPage() {
         changelog: v.changelog || v.version_notes || '',
       }));
       setVersions(list);
+      // Keeps the card right after an upload or a delete, also once another project is opened.
+      if (!res.error) setSummaries((prev) => ({ ...prev, [project.id]: { count: list.length, latest: list[0] || null } }));
     } catch (err) {
       console.error('Failed to load versions:', err);
     } finally {
@@ -447,18 +453,13 @@ export default function CodeVaultPage() {
             </div>
 
             {projects.map((p) => {
-              const pVersionsCount =
-                p.id === project.id ? versions.length : undefined;
-              const pLatest =
-                p.id === project.id ? latestVersion : undefined;
-
               return (
                 <ProjectCard
                   key={p.id}
                   project={p}
                   active={p.id === project.id}
-                  versionsCount={pVersionsCount}
-                  latestVersion={pLatest}
+                  versionsCount={summaries[p.id]?.count ?? null}
+                  latestVersion={summaries[p.id]?.latest}
                   onSelect={(sel) => setParams({ project: sel.id })}
                 />
               );

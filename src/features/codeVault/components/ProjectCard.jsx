@@ -75,7 +75,8 @@ export default function ProjectCard({ project, active, onSelect, versionsCount, 
       <div className="mt-3 flex items-center justify-between text-xs text-ink-500 dark:text-ink-400">
         <span className="inline-flex items-center gap-1">
           <GitBranch className="size-3.5 text-brand-500" />
-          {count} {count === 1 ? 'version' : 'versions'}
+          {/* null: not known yet, so no number rather than a wrong zero */}
+          {count === null ? '…' : `${count} ${count === 1 ? 'version' : 'versions'}`}
         </span>
 
         {latest && (
