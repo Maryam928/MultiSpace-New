@@ -38,12 +38,22 @@ async function seed(d) {
       .insert({ user_id: uid, name: s.name, type: s.type, color: s.color, description: s.description })
       .select('id').single(), `space ${s.key}`).id;
   }
+  const prepIds = [];
   for (const [space, title, status, priority, due] of d.tasks) {
-    must(await c.from('tasks').insert({
+    const prepares = space === d.event.space;
+    const task = must(await c.from('tasks').insert({
       user_id: uid, workspace_id: ws[space], title, status, priority,
+      ...(prepares && { estimated_minutes: 60 }), // preparation progress is counted in minutes
       deadline: at(due), completed_at: status === 'done' ? at(Math.min(due, 0), 11) : null,
-    }), `task ${title}`);
+    }).select('id').single(), `task ${title}`);
+    if (prepares) prepIds.push(task.id);
   }
+  const ev = d.event;
+  const eventId = must(await c.from('important_events').insert({
+    user_id: uid, workspace_id: ws[ev.space], title: ev.title, event_type: ev.type, location: ev.location,
+    starts_at: at(ev.days, ev.hour), duration_minutes: ev.minutes, impact: 'high', status: 'scheduled',
+  }).select('id').single(), 'event').id;
+  must(await c.from('important_event_tasks').insert(prepIds.map((id) => ({ event_id: eventId, task_id: id }))), 'event preparation');
   // A few focus sessions so the streak and focus time are not empty.
   for (const days of [-2, -1, 0]) {
     must(await admin.from('focus_sessions').insert({

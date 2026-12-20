@@ -14,6 +14,8 @@ export const DEMO = {
       ['client', 'Menu page layout', 'in_progress', 3, 3], ['home', 'Pay electricity bill', 'todo', 2, 4], ['home', 'Morning run', 'done', 4, 0],
       ['home', 'Plan weekly meals', 'done', 4, -3], ['app', 'Fix login screen', 'todo', 2, 5], ['app', 'Add streak counter', 'done', 3, -5],
     ],
+    // The dashboard's "Next event" card; every task of its space prepares for it.
+    event: { space: 'thesis', title: 'Project progress presentation', type: 'presentation', location: 'Main hall', days: 3, hour: 11, minutes: 60 },
   },
   ar: {
     email: 'demo.ar@multispace.test', name: 'سارة', lang: 'ar',
@@ -29,5 +31,6 @@ export const DEMO = {
       ['client', 'تنسيق صفحة المنيو', 'in_progress', 3, 3], ['home', 'دفع فاتورة الكهرباء', 'todo', 2, 4], ['home', 'جري الصبح', 'done', 4, 0],
       ['home', 'تخطيط أكل الأسبوع', 'done', 4, -3], ['app', 'إصلاح شاشة الدخول', 'todo', 2, 5], ['app', 'إضافة عدّاد الأيام المتتالية', 'done', 3, -5],
     ],
+    event: { space: 'thesis', title: 'عرض تقدّم المشروع', type: 'presentation', location: 'القاعة الرئيسية', days: 3, hour: 11, minutes: 60 },
   },
 };
