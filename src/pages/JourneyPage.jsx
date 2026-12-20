@@ -226,7 +226,7 @@ export default function JourneyPage(){
   {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-200">{error}</p>}
 
   {/* ── Hero ── */}
-  <section className="journey-hero relative overflow-hidden rounded-3xl border border-ink-200/70 p-6 sm:p-8 dark:border-ink-800">
+  <section className="journey-hero relative overflow-clip rounded-3xl border border-ink-200/70 p-6 sm:p-8 dark:border-ink-800">
    <div className="pointer-events-none absolute -end-16 -top-20 size-72 rounded-full bg-brand-500/10 blur-3xl" aria-hidden="true"/>
    <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
     <div className="ms-stagger min-w-0">
