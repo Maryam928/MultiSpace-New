@@ -4,6 +4,7 @@ import {
   ArrowRight, Brain, ChatsTeardrop, CheckCircle, CheckSquareOffset, FolderSimpleStar, HourglassMedium, LockKey, Planet, ShieldCheck, UsersThree,
 } from '@phosphor-icons/react';
 import PublicFrame, { PUBLIC_BTN } from '../components/layout/PublicFrame';
+import PromoFilm from '../components/landing/PromoFilm';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { cn } from '../utils/cn';
@@ -56,7 +57,7 @@ const STEPS = [
  */
 export default function LandingPage() {
   const { lang } = useLanguage();
-  const { preset, resolved } = useTheme();
+  const { resolved } = useTheme();
   const ar = lang === 'ar';
   const base = import.meta.env.BASE_URL;
 
@@ -132,9 +133,12 @@ export default function LandingPage() {
         <section className="mx-auto max-w-[1160px] px-5 pt-10 sm:px-8 sm:pt-14" aria-label={ar ? 'شكل البرنامج' : 'Product preview'}>
           <div className="lp-shot-wrap"><div className="lp-shot overflow-hidden rounded-2xl border border-ink-200 bg-white p-2 shadow-[0_30px_80px_-40px_rgb(27_23_40/0.35)] dark:border-ink-800 dark:bg-ink-900">
             {/* One shot per language x theme x light/dark (local-test/shoot-landing.mjs). */}
-            <img src={`${base}landing/dashboard-${lang}-${preset}-${resolved}.jpg`} alt={ar ? 'لوحة التحكم في MultiSpace' : 'The MultiSpace dashboard'} width={2160} height={1350} className="block h-auto w-full rounded-xl" loading="lazy" />
+            <img src={`${base}landing/dashboard-${lang}-lavender-haze-${resolved}.jpg`} alt={ar ? 'لوحة التحكم في MultiSpace' : 'The MultiSpace dashboard'} width={2160} height={1350} className="block h-auto w-full rounded-xl" loading="lazy" />
           </div></div>
         </section>
+
+        {/* Promo film: logo intro, one quick scene per feature, logo + call to action. */}
+        <PromoFilm lang={lang} mode={resolved} />
 
         {/* Features */}
         <section id="features" className="mx-auto max-w-[1160px] scroll-mt-20 px-5 pt-20 sm:px-8 sm:pt-24">

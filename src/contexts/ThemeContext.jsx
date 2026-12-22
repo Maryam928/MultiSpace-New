@@ -431,6 +431,12 @@ export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(readStored);
   const [accent, setAccentState] = useState(readStoredAccent);
   const [preset, setPresetState] = useState(readStoredPreset);
+  // A page may show one fixed theme (the public pages are always violet) while it is open.
+  // The person's saved theme is left alone and comes back when that page closes.
+  const [lockedPreset, setLockedPreset] = useState(null);
+  const lockedAccent = lockedPreset ? THEME_PRESETS.find((p) => p.id === lockedPreset)?.accent : null;
+  const shownPreset = lockedPreset || preset;
+  const shownAccent = lockedAccent || accent;
   const [systemDark, setSystemDark] = useState(systemPrefersDark);
 
   useEffect(() => {
@@ -468,15 +474,15 @@ export function ThemeProvider({ children }) {
   }, [resolved, markSwitching]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-accent', accent);
-  }, [accent]);
+    document.documentElement.setAttribute('data-accent', shownAccent);
+  }, [shownAccent]);
 
   useEffect(() => {
-    if (preset) {
+    if (shownPreset) {
       markSwitching();
-      document.documentElement.setAttribute('data-theme-preset', preset);
+      document.documentElement.setAttribute('data-theme-preset', shownPreset);
     }
-  }, [preset, markSwitching]);
+  }, [shownPreset, markSwitching]);
 
   // Set by AccountPreferencesProvider while somebody is signed in.
   const saveRef = useRef(null);
@@ -536,6 +542,7 @@ export function ThemeProvider({ children }) {
       presets: THEME_GALLERY_PRESETS,
       loadAppearance,
       setSaveHandler,
+      lockPreset: setLockedPreset,
     }),
     [theme, resolved, setTheme, toggleTheme, accent, setAccent, preset, applyPreset, loadAppearance, setSaveHandler],
   );

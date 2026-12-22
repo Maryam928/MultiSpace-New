@@ -1,9 +1,11 @@
+import { useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Logo } from './Logo';
 import ThemeToggle from './ThemeToggle';
 import { LanguageSwitch } from '../../features/auth/components/AuthLayout';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useTheme } from '../../contexts/ThemeContext';
 
 /** Shared link styles for the public pages (landing, privacy, terms). */
 export const PUBLIC_BTN = {
@@ -21,6 +23,12 @@ export default function PublicFrame({ children, sectionLinks = false }) {
   const { lang, isRTL } = useLanguage();
   const { session } = useAuth();
   const ar = lang === 'ar';
+  const { lockPreset } = useTheme();
+  // Shown in violet whatever theme was picked inside the app; that choice comes back on leaving.
+  useLayoutEffect(() => {
+    lockPreset('lavender-haze');
+    return () => lockPreset(null);
+  }, [lockPreset]);
 
   return (
     <div dir={isRTL ? 'rtl' : 'ltr'} className="flex min-h-[calc(100svh*var(--zoom-fix,1))] flex-col bg-[color-mix(in_srgb,var(--color-brand-500)_4%,var(--color-ink-50))] text-ink-900 dark:bg-ink-950 dark:text-white">
@@ -41,7 +49,8 @@ export default function PublicFrame({ children, sectionLinks = false }) {
           </nav>
           <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
             <div className="hidden sm:block"><LanguageSwitch /></div>
-            <ThemeToggle />
+            {/* Public pages are always violet: only light/dark here, no theme picker. */}
+            <ThemeToggle compact />
             {session ? (
               <Link to="/app" className={PUBLIC_BTN.primary}>{ar ? 'افتح MultiSpace' : 'Open MultiSpace'}</Link>
             ) : (
