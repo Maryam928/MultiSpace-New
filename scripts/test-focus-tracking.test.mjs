@@ -207,9 +207,20 @@ describe('Focus Timer, Task Lifecycle & Smart Scheduling Integration (Tests 1-8)
 
     const metrics = computeTaskFocusMetrics(updated);
     assert.equal(metrics.remainingSeconds, 0);
-    assert.equal(metrics.exceeded, true);
-    assert.equal(metrics.exceededSeconds, 300);
+    // The planned time is worked + left: 35m, nothing "over".
+    assert.equal(metrics.plannedSeconds, 2100);
     assert.equal(metrics.progressPct, 100);
+  });
+
+  it('Planned time = worked + left, and stays the same while a session runs', () => {
+    // 20m worked earlier, 40m left; a session has run 5m, 2m of it already saved by checkpoint.
+    const task = { id: 'tp', status: 'in_progress', estimated_minutes: 40, original_estimated_minutes: 30, focus_seconds: 20 * 60 + 120 };
+    const m = computeTaskFocusMetrics(task, 180, 300);
+    assert.equal(m.totalSpentSeconds, 25 * 60);
+    assert.equal(m.remainingSeconds, 35 * 60);
+    assert.equal(m.plannedSeconds, 60 * 60);
+    // A finished task has nothing left, even with minutes on it.
+    assert.equal(computeTaskFocusMetrics({ ...task, status: 'done' }).remainingSeconds, 0);
   });
 
   it('Test 5 – Pause and Resume: 5m focus -> 10m pause -> 5m resume -> 10m total, Pause keeps in_progress without deducting yet', () => {

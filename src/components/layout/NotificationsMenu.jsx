@@ -13,6 +13,7 @@ import { STORAGE_QUOTA_BYTES } from '../../lib/constants';
 import { formatRelative } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { useScheduleAlerts } from '../../features/scheduler/useScheduleAlerts';
+import WorkspaceIcon from '../../features/workspaces/components/WorkspaceIcon';
 
 const READ_KEY = 'ms-read-notifications';
 
@@ -52,6 +53,7 @@ export default function NotificationsMenu() {
   const scheduleAlerts = useScheduleAlerts(planningTasks, t, lang, deadlinePrefOn, planningExcludedIds);
 
   const spaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
+  const spaceById = useMemo(() => new Map(workspaces.map((w) => [String(w.id), w])), [workspaces]);
 
   const items = useMemo(() => {
     const list = [];
@@ -185,12 +187,16 @@ export default function NotificationsMenu() {
       }
       if (n.app_id === 'multispace') {
         const meta = n.source_metadata || {};
-        const key = meta.kind === 'task_completed' ? 'tasks.assignees.notif.completed' : 'tasks.assignees.notif.assigned';
+        const key = meta.kind === 'task_completed'
+          ? 'tasks.assignees.notif.completed'
+          : meta.kind === 'task_part_done'
+            ? 'tasks.assignees.notif.partDone'
+            : 'tasks.assignees.notif.assigned';
         return {
           id: `app-${n.id}`,
           appNotificationId: n.id,
           type: 'app',
-          title: t(key, { title: meta.task_title || n.title }),
+          title: t(key, { title: meta.task_title || n.title, name: meta.person_name || t('tasks.assignees.unknownMember') }),
           body: null,
           app_name: 'MultiSpace',
           app_url: '',
@@ -352,6 +358,7 @@ export default function NotificationsMenu() {
                 const isRead = isItemRead(n);
                 const style = TYPE_STYLE[n.type] || TYPE_STYLE.info;
                 const Icon = style.icon;
+                const space = !n.fromConnectedApp && n.workspace_id ? spaceById.get(String(n.workspace_id)) : null;
                 return (
                   <li key={n.id}>
                     <button
@@ -359,7 +366,22 @@ export default function NotificationsMenu() {
                       onClick={() => open(n, close)}
                       className="flex w-full gap-3 px-4 py-3 text-start transition hover:bg-ink-50 dark:hover:bg-ink-800"
                     >
-                      {n.type === 'app' ? (
+                      {space ? (
+                        // A notice about a Space wears that Space's own icon and color; overdue /
+                        // due-today notices keep a small mark so their urgency still shows.
+                        <span className="relative shrink-0">
+                          <WorkspaceIcon workspace={space} size="md" className="size-9 rounded-xl [&>svg]:size-4" />
+                          {(n.type === 'overdue' || n.type === 'deadline') && (
+                            <span className={cn('absolute -bottom-1 -end-1 grid size-4 place-items-center rounded-full ring-2 ring-white dark:ring-ink-900', style.className)}>
+                              <Icon className="size-2.5" />
+                            </span>
+                          )}
+                        </span>
+                      ) : n.type === 'app' && !n.fromConnectedApp ? (
+                        <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', TYPE_STYLE.info.className)}>
+                          <Sparkles className="size-4" />
+                        </span>
+                      ) : n.type === 'app' ? (
                         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white p-1.5 shadow-xs ring-1 ring-ink-100 dark:bg-ink-800 dark:ring-ink-700">
                           <BrandAppIcon url={n.app_url} name={n.app_name} iconKey={n.app_icon} className="size-5" />
                         </span>

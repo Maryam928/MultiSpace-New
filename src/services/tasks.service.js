@@ -118,6 +118,32 @@ export async function updateMyTaskAssignment(taskId, { status, estimatedMinutes 
   return getTaskById(taskId);
 }
 
+/**
+ * Adds time to MY part of a task (`deltaMinutes` > 0) or takes time off it (< 0). Taking
+ * off can never go below what is left; taking off all of it finishes my part, and adding
+ * time to a finished part opens it again (migration 20261231300000).
+ */
+export async function adjustMyTaskEstimate(taskId, deltaMinutes) {
+  if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
+  const delta = Math.round(Number(deltaMinutes) || 0);
+  if (!taskId || !delta) return { data: null, error: Object.assign(new Error('Choose how many minutes to add or take off.'), { hint: 'estimate_delta_empty' }) };
+  const res = await supabase.rpc('adjust_my_task_estimate', { p_task_id: taskId, p_delta_minutes: delta });
+  if (!res.error) return getTaskById(taskId);
+  if (!isMissingRpc(res.error)) return { data: null, error: res.error };
+  // Older database: the same rule from here, on a fresh copy of my part.
+  const fresh = await getTaskById(taskId);
+  if (fresh.error || !fresh.data) return { data: null, error: fresh.error || new Error('Task not found') };
+  const mine = getMyAssignment(fresh.data, (await supabase.auth.getUser()).data?.user?.id);
+  if (!mine) return { data: null, error: Object.assign(new Error('You are not assigned to this task.'), { hint: 'task_not_assignee' }) };
+  const left = Math.max(0, Number(mine.estimated_minutes) || 0);
+  if (delta < 0 && -delta > left) return { data: null, error: Object.assign(new Error('You can take off at most the time that is left.'), { hint: 'estimate_delta_over_left' }) };
+  const next = Math.min(100000, left + delta);
+  return updateMyTaskAssignment(taskId, {
+    estimatedMinutes: next,
+    status: next === 0 ? 'done' : mine.status === 'done' ? 'todo' : undefined,
+  });
+}
+
 const LOCAL_FOCUS_KEY = 'ms-task-focus-seconds';
 const LOCAL_ORIG_EST_KEY = 'ms-task-orig-estimates';
 const LOCAL_SESSIONS_KEY = 'ms-focus-sessions-local';
@@ -383,6 +409,20 @@ export async function createTask({ requestId = null, userId, workspaceId, title,
  */
 export async function updateTask(taskId, userId, patch) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
+  // Time added to / taken off MY part goes first: a refusal there (more than is left)
+  // stops the save before anything else changed.
+  const delta = Math.round(Number(patch?.estimateDelta) || 0);
+  if (delta) {
+    const adjusted = await adjustMyTaskEstimate(taskId, delta);
+    if (adjusted.error) return { data: null, error: adjusted.error };
+    // The base stays as the form opened: a status left untouched is still not sent, so it
+    // cannot undo the status the adjustment set (finished, or opened again).
+    patch = { ...patch, estimateDelta: undefined };
+  }
+  return updateTaskFields(taskId, userId, patch);
+}
+
+async function updateTaskFields(taskId, userId, patch) {
 
   if (patch.deadline !== undefined) {
     const deadlineMs = patch.deadline ? new Date(patch.deadline).getTime() : NaN;

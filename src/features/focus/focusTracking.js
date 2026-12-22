@@ -737,7 +737,8 @@ export function applyFinalizedFocusToTask(task, finalizedFocus, processedKeys = 
  * - `originalEstimatedMinutes`: initial estimate before deductions
  * - `currentEstimatedMinutes`: active `estimated_minutes` remaining on the task
  * - `totalSpentSeconds`: persisted `focus_seconds` + active unsaved seconds
- * - `remainingSeconds`: live remaining time (`max(0, currentEstimatedMinutes * 60 - unfinalizedSessionSeconds)`)
+ * - `remainingSeconds`: live remaining time (`max(0, currentEstimatedMinutes * 60 - unfinalizedSessionSeconds)`), 0 once done
+ * - `plannedSeconds`: the task's time as shown = worked + left (0 without an estimate)
  */
 export function computeTaskFocusMetrics(
   task,
@@ -758,19 +759,24 @@ export function computeTaskFocusMetrics(
   const originalEstimatedSeconds = originalEstimatedMinutes * 60;
   const currentEstimatedSeconds = currentEstimatedMinutes * 60;
   const activeUnfinalized = Math.max(0, Math.round(Number(unfinalizedSessionSeconds) || 0));
-  const remainingSeconds = Math.max(0, currentEstimatedSeconds - activeUnfinalized);
+  // A finished task has nothing left, whatever minutes stayed on it.
+  const finished = task?.status === 'done';
+  const remainingSeconds = finished ? 0 : Math.max(0, currentEstimatedSeconds - activeUnfinalized);
   const remainingMinutes = Math.max(0, Math.ceil(remainingSeconds / 60));
 
   const hasEstimate = originalEstimatedSeconds > 0 || currentEstimatedSeconds > 0;
-  const exceeded = hasEstimate && totalSpentSeconds > originalEstimatedSeconds;
-  const exceededSeconds = exceeded ? totalSpentSeconds - originalEstimatedSeconds : 0;
+  // The planned time is always what was worked + what is left: adding or taking off time
+  // moves both, and working moves time from "left" to "worked" (never "over").
+  // A task finished by hand before any work keeps showing what was planned for it.
+  const plannedSeconds = !hasEstimate
+    ? 0
+    : finished && totalSpentSeconds === 0
+      ? currentEstimatedSeconds || originalEstimatedSeconds
+      : totalSpentSeconds + remainingSeconds;
 
   let progressPct = 0;
-  if (originalEstimatedSeconds > 0) {
-    progressPct = Math.max(
-      0,
-      Math.min(100, Math.round((totalSpentSeconds / originalEstimatedSeconds) * 100)),
-    );
+  if (plannedSeconds > 0) {
+    progressPct = Math.max(0, Math.min(100, Math.round((totalSpentSeconds / plannedSeconds) * 100)));
   } else if (totalSpentSeconds > 0 && currentEstimatedMinutes === 0) {
     progressPct = 100;
   }
@@ -786,8 +792,7 @@ export function computeTaskFocusMetrics(
     remainingSeconds,
     remainingMinutes,
     hasEstimate,
-    exceeded,
-    exceededSeconds,
+    plannedSeconds,
     progressPct,
   };
 }

@@ -547,6 +547,7 @@ export function SpaceDeadlinesPage() {
       status: data.status,
       priority: data.priority,
       estimatedMinutes: data.estimatedMinutes,
+      estimateDelta: data.estimateDelta,
       originalEstimatedMinutes: (initialTask.focus_seconds || 0) === 0 ? data.estimatedMinutes : undefined,
       deadline: data.deadline,
       arrivalAt: data.arrivalAt,

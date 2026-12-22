@@ -120,6 +120,13 @@ export function friendlyTaskError(error) {
   if (hint === 'task_not_assignee') {
     return Object.assign(new Error('Only the people assigned to this task can update their own progress.'), { code: 'task_not_assignee' });
   }
+  // Adding / taking off time (20261231300000_estimate_adjust_and_part_done_notice.sql).
+  if (hint === 'estimate_delta_over_left') {
+    return Object.assign(new Error('You can take off at most the time that is left.'), { code: 'task_estimate_over_left' });
+  }
+  if (hint === 'estimate_delta_empty' || hint === 'estimate_delta_too_big') {
+    return Object.assign(new Error('Choose how many minutes to add or take off.'), { code: 'task_estimate_delta_invalid' });
+  }
   if (hint === 'task_assignee_not_eligible') {
     return Object.assign(new Error('Only the Space owner and editors can be assigned to a task.'), { code: 'task_assignee_not_eligible' });
   }

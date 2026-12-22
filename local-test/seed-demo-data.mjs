@@ -16,6 +16,36 @@ export const DEMO = {
     ],
     // The dashboard's "Next event" card; every task of its space prepares for it.
     event: { space: 'thesis', title: 'Project progress presentation', type: 'presentation', location: 'Main hall', days: 3, hour: 11, minutes: 60 },
+    // Files, a journey and a chat for the landing page's promo film.
+    extra: {
+      files: [
+        ['thesis', 'Chapter 3 draft.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 412, 'Documents'],
+        ['thesis', 'Survey results.pdf', 'application/pdf', 1280, 'Documents'],
+        ['client', 'Homepage mockup.png', 'image/png', 2350, 'Design'],
+        ['client', 'Invoice December.pdf', 'application/pdf', 96, 'Finance'],
+        ['home', 'Weekly meal plan.pdf', 'application/pdf', 210, 'General'],
+        ['app', 'App icon.png', 'image/png', 640, 'Design'],
+      ],
+      journey: {
+        space: 'thesis', title: 'Finish the graduation project', description: 'From research to the final defense.', days: 60,
+        milestones: [['Choose the topic', 'completed', 100, -40], ['Literature review', 'completed', 100, -10], ['Write chapters 3 and 4', 'in_progress', 55, 20], ['Final defense', 'not_started', 0, 60]],
+      },
+      vault: {
+        space: 'app', name: 'Habit Tracker', description: 'React Native app that keeps daily streaks.', language: 'TypeScript',
+        versions: [['v0.1.0', 'First prototype: habits list'], ['v0.2.0', 'Streak counter and reminders'], ['v0.3.0', 'New login screen and dark mode']],
+      },
+      // Four in one Space and four in another, so the page shows two full rows of cards.
+      apps: [
+        ['client', 'Figma', 'https://figma.com', 'violet'], ['client', 'Notion', 'https://notion.so', 'amber'],
+        ['client', 'Google Drive', 'https://drive.google.com', 'emerald'], ['client', 'Slack', 'https://slack.com', 'fuchsia'],
+        ['app', 'GitHub', 'https://github.com', 'slate'], ['app', 'Trello', 'https://trello.com', 'ocean'],
+        ['app', 'Canva', 'https://canva.com', 'teal'], ['app', 'Gmail', 'https://mail.google.com', 'coral'],
+      ],
+      friend: {
+        email: 'demo.en.friend@multispace.test', name: 'Nour',
+        messages: [[true, 'Hi! Did you get a chance to look at the survey results?'], [false, 'Yes, they are in the Graduation Project files now.'], [true, 'Great, I will add my notes before the meeting.'], [false, 'Perfect, see you on Thursday.']],
+      },
+    },
   },
   ar: {
     email: 'demo.ar@multispace.test', name: 'سارة', lang: 'ar',
@@ -32,5 +62,34 @@ export const DEMO = {
       ['home', 'تخطيط أكل الأسبوع', 'done', 4, -3], ['app', 'إصلاح شاشة الدخول', 'todo', 2, 5], ['app', 'إضافة عدّاد الأيام المتتالية', 'done', 3, -5],
     ],
     event: { space: 'thesis', title: 'عرض تقدّم المشروع', type: 'presentation', location: 'القاعة الرئيسية', days: 3, hour: 11, minutes: 60 },
+    extra: {
+      files: [
+        ['thesis', 'مسودة الفصل الثالث.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 412, 'Documents'],
+        ['thesis', 'نتائج الاستبيان.pdf', 'application/pdf', 1280, 'Documents'],
+        ['client', 'تصميم الصفحة الرئيسية.png', 'image/png', 2350, 'Design'],
+        ['client', 'فاتورة ديسمبر.pdf', 'application/pdf', 96, 'Finance'],
+        ['home', 'خطة أكل الأسبوع.pdf', 'application/pdf', 210, 'General'],
+        ['app', 'أيقونة التطبيق.png', 'image/png', 640, 'Design'],
+      ],
+      journey: {
+        space: 'thesis', title: 'إنهاء مشروع التخرج', description: 'من البحث لحد المناقشة النهائية.', days: 60,
+        milestones: [['اختيار الموضوع', 'completed', 100, -40], ['الدراسات السابقة', 'completed', 100, -10], ['كتابة الفصلين التالت والرابع', 'in_progress', 55, 20], ['المناقشة النهائية', 'not_started', 0, 60]],
+      },
+      vault: {
+        space: 'app', name: 'متابعة العادات', description: 'تطبيق موبايل بيحسب الأيام المتتالية لكل عادة.', language: 'TypeScript',
+        versions: [['v0.1.0', 'أول نموذج: قائمة العادات'], ['v0.2.0', 'عدّاد الأيام والتنبيهات'], ['v0.3.0', 'شاشة دخول جديدة والوضع الداكن']],
+      },
+      // Four in one Space and four in another, so the page shows two full rows of cards.
+      apps: [
+        ['client', 'Figma', 'https://figma.com', 'violet'], ['client', 'Notion', 'https://notion.so', 'amber'],
+        ['client', 'Google Drive', 'https://drive.google.com', 'emerald'], ['client', 'Slack', 'https://slack.com', 'fuchsia'],
+        ['app', 'GitHub', 'https://github.com', 'slate'], ['app', 'Trello', 'https://trello.com', 'ocean'],
+        ['app', 'Canva', 'https://canva.com', 'teal'], ['app', 'Gmail', 'https://mail.google.com', 'coral'],
+      ],
+      friend: {
+        email: 'demo.ar.friend@multispace.test', name: 'نور',
+        messages: [[true, 'أهلًا! لحقت تبص على نتائج الاستبيان؟'], [false, 'أيوه، موجودة دلوقتي في ملفات مشروع التخرج.'], [true, 'تمام، هضيف ملاحظاتي قبل الاجتماع.'], [false, 'حلو جدًا، نتقابل يوم الخميس.']],
+      },
+    },
   },
 };

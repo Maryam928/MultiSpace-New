@@ -12,7 +12,7 @@ import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/
 import { useToast } from '../contexts/ToastContext';
 import { useT } from '../contexts/LanguageContext';
 import { listJourneys, saveJourney, deleteJourney, saveMilestone, deleteMilestone, saveCheckin, deleteCheckin, uploadCheckinImages, getJourneyImageUrl, removeJourneyPhotos, saveJourneyProgressMode, linkTaskToMilestone, unlinkTaskFromMilestone } from '../services/journey.service';
-import { createTask, taskErrorMessage, updateTask } from '../services/tasks.service';
+import { adjustMyTaskEstimate, createTask, taskErrorMessage, updateTask } from '../services/tasks.service';
 import { journeyProgressDetails, taskFocusCredit, taskSizeMinutes, nextMilestonePosition } from '../features/journey/journeyProgress';
 import { earlierMilestonesDone } from '../features/journey/milestoneOrder';
 import { withoutTrashedLinks } from '../lib/trashFilter';
@@ -174,8 +174,11 @@ export default function JourneyPage(){
   const minutes=Math.max(0,Math.round(Number(value)||0));
   if(minutes===Number(task.estimated_minutes||0))return;
   setTaskOverrides(current=>({...current,[task.id]:{...current[task.id],estimated_minutes:minutes}}));
-  const {data,error:err}=await updateTask(task.id,user.id,{estimatedMinutes:minutes,originalEstimatedMinutes:Number(task.focus_seconds)>0?undefined:minutes});
-  if(err){setTaskOverrides(current=>{const next={...current};delete next[task.id];return next;});if(input)input.value=String(task.estimated_minutes||0);toast({title:tr('Could not update estimate','تعذّر تحديث المدة المقدّرة'),description:err.message,type:'error'});return;}
+  // The field is the time LEFT on my part: the difference is added or taken off (both the
+  // planned time and the time left move by it, the same rule as the task window).
+  const {data:fresh,error:err}=await adjustMyTaskEstimate(task.id,minutes-Number(task.estimated_minutes||0));
+  const data=fresh?(personalTaskView(fresh,user?.id)||fresh):null;
+  if(err){setTaskOverrides(current=>{const next={...current};delete next[task.id];return next;});if(input)input.value=String(task.estimated_minutes||0);toast({title:tr('Could not update the time left','تعذّر تحديث الوقت الباقي'),description:taskErrorMessage(err,t)||err.message,type:'error'});return;}
   setTaskOverrides(current=>({...current,[task.id]:{...current[task.id],estimated_minutes:data.estimated_minutes}}));
   await refreshWorkspaces(true);
  }
@@ -322,7 +325,7 @@ export default function JourneyPage(){
            <span className={`min-w-0 flex-1 truncate text-xs ${task.status==='done'?'text-ink-400 line-through':'text-ink-800 dark:text-ink-100'}`} title={task.title}>{task.title}</span>
            <span className="shrink-0 text-[10px] text-ink-500" title={tr('This task share of Journey progress','حصة هذه المهمة من تقدم الرحلة')}>{taskContribution===null||taskContribution===undefined?tr('Estimate needed','يلزم إدخال مدة'):task.status==='done'?`+${taskContribution.toFixed(1)}% ${tr('Journey','الرحلة')}`:`${taskContribution.toFixed(1)}% ${tr('Journey share','من الرحلة')}`}</span>
            <span className="inline-flex items-center gap-1 text-[11px] text-ink-500"><Clock className="size-3"/>{showLeft?<span className="tabular-nums">{tr(`${formatFocusDuration(focusMetrics.remainingSeconds,lang)} left of ${formatTaskEstimate(taskSizeMinutes(task),tr)}`,`باقي ${formatFocusDuration(focusMetrics.remainingSeconds,lang)} من ${formatTaskEstimate(taskSizeMinutes(task),tr)}`)}</span>:formatTaskEstimate(taskSizeMinutes(task),tr)}</span>
-           <label className="flex items-center gap-1 text-[10px] text-ink-500" title={tr('Estimated duration in minutes','المدة المقدّرة بالدقائق')}><span>{tr('min','د')}</span><input aria-label={tr(`Estimated minutes for ${task.title}`,`الدقائق المقدرة للمهمة ${task.title}`)} type="number" min="0" step="5" disabled={!editable} defaultValue={minutes} key={`${task.id}-${minutes}`} onBlur={e=>saveTaskEstimate(task,e.target.value,e.currentTarget)} className="h-7 w-16 rounded-md border border-ink-200 bg-white px-1.5 text-xs text-ink-800 disabled:opacity-50 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100"/></label>
+           <label className="flex items-center gap-1 text-[10px] text-ink-500" title={tr('Time left in minutes','الوقت الباقي بالدقائق')}><span>{tr('min','د')}</span><input aria-label={tr(`Minutes left for ${task.title}`,`الدقائق الباقية للمهمة ${task.title}`)} type="number" min="0" step="5" disabled={!editable} defaultValue={minutes} key={`${task.id}-${minutes}`} onBlur={e=>saveTaskEstimate(task,e.target.value,e.currentTarget)} className="h-7 w-16 rounded-md border border-ink-200 bg-white px-1.5 text-xs text-ink-800 disabled:opacity-50 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100"/></label>
            {journey.progress_mode==='weighted'&&!taskSizeMinutes(task)&&<span className="w-full ps-9 text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr('Add an estimate to calculate weighted progress','مطلوب إضافة مدة مقدّرة لحساب التقدم الموزون')}</span>}
            <button type="button" onClick={()=>removeLinkedTask(m,task)} className="grid size-7 place-items-center rounded-lg text-ink-400 hover:bg-white hover:text-rose-600 dark:hover:bg-ink-900" aria-label={tr(`Unlink ${task.title}`,`إلغاء ربط ${task.title}`)}><Unlink className="size-3.5"/></button>
           </div>;})}</div>}

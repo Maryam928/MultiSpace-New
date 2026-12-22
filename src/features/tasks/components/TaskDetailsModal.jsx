@@ -12,9 +12,10 @@ import { computeTaskFocusMetrics, formatFocusDuration } from '../../focus/focusT
 import { assignTaskToMe, getFocusSessionsForTask, removeMyTaskAssignment, taskErrorMessage, updateMyTaskAssignment } from '../../../services/tasks.service';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
-import { getMyAssignment, hasAssignees, isTaskAssignee } from '../../../lib/taskAssignees';
+import { getMyAssignment, hasAssignees, isTaskAssignee, personalTaskView } from '../../../lib/taskAssignees';
 import AssigneeProgress from './AssigneeProgress';
-import { formatMinutes, formatShortDate } from '../../../utils/format';
+import { useCanRemoveMyAssignment } from './AssigneeSelector';
+import { formatShortDate } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
 
 function Row({ label, children }) {
@@ -55,8 +56,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
   const space = task?.workspace_id ? getSpace(task.workspace_id) : null;
   const readOnly = Boolean(task?.workspace_id && (!space || !['owner', 'editor'].includes(space.my_role) || space.is_readonly));
   const canManageAssignees = Boolean(space && !space.is_readonly && ['owner', 'editor'].includes(space.my_role));
-  const canRemoveMyAssignment = hasAssignees(task) && task.assignees.length > 0 && assignedToMe &&
-    (task.assignees.length > 1 || (task.user_id && String(task.user_id) !== String(user?.id)));
+  const canRemoveMyAssignment = useCanRemoveMyAssignment(task, user?.id);
   const changeMyAssignment = async (remove = false) => {
     if (!task || !user?.id || busyAssignment) return;
     setBusyAssignment(true);
@@ -71,7 +71,10 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
     toast({ title: t(remove ? 'tasks.assignees.removedMe' : 'tasks.assignees.assignedMe'), type: 'success' });
     if (result.data) onTaskUpdated?.(result.data);
   };
-  const focusMetrics = task ? computeTaskFocusMetrics(task) : null;
+  // The numbers are always MY part (my status, my time), whichever page opened the window
+  // and after any change made in it. The others' parts are listed below (AssigneeProgress).
+  const myView = (task && personalTaskView(task, user?.id)) || task;
+  const focusMetrics = myView ? computeTaskFocusMetrics(myView) : null;
   const [sessions, setSessions] = useState([]);
 
   useEffect(() => {
@@ -171,27 +174,16 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
             )}
           </Row>
           <Row label={t('ui.status')}>
-            <StatusBadge status={task.status} />
+            <StatusBadge status={myView.status} />
           </Row>
           <Row label={t('ui.priority')}>
             <PriorityBadge priority={task.priority} />
           </Row>
-          <Row label={isAr ? 'التقدير الأصلي' : 'Original Estimate'}>
-            {formatMinutes(focusMetrics?.originalEstimatedMinutes || 0)}
+          <Row label={isAr ? 'الوقت المقدّر' : 'Planned Time'}>
+            {focusMetrics?.hasEstimate ? formatFocusDuration(focusMetrics.plannedSeconds, lang) : '—'}
           </Row>
           <Row label={isAr ? 'الوقت المتبقي' : 'Remaining Time'}>
-            {focusMetrics?.exceeded ? (
-              <span className="inline-flex items-center gap-1.5 text-peach-700 dark:text-peach-300">
-                <span>{formatMinutes(task.estimated_minutes || 0)}</span>
-                <span className="rounded-full bg-peach-50 px-2 py-0.5 text-[11px] font-semibold dark:bg-peach-500/15">
-                  {isAr
-                    ? `تجاوز التقدير بـ +${formatFocusDuration(focusMetrics.exceededSeconds, 'ar')}`
-                    : `Over by +${formatFocusDuration(focusMetrics.exceededSeconds, 'en')}`}
-                </span>
-              </span>
-            ) : (
-              formatMinutes(task.estimated_minutes || 0)
-            )}
+            {focusMetrics?.hasEstimate ? formatFocusDuration(focusMetrics.remainingSeconds, lang) : '—'}
           </Row>
           <Row label={isAr ? 'الوقت المستغرق' : 'Time Spent'}>
             {formatFocusDuration(focusMetrics?.totalSpentSeconds || 0, lang)}

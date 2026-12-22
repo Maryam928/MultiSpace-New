@@ -11,6 +11,8 @@ import { getMyAssignment, hasAssignees } from '../../../lib/taskAssignees';
 import { workspaceChoiceLabel } from '../../../lib/workspaceLabels';
 import { newRequestId, taskBase } from '../../../lib/taskSave';
 import AssigneeSelector from './AssigneeSelector';
+import { formatMinutes } from '../../../utils/format';
+import { cn } from '../../../utils/cn';
 
 const TITLE_MAX = 200;
 const MINUTES_MIN = 1;
@@ -77,6 +79,9 @@ export default function TaskModal({
   const [deadline, setDeadline] = useState('');
   const [selectedWorkspace, setSelectedWorkspace] = useState('');
   const [assigneeIds, setAssigneeIds] = useState([]);
+  // Editing: time is added to / taken off MY part, never typed as a new total.
+  const [adjustMode, setAdjustMode] = useState('add');
+  const [adjustMinutes, setAdjustMinutes] = useState('');
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -124,6 +129,8 @@ export default function TaskModal({
         setSelectedWorkspace(workspaceId || defaultWorkspaceId || workspaces[0]?.id || '');
         setAssigneeIds(userId ? [userId] : []);
       }
+      setAdjustMode('add');
+      setAdjustMinutes('');
       setError(null);
       setSubmitting(false);
       savingRef.current = false;
@@ -150,6 +157,18 @@ export default function TaskModal({
   const savedEstimate = isEdit ? (mine ? mine.estimated_minutes : initialTask.estimated_minutes ?? initialTask.estimatedMinutes) : null;
   const estimateUntouched = savedEstimate !== null && savedEstimate !== undefined
     && String(estimatedMinutes).trim() !== '' && Number(estimatedMinutes) === Number(savedEstimate);
+
+  // My own part when editing: time left, time worked, and what adding/taking off makes of it.
+  // (The task row keeps at least 1 minute; my assignment has the real value.)
+  const myPart = isEdit && hasAssignees(initialTask) ? getMyAssignment(initialTask, userId) : null;
+  const adjustable = isEdit && !estimateLocked;
+  const myLeft = Math.max(0, Math.round(Number(myPart ? myPart.estimated_minutes : initialTask?.estimated_minutes) || 0));
+  const mySpentMin = Math.floor(Math.max(0, Number(myPart ? myPart.focus_seconds : initialTask?.focus_seconds) || 0) / 60);
+  const myDone = (myPart ? myPart.status : initialTask?.status) === 'done';
+  const adjustValue = Number(adjustMinutes);
+  const adjustValid = String(adjustMinutes).trim() !== '' && Number.isInteger(adjustValue) && adjustValue >= 1 && adjustValue <= MINUTES_MAX;
+  const adjustDelta = adjustValid ? (adjustMode === 'add' ? adjustValue : -adjustValue) : 0;
+  const nextLeft = Math.max(0, myLeft + adjustDelta);
 
   // A new space means new members: start again from "me".
   const changeWorkspace = (id) => {
@@ -181,7 +200,17 @@ export default function TaskModal({
       return;
     }
     const minutes = Number(estimatedMinutes);
-    if (!estimateLocked && !estimateUntouched && (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX)) {
+    if (adjustable && String(adjustMinutes).trim() !== '') {
+      if (!adjustValid) {
+        setError(t('taskModal.adjust.err', { max: MINUTES_MAX }));
+        return;
+      }
+      if (adjustMode === 'remove' && adjustValue > myLeft) {
+        setError(myLeft === 0 ? t('taskModal.adjust.nothingLeft') : t('taskModal.adjust.maxLeft', { left: formatMinutes(myLeft) }));
+        return;
+      }
+    }
+    if (!isEdit && !estimateLocked && !estimateUntouched && (!Number.isInteger(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX)) {
       setError(t('taskModal.err.minutes', { min: MINUTES_MIN, max: MINUTES_MAX }));
       return;
     }
@@ -244,9 +273,11 @@ export default function TaskModal({
       description: description.trim() || null,
       status: sharedMode ? sharedStatus : status,
       priority: Number(priority),
-      estimatedMinutes: estimateLocked || estimateUntouched ? undefined : minutes,
+      // Editing never sends a new total: only the time added or taken off (estimateDelta).
+      estimatedMinutes: isEdit || estimateLocked || estimateUntouched ? undefined : minutes,
+      ...(adjustable && adjustDelta ? { estimateDelta: adjustDelta } : {}),
       ...(sharedMode
-        ? { myAssignment: mine ? { status: wantsCancel || (!isCancelledTask && status === mine.status) ? undefined : status, estimatedMinutes: estimateUntouched ? undefined : minutes } : null }
+        ? { myAssignment: mine ? { status: wantsCancel || (!isCancelledTask && status === mine.status) ? undefined : status, estimatedMinutes: undefined } : null }
         : {}),
       ...(canManageAssignees && assigneesChanged && assigneeIds.length ? { assigneeIds } : {}),
       // The inputs have no seconds: an untouched date is sent back exactly as it was.
@@ -385,8 +416,66 @@ export default function TaskModal({
           </Field>
         </div>
 
+        {adjustable && (
+          <div className="space-y-2.5 rounded-xl border border-ink-200 p-3 dark:border-ink-700">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-medium text-ink-800 dark:text-ink-100">
+                {sharedMode && mine ? t('tasks.assignees.myEstimate') : t('taskModal.adjust.label')}
+              </p>
+              <p className="text-xs text-ink-500 dark:text-ink-400">
+                {t('taskModal.adjust.summary', { total: formatMinutes(mySpentMin + (myDone ? 0 : myLeft)), spent: formatMinutes(mySpentMin), left: formatMinutes(myDone ? 0 : myLeft) })}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="radiogroup" aria-label={t('taskModal.adjust.label')} className="inline-flex rounded-lg bg-ink-100 p-0.5 dark:bg-ink-800">
+                {['add', 'remove'].map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={adjustMode === mode}
+                    disabled={mode === 'remove' && (myLeft === 0 || myDone)}
+                    onClick={() => setAdjustMode(mode)}
+                    className={cn(
+                      'rounded-md px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40',
+                      adjustMode === mode
+                        ? 'bg-white text-ink-900 shadow-sm dark:bg-ink-700 dark:text-white'
+                        : 'text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-white',
+                    )}
+                  >
+                    {t(mode === 'add' ? 'taskModal.adjust.add' : 'taskModal.adjust.remove')}
+                  </button>
+                ))}
+              </div>
+              <div className="w-28 shrink-0">
+                <Input
+                  id={estId}
+                  type="number"
+                  min={1}
+                  max={adjustMode === 'remove' ? Math.max(1, myLeft) : MINUTES_MAX}
+                  value={adjustMinutes}
+                  onChange={(e) => setAdjustMinutes(e.target.value)}
+                  placeholder={t('taskModal.adjust.placeholder')}
+                  aria-label={t('taskModal.adjust.minutes')}
+                />
+              </div>
+              <span className="text-xs text-ink-500 dark:text-ink-400">{t('taskModal.adjust.minutes')}</span>
+            </div>
+            <p className="text-xs text-ink-500 dark:text-ink-400">
+              {adjustValid && adjustMode === 'remove' && adjustValue > myLeft
+                ? (myLeft === 0 ? t('taskModal.adjust.nothingLeft') : t('taskModal.adjust.maxLeft', { left: formatMinutes(myLeft) }))
+                : adjustValid
+                  ? <>
+                      {t('taskModal.adjust.preview', { total: formatMinutes(mySpentMin + nextLeft), left: formatMinutes(nextLeft) })}
+                      {nextLeft === 0 ? ` ${t('taskModal.adjust.finishes')}` : myDone && adjustMode === 'add' ? ` ${t('taskModal.adjust.reopens')}` : ''}
+                    </>
+                  : t('taskModal.adjust.hint')}
+            </p>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field
+          {!adjustable && <Field
             label={sharedMode && mine ? t('tasks.assignees.myEstimate') : t('taskModal.estimate')}
             htmlFor={estId}
             hint={estimateLocked ? t('tasks.assignees.notAssignedHint') : t('taskModal.estimateHint')}
@@ -401,7 +490,7 @@ export default function TaskModal({
               disabled={estimateLocked}
               required={!estimateLocked}
             />
-          </Field>
+          </Field>}
 
           <Field
             label={t('taskModal.available')}

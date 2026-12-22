@@ -73,7 +73,9 @@ export function IntegrationsProvider({ children }) {
     }
     setSetupMissing(false);
     if (!acc.error) setAccounts(Object.fromEntries(offered(acc.data).map((a) => [a.app_id, a])));
-    if (!notifs.error) setNotifications(offered(notifs.data));
+    // The site's own notices (app_id 'multispace': assignments, finished parts, Space changes)
+    // are not a connected app, but they live in the same table and must stay.
+    if (!notifs.error) setNotifications((notifs.data || []).filter((row) => row.app_id === 'multispace' || INTEGRATIONS[row.app_id]));
     setReady(true);
   }, [user?.id]);
 

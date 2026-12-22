@@ -37,6 +37,24 @@ export function useSpacePeople(workspaceId) {
 }
 
 /**
+ * Can I take myself off this task? Yes when someone else is on it too. As the only person
+ * on it, only by handing it back to its creator, and only while the creator can still be
+ * assigned in the Space (owner or editor). Members are loaded only for that case.
+ */
+export function useCanRemoveMyAssignment(task, userId) {
+  const assignees = Array.isArray(task?.assignees) ? task.assignees : [];
+  const me = userId ? String(userId) : null;
+  const assignedToMe = Boolean(me) && assignees.some((a) => String(a.user_id) === me);
+  const handBackTo = assignedToMe && assignees.length === 1 && task?.user_id && String(task.user_id) !== me
+    ? String(task.user_id)
+    : null;
+  const { people } = useSpacePeople(handBackTo ? task.workspace_id : null);
+  if (!assignedToMe) return false;
+  if (assignees.length > 1) return true;
+  return Boolean(handBackTo) && eligibleAssignees(people).some((p) => p.user_id === handBackTo);
+}
+
+/**
  * Multi-select of the Space members a task is assigned to.
  * `value` is a list of user ids; at least one stays selected.
  */

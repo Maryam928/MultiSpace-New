@@ -52,7 +52,7 @@ import EventDetailsModal from './EventDetailsModal';
 import ScheduledTaskModal from './ScheduledTaskModal';
 import SessionModal from './SessionModal';
 import ScheduleGuideModal from './ScheduleGuideModal';
-import { useSpacePeople } from '../../tasks/components/AssigneeSelector';
+import { useCanRemoveMyAssignment, useSpacePeople } from '../../tasks/components/AssigneeSelector';
 import DeleteTaskModal from '../../tasks/components/DeleteTaskModal';
 
 const ACTIVE_EVENT = (e) => !['cancelled', 'canceled', 'completed', 'done'].includes(String(e.status || '').toLowerCase());
@@ -582,6 +582,7 @@ export default function SmartPlanner({
         status: form.status,
         priority: form.priority,
         estimatedMinutes: form.estimatedMinutes,
+        estimateDelta: form.estimateDelta,
         originalEstimatedMinutes: (initialTask.focus_seconds || 0) === 0 ? form.estimatedMinutes : undefined,
         deadline: form.deadline,
         arrivalAt: form.arrivalAt,
@@ -907,6 +908,7 @@ export default function SmartPlanner({
     .sort((a, b) => toMs(a.starts_at) - toMs(b.starts_at));
 
   const selectedTask = selectedTaskId ? tasksById.get(selectedTaskId) : null;
+  const canRemoveSelected = useCanRemoveMyAssignment(selectedTask, user?.id);
   const canCreate = scoped ? canWriteSpace(workspaceId) : workspaces.some((w) => canWriteSpace(w.id));
   const writableSpaces = workspaces.filter((w) => canWriteSpace(w.id));
 
@@ -1377,8 +1379,7 @@ export default function SmartPlanner({
           people={(selectedTask.assignees || [])
             .map((a) => ({ id: String(a.user_id), name: assigneeNames.get(String(a.user_id)), avatar: assigneeAvatars.get(String(a.user_id)) || '', status: a.status || 'todo' }))
             .filter((person) => person.name)}
-          canRemoveMyAssignment={hasAssignees(selectedTask) && selectedTask.assignees.length > 0 && isTaskAssignee(selectedTask, user?.id) &&
-            (selectedTask.assignees.length > 1 || (selectedTask.user_id && String(selectedTask.user_id) !== String(user?.id)))}
+          canRemoveMyAssignment={canRemoveSelected}
           pinsAvailable={data.linksAvailable && canManageScheduleTask(selectedTask)}
           now={now}
           getSpace={getSpace}

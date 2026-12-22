@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Pause, Square, RotateCcw, SkipForward, Target, Flame, Coffee, Sparkles, CheckCircle2, Clock, CalendarDays } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
-import Badge, { PriorityBadge, StatusBadge } from '../components/ui/Badge';
+import { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import ProgressBar from '../components/ui/ProgressBar';
 import { Input } from '../components/ui/FormControls';
 import { useFocus, FOCUS_PRESETS } from '../contexts/FocusContext';
@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useWorkspaces } from '../contexts/WorkspaceContext';
 import { useSpaceScope } from '../features/workspaces/useSpaceScope';
 import { useT } from '../contexts/LanguageContext';
+import { useToast } from '../contexts/ToastContext';
 import { computeTaskFocusMetrics, formatFocusDuration } from '../features/focus/focusTracking';
 import { getAccent } from '../lib/constants';
 import { formatMinutes } from '../utils/format';
@@ -39,10 +40,11 @@ const QUOTES_AR = [
 export default function FocusPage() {
   const { workspaceId, workspace, scoped } = useSpaceScope();
   const { user } = useAuth();
-  const { tasks: allTasks, globalTasks, workspaces } = useWorkspaces();
+  const { tasks: allTasks, globalTasks, workspaces, adjustTaskEstimate } = useWorkspaces();
   // Inside a Space: all of its tasks. Global Focus: isolated Spaces are left out.
   const tasks = scoped ? allTasks : globalTasks;
-  const { lang } = useT();
+  const { lang, t } = useT();
+  const { toast } = useToast();
   const isAr = lang === 'ar';
   const spaceById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
 
@@ -55,7 +57,8 @@ export default function FocusPage() {
     running,
     liveTaskFocusSeconds,
     unfinalizedSessionSeconds,
-    activeTask,
+    activeTask: linkedTask,
+    sessionStartedAt,
     sessionGoal,
     stats,
     selectPreset,
@@ -100,7 +103,9 @@ export default function FocusPage() {
           const mine = personalTaskView(tk, user?.id);
           return mine && mine.status !== 'done' && mine.status !== 'cancelled' ? [mine] : [];
         }
-        return tk.status !== 'done' && tk.status !== 'cancelled' ? [tk] : [];
+        // The owner: a task they work on shows their own part; one they don't, the whole task.
+        const view = personalTaskView(tk, user?.id) || tk;
+        return view.status !== 'done' && view.status !== 'cancelled' ? [view] : [];
       })
       .sort((a, b) => (a.priority || 3) - (b.priority || 3));
   }, [tasks, scoped, workspaceId, spaceById, user?.id]);
@@ -114,6 +119,8 @@ export default function FocusPage() {
     return taskSpace.my_role === 'editor' && !isTaskAssignee(task, user?.id);
   };
 
+  // My own part of the linked task (a shared task shows MY status and time).
+  const activeTask = useMemo(() => (linkedTask ? personalTaskView(linkedTask, user?.id) || linkedTask : null), [linkedTask, user?.id]);
   const activeTaskMetrics = useMemo(
     () =>
       activeTask
@@ -123,6 +130,28 @@ export default function FocusPage() {
   );
   const activeTaskSpace = activeTask?.workspace_id ? spaceById.get(activeTask.workspace_id) : null;
   const activeTaskReadOnly = isTaskReadOnly(activeTask);
+
+  // 5 minutes or less left on the task while a focus session runs on it: offer to add
+  // time, once per session (also right away when the task had less than that to start with).
+  const NEAR_END_SECONDS = 5 * 60;
+  const sessionId = phase === 'focus' && activeTask && sessionStartedAt ? `${activeTask.id}:${sessionStartedAt}` : null;
+  const taskNearlyOut = Boolean(activeTaskMetrics?.hasEstimate && activeTask?.status !== 'done'
+    && activeTaskMetrics.remainingSeconds <= NEAR_END_SECONDS);
+  const [addTimeAnsweredFor, setAddTimeAnsweredFor] = useState(null);
+  const [addingTime, setAddingTime] = useState(false);
+  const showAddTime = Boolean(sessionId && taskNearlyOut && !activeTaskReadOnly && addTimeAnsweredFor !== sessionId);
+  const addTaskTime = async (minutes) => {
+    if (!activeTask || addingTime) return;
+    setAddingTime(true);
+    const res = await adjustTaskEstimate(activeTask.id, minutes);
+    setAddingTime(false);
+    if (res.error) {
+      toast({ title: t('focus.addTime.error'), description: res.error.message, type: 'error' });
+      return;
+    }
+    setAddTimeAnsweredFor(sessionId);
+    toast({ title: t('focus.addTime.added', { minutes: formatMinutes(minutes) }), type: 'success' });
+  };
 
   const progress = durationSec > 0 ? Math.max(0, Math.min(1, (durationSec - secondsLeft) / durationSec)) : 0;
   const radius = 108;
@@ -301,13 +330,6 @@ export default function FocusPage() {
                       <span>{activeTaskSpace.name}</span>
                     </span>
                   )}
-                  {activeTaskMetrics.exceeded && (
-                    <Badge tone="peach">
-                      {isAr
-                        ? `تجاوز التقدير بـ +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'ar')}`
-                        : `Over estimate by +${formatFocusDuration(activeTaskMetrics.exceededSeconds, 'en')}`}
-                    </Badge>
-                  )}
                 </div>
                 <button type="button" onClick={() => setActiveTask(null)} className="text-xs font-semibold text-brand-100 hover:text-white">
                   {isAr ? 'إلغاء الربط' : 'Unlink'}
@@ -315,9 +337,9 @@ export default function FocusPage() {
               </div>
               <div className="grid grid-cols-3 gap-2 text-xs">
                 {[
-                  { label: isAr ? 'التقدير الأصلي' : 'Original estimate', value: activeTaskMetrics.hasEstimate ? formatFocusDuration(activeTaskMetrics.originalEstimatedSeconds, lang) : '—' },
+                  { label: isAr ? 'الوقت المقدّر' : 'Planned time', value: activeTaskMetrics.hasEstimate ? formatFocusDuration(activeTaskMetrics.plannedSeconds, lang) : '—' },
                   { label: isAr ? 'الوقت المستغرق' : 'Time spent', value: formatFocusDuration(activeTaskMetrics.totalSpentSeconds, lang) },
-                  { label: isAr ? 'الوقت المتبقي' : 'Remaining', value: activeTaskMetrics.hasEstimate ? formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) : '—', warn: activeTaskMetrics.exceeded },
+                  { label: isAr ? 'الوقت المتبقي' : 'Remaining', value: activeTaskMetrics.hasEstimate ? formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) : '—', warn: taskNearlyOut },
                 ].map((m) => (
                   <div key={m.label} className="rounded-lg bg-white/8 px-3 py-2">
                     <p className="text-[11px] text-white/70">{m.label}</p>
@@ -328,10 +350,39 @@ export default function FocusPage() {
               {activeTaskMetrics.hasEstimate && (
                 <ProgressBar
                   value={activeTaskMetrics.progressPct}
-                  color={activeTaskMetrics.exceeded ? 'peach' : 'lavender'}
+                  color={taskNearlyOut ? 'peach' : 'lavender'}
                   size="sm"
                   label={isAr ? 'تقدم وقت التركيز' : 'Focus time progress'}
                 />
+              )}
+              {showAddTime && (
+                <div role="status" className="space-y-2 rounded-lg border border-peach-300/40 bg-peach-500/15 p-3">
+                  <p className="text-sm font-semibold text-white">
+                    {t('focus.addTime.title', { left: formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) })}
+                    <span className="ms-1 font-normal text-white/80">{t('focus.addTime.body')}</span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {[15, 30, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={addingTime}
+                        onClick={() => addTaskTime(m)}
+                        className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60"
+                      >
+                        +{formatMinutes(m)}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={addingTime}
+                      onClick={() => setAddTimeAnsweredFor(sessionId)}
+                      className="h-8 rounded-lg px-3 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+                    >
+                      {t('focus.addTime.none')}
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}

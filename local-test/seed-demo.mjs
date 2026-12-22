@@ -61,6 +61,62 @@ async function seed(d) {
       ended_reason: 'completed', started_at: at(days, 9), ended_at: at(days, 10),
     }), 'focus');
   }
+  // Files, a journey and a conversation, so the promo film's scenes are not empty.
+  const extra = d.extra;
+  if (extra) {
+    for (const [space, name, mime, kb, category] of extra.files) {
+      must(await admin.from('files').insert({
+        user_id: uid, workspace_id: ws[space], file_name: name, title: name, mime_type: mime,
+        file_size: kb * 1024, category, priority: 3,
+      }), `file ${name}`);
+    }
+    const j = extra.journey;
+    const journeyId = must(await c.from('journeys').insert({
+      user_id: uid, workspace_id: ws[j.space], title: j.title, description: j.description,
+      target_date: at(j.days).slice(0, 10), progress_mode: 'equal',
+    }).select('id').single(), 'journey').id;
+    for (const [i, [title, status, progress, days]] of j.milestones.entries()) {
+      must(await c.from('journey_milestones').insert({
+        journey_id: journeyId, title, status, progress, weight: 1, position: i, target_date: at(days).slice(0, 10),
+      }), `milestone ${title}`);
+    }
+    // A coding project with a few versions (no archive files) and some connected apps.
+    if (extra.vault) {
+      const v = extra.vault;
+      const projectId = must(await c.from('code_projects').insert({
+        user_id: uid, workspace_id: ws[v.space], project_name: v.name, description: v.description, language: v.language,
+      }).select('id').single(), 'code project').id;
+      for (const [k, [version_name, notes]] of v.versions.entries()) {
+        must(await c.from('code_versions').insert({
+          user_id: uid, project_id: projectId, version_name, changelog: notes, version_notes: notes,
+          is_current: k === v.versions.length - 1, file_size: (k + 2) * 180 * 1024,
+        }), `version ${version_name}`);
+        await new Promise((r) => setTimeout(r, 30)); // keep the order of created_at
+      }
+    }
+    for (const [space, app_name, app_url, color] of extra.apps || []) {
+      must(await c.from('connected_apps').insert({ user_id: uid, workspace_id: ws[space], app_name, app_url, icon: 'globe', color }), `app ${app_name}`);
+    }
+    // A second fictional person to chat with (the contact must be accepted first).
+    const f = extra.friend;
+    const oldFriend = all.users.find((u) => u.email === f.email);
+    if (oldFriend) must(await admin.auth.admin.deleteUser(oldFriend.id), 'delete old friend');
+    const fid = must(await admin.auth.admin.createUser({
+      email: f.email, password: TEST_PASSWORD, email_confirm: true, user_metadata: { display_name: f.name },
+    }), 'create friend').user.id;
+    const fc = createClient(env.url, env.anonKey, opts);
+    must(await fc.auth.signInWithPassword({ email: f.email, password: TEST_PASSWORD }), 'sign in friend');
+    must(await fc.from('profiles').update({ display_name: f.name, preferred_language: d.lang }).eq('id', fid), 'friend profile');
+    must(await c.rpc('send_contact_request', { p_to_user_id: fid, p_message: null }), 'contact request');
+    const req = must(await fc.from('contact_requests').select('id').eq('from_user', uid).eq('to_user', fid).single(), 'find request');
+    must(await fc.rpc('respond_contact_request', { p_request_id: req.id, p_accept: true }), 'accept contact');
+    const conv = must(await c.rpc('start_direct_conversation', { p_other_user_id: fid }), 'conversation');
+    const convId = typeof conv === 'string' ? conv : (conv?.id || conv?.[0]?.id || conv?.conversation_id);
+    for (const [fromFriend, body] of f.messages) {
+      must(await (fromFriend ? fc : c).from('messages').insert({ conversation_id: convId, sender_id: fromFriend ? fid : uid, body }), 'message');
+      await new Promise((r) => setTimeout(r, 30)); // keep the order of created_at
+    }
+  }
   console.log('✔ demo', d.lang);
 }
 

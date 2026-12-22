@@ -18,6 +18,17 @@
         "set CF_PAGES=1&& npx.cmd vite preview --port 4173 --strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "localtest",
+      "runtimeExecutable": "npm.cmd",
+      "runtimeArgs": [
+        "run",
+        "lt",
+        "--",
+        "app"
+      ],
+      "port": 5180
     }
   ]
 }

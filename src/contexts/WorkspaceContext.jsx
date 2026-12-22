@@ -23,6 +23,7 @@ import {
   restoreWorkspace,
 } from '../services/workspaces.service';
 import {
+  adjustMyTaskEstimate,
   getAllTasksForUser,
   getTaskById,
   setTaskStatusForFocus,
@@ -671,6 +672,18 @@ export function WorkspaceProvider({ children }) {
     } catch {}
   }, []);
 
+  /** Adds time to MY part of a task (or takes it off) and shows the fresh task everywhere. */
+  const adjustTaskEstimate = useCallback(async (taskId, deltaMinutes) => {
+    const res = await adjustMyTaskEstimate(taskId, deltaMinutes);
+    if (res.data) {
+      const detail = { id: res.data.id, task: res.data, deleted: false };
+      setTasks((prev) => applyTaskChange(prev, detail));
+      broadcastTaskFocusUpdate(res.data);
+      try { window.dispatchEvent(new CustomEvent('ms:task-changed', { detail })); } catch { /* no window */ }
+    }
+    return res;
+  }, [broadcastTaskFocusUpdate]);
+
   const addDependency = useCallback(async (link) => {
     const res = await addTaskDependency(link);
     if (res.data) setTaskLinks((old) => ({ ...old, list: [...old.list, res.data] }));
@@ -833,8 +846,9 @@ export function WorkspaceProvider({ children }) {
       addDependency,
       removeDependency,
       getOpenPrerequisites,
+      adjustTaskEstimate,
     }),
-    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, trashedTasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId, taskLinks, addDependency, removeDependency, getOpenPrerequisites],
+    [workspaces, loading, error, loadData, createSpace, updateSpace, deleteSpace, seedStarterSpaces, getSpace, getUsageFor, tasks, trashedTasks, globalTasks, planningTasks, isolatedIds, planningExcludedIds, setSpaceSuspended, setSpaceIsolated, files, incomingInvites, invitesError, respondToSpaceInvite, leaveSharedSpace, startTaskFocusSession, saveFocusCheckpoint, finalizeFocusSession, dataUserId, taskLinks, addDependency, removeDependency, getOpenPrerequisites, adjustTaskEstimate],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
