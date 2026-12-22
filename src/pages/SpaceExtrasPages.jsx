@@ -658,6 +658,7 @@ export function SpaceDeadlinesPage() {
         workspaceId={workspaceId}
         workspaces={workspaces}
         onClose={() => setEditingTask(null)}
+        onBack={() => { setSelected(editingTask); setEditingTask(null); }}
         onSave={handleSaveTask}
       />
 

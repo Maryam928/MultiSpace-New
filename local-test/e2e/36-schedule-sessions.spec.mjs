@@ -95,7 +95,7 @@ test('timer on a session: its own length, stays on the board, pause, then Comple
   await accept(page, me);
   const ids = (await stored(page, me)).map((s) => s.id);
   await card(page, 'Thesis').first().click();
-  const dialog = page.getByRole('dialog', { name: 'Thesis' });
+  const dialog = page.getByRole('dialog', { name: 'Thesis' }).locator('[data-session-status]');
   await expect(dialog.getByText('Scheduled', { exact: true })).toBeVisible();
   await page.screenshot({ path: path.join(SHOTS, 'session-scheduled.png') });
   await button(page, 'Start').click();
@@ -158,7 +158,7 @@ test('part of a session by hand, then a missed one: history stays and only what 
   const title = first[0].taskId === id.Report ? 'Report' : 'Slides';
   const other = title === 'Report' ? 'Slides' : 'Report';
   await card(page, title).first().click();
-  const dialog = page.getByRole('dialog', { name: title });
+  const dialog = page.getByRole('dialog', { name: title }).locator('[data-session-status]');
   await button(page, 'Log part').click();
   await dialog.getByRole('spinbutton').fill('61');
   await button(page, 'Save time').click();
@@ -188,7 +188,7 @@ test('part of a session by hand, then a missed one: history stays and only what 
   await ready(page);
   const missed = page.locator('[data-session="missed"]', { hasText: other }).first();
   await missed.click();
-  const late = page.getByRole('dialog', { name: other });
+  const late = page.getByRole('dialog', { name: other }).locator('[data-session-status]');
   await expect(late.getByText('Missed', { exact: true })).toBeVisible();
   await expect(late.getByText(/nothing was taken off/)).toBeVisible();
   for (const name of ['Start', 'Complete']) await expect(button(page, name)).toHaveCount(0);
@@ -237,7 +237,7 @@ test('a task cannot be started or finished before the one it waits for, from any
   await ready(page);
   await session.click();
   await button(page, 'Log part').click();
-  await page.getByRole('dialog').getByRole('spinbutton').fill('20');
+  await page.locator('[data-session-status]').getByRole('spinbutton').fill('20');
   await button(page, 'Save time').click();
   await refused();
   await untouched();
@@ -273,12 +273,152 @@ test('a task cannot be started or finished before the one it waits for, from any
   await ready(page);
   await session.click();
   await button(page, 'Start').click();
-  await expect(page.getByRole('dialog').getByText('In progress', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-session-status]').getByText('In progress', { exact: true })).toBeVisible();
   expect(await running()).toBe(true);
   await expect.poll(async () => (await taskRow(id['Analyse data'])).status).toBe('in_progress');
   await page.clock.fastForward('05:00');
   await button(page, 'Pause').click();
   await settled(page);
+});
+
+const timerNow = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ms-focus-session') || 'null'));
+/** Two tasks one after the other today, and the first of them on the timer, `minutes` in. */
+async function workOnFirst(page, who, minutes, lang = 'en') {
+  const id = await seed(who, [{ title: 'Draft', minutes: 60, priority: 1 }, { title: 'Review', minutes: 60, priority: 2 }]);
+  await open(page, who, { lang });
+  await accept(page, who);
+  // Side by side today, whatever the plan chose: what is tested is what happens next to it.
+  const start = Date.parse(at(0, 9));
+  await page.evaluate(([u, list]) => {
+    const key = `ms-planning-sessions:${u}`;
+    const saved = JSON.parse(localStorage.getItem(key));
+    const base = JSON.parse(localStorage.getItem(`ms-planning-baseline:${u}:all`));
+    for (const [task, from] of list) {
+      const time = { start: new Date(from).toISOString(), end: new Date(from + 36e5).toISOString() };
+      Object.assign(saved.sessions.find((x) => x.taskId === task), time, { plannedStart: time.start, plannedEnd: time.end });
+      Object.assign(base.blocks.find((x) => x.taskId === task), time);
+    }
+    localStorage.setItem(key, JSON.stringify(saved));
+    localStorage.setItem(`ms-planning-baseline:${u}:all`, JSON.stringify(base));
+  }, [who.uid, [[id.Draft, start], [id.Review, start + 36e5]]]);
+  await page.goto('app/tasks');
+  await settled(page);
+  // The focus button lives in the task's details, not on its card.
+  const focusName = lang === 'ar' ? 'تركيز' : 'Focus';
+  await expect(page.getByRole('main').getByRole('button', { name: focusName, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /Draft/ }).first().click();
+  await page.getByRole('dialog').screenshot({ path: path.join(SHOTS, `task-details-focus-${lang}.png`) });
+  await page.getByRole('dialog').getByRole('button', { name: focusName, exact: true }).click();
+  await expect(page).toHaveURL(/app\/focus/);
+  await expect.poll(async () => (await timerNow(page))?.durationSec).toBe(3600);
+  await page.getByRole('button', { name: lang === 'ar' ? 'بدء التركيز' : 'Start focus' }).click();
+  await settled(page);
+  await page.clock.fastForward(minutes * 6e4);
+  await settled(page);
+  const startOf = async (task) => (await stored(page, who)).filter((x) => x.taskId === id[task]).map((x) => (Date.parse(x.start) - start) / 6e4);
+  return { id, startOf };
+}
+
+test('time added on the timer moves what comes next, and finishing early gives it back', async ({ page }) => {
+  test.setTimeout(120_000); // many pages, one after the other
+  const [me] = people;
+  const { id, startOf } = await workOnFirst(page, me, 56);
+  await expect(page.getByText('Add time to it?')).toBeVisible();
+  await page.getByLabel('Minutes to add').fill('0');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('between 1 and 600');
+  await page.getByLabel('Minutes to add').fill('17');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Keep working now/ })).toContainText('“Review” moves to');
+  await page.screenshot({ path: path.join(SHOTS, 'add-time-choice.png') });
+  await page.getByRole('button', { name: /Keep working now/ }).click();
+  await expect.poll(async () => (await timerNow(page)).durationSec).toBe(77 * 60);
+  await expect.poll(async () => (await taskRow(id.Draft)).estimated_minutes).toBe(77);
+  // It waits as long as the timer needs (the page took a few seconds of its own to start).
+  await expect.poll(async () => (await startOf('Review'))[0]).toBeGreaterThanOrEqual(77);
+  expect((await startOf('Review'))[0]).toBeLessThanOrEqual(80);
+  await expect(page.getByText(/Next: “Review” at/)).toBeVisible();
+  await expect(page.getByText('Add time to it?')).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS, 'add-time-done.png') });
+  const moved = (await startOf('Review'))[0];
+
+  // The schedule shows the same, and does not call it a change to the plan.
+  await page.goto('app/schedule');
+  await ready(page);
+  await settled(page);
+  expect((await startOf('Review'))[0]).toBe(moved);
+  await page.goto('app/focus');
+  await settled(page);
+
+  await page.clock.fastForward('08:00');
+  await settled(page);
+  await page.getByRole('button', { name: 'Stop and save' }).click();
+  await expect(page.getByText('Is the task finished?')).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS, 'finished-question.png') });
+  await expect.poll(async () => (await startOf('Review'))[0]).toBeLessThan(moved - 5);
+  expect((await startOf('Review'))[0]).toBeGreaterThanOrEqual(60);
+  await page.getByRole('button', { name: 'Yes, finished' }).click();
+  await expect.poll(async () => (await taskRow(id.Draft)).status).toBe('done');
+  const back = (await startOf('Review'))[0];
+  await page.goto('app/schedule');
+  await ready(page);
+  await settled(page);
+  await page.clock.runFor(1500);
+  expect(await startOf('Review')).toEqual([back]);
+});
+
+test('time added for later leaves what comes next alone; unfinished work goes to the nearest gap', async ({ page }) => {
+  test.setTimeout(120_000); // many pages, one after the other
+  const [me] = people;
+  const { id, startOf } = await workOnFirst(page, me, 56, 'ar');
+  await page.getByRole('button', { name: /^\+15/ }).click();
+  await page.screenshot({ path: path.join(SHOTS, 'add-time-choice-ar.png') });
+  await page.getByRole('button', { name: /اللي بعدها تفضل في ميعادها/ }).click();
+  await expect.poll(async () => (await taskRow(id.Draft)).estimated_minutes).toBe(75);
+  expect((await timerNow(page)).durationSec).toBe(3600);
+  await expect.poll(async () => (await startOf('Draft')).length).toBe(2);
+  expect((await startOf('Draft'))[1]).toBeGreaterThanOrEqual(120);
+  await page.getByRole('button', { name: 'إنهاء وحفظ' }).click();
+  await expect(page.getByText('المهمة خلصت؟')).toBeVisible();
+  await page.getByRole('button', { name: 'لسه', exact: true }).click();
+  await expect(page.getByText('المهمة خلصت؟')).toHaveCount(0);
+  expect((await taskRow(id.Draft)).status).toBe('todo');
+  await page.goto('app/schedule');
+  await ready(page);
+  await settled(page);
+  expect((await startOf('Review'))[0]).toBeLessThanOrEqual(63);
+});
+
+test('the timer says which session it is on, even where the schedule was never opened', async ({ page }) => {
+  const [me] = people;
+  const id = await seed(me, [{ title: 'Long read', minutes: 150 }]);
+  await open(page, me);
+  await page.evaluate((u) => { for (const k of Object.keys(localStorage)) if (k.startsWith('ms-planning') && k.includes(u)) localStorage.removeItem(k); }, me.uid);
+  await page.goto('app/focus');
+  await settled(page);
+  await page.evaluate((u) => { for (const k of Object.keys(localStorage)) if (k.startsWith('ms-planning') && k.includes(u)) localStorage.removeItem(k); }, me.uid);
+  await page.reload();
+  await settled(page);
+  expect(await stored(page, me)).toEqual([]);
+  await page.getByRole('button', { name: /Long read/ }).first().click();
+  const part = page.locator('[data-focus-part]');
+  await expect(part).toHaveText('Session 1 of 3 · 2h 30m left on the whole task');
+  expect((await timerNow(page)).durationSec).toBe(3600);
+  await page.screenshot({ path: path.join(SHOTS, 'timer-part.png') });
+  await page.getByRole('button', { name: 'Start focus' }).click();
+  await page.clock.fastForward('10:00');
+  await expect(part).toContainText('Session 1 of 3');
+  await page.reload();
+  await settled(page);
+  await expect(part).toContainText('Session 1 of 3');
+  // A length picked by hand wins.
+  await page.getByRole('button', { name: 'Stop and save' }).click();
+  await expect(page.getByText('Is the task finished?')).toBeInViewport();
+  await page.getByRole('button', { name: 'Not yet' }).click();
+  await page.getByRole('button', { name: 'Sprint', exact: true }).click();
+  await settled(page);
+  expect((await timerNow(page)).durationSec).toBe(900);
+  expect((await taskRow(id['Long read'])).status).toBe('todo');
 });
 
 test('time without a place is counted over a fixed range, and accepting the plan never shrinks it', async ({ page }) => {
@@ -324,14 +464,14 @@ test('what is finished leaves the board at once, with nothing in its place, and 
   await on('Poster').first().click();
   await button(page, 'Complete').click();
   await button(page, 'Yes, complete it').click();
-  await expect(page.getByRole('dialog').getByText('Completed', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-session-status]').getByText('Completed', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(on('Poster')).toHaveCount(posters - 1);
   // A whole task.
   await on('Logo').first().click();
   await button(page, 'Complete').click();
   await button(page, 'Yes, complete it').click();
-  await expect(page.getByRole('dialog').getByText('Completed', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-session-status]').getByText('Completed', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(on('Logo')).toHaveCount(0);
   await page.reload();
@@ -397,7 +537,7 @@ test('Arabic, dark and on a phone', async ({ page }) => {
   await open(page, me, { lang: 'ar', dark: true });
   await accept(page, me);
   await card(page, 'مراجعة').first().click();
-  const dialog = page.getByRole('dialog', { name: 'مراجعة' });
+  const dialog = page.getByRole('dialog', { name: 'مراجعة' }).locator('[data-session-status]');
   await expect(dialog.getByText('متخططة', { exact: true })).toBeVisible();
   await button(page, 'تسجيل جزء').click();
   await page.waitForTimeout(50);

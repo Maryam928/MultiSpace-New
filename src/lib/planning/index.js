@@ -22,7 +22,8 @@ export {
   subtractIntervals,
 } from './availability.js';
 export { DEFAULT_EVENT_MINUTES, eventMinutes, importantEventsToBusy } from './busy.js';
-export { BASELINE_VERSION, baselineKeepBlocks, createBaseline, diffBaseline, isValidBaseline, relocateBaseline } from './baseline.js';
+export { factsOfBaselines, mayTakeTimes, planFacts, planView, withoutCoveredSuggestions } from './accountPlan.js';
+export { BASELINE_VERSION, baselineKeepBlocks, baselineOfTasks, createBaseline, diffBaseline, isValidBaseline, relocateBaseline, withPartBaseline } from './baseline.js';
 export {
   MANUAL_PRESET,
   SESSIONS_VERSION,
@@ -43,5 +44,6 @@ export {
   withUnsavedWork,
   workedInSessions,
 } from './sessions.js';
+export { giveBackRoom, growOwnSession, makeRoom, placeInGap, sessionAtWork, sessionPlace, timerFit } from './focusRoom.js';
 export { DAY_MS, MINUTE_MS, defaultTimeZone, fromZonedInput, localDates, parseClock, toMs, toZonedInput, zonedParts, zonedTimeToUtc } from './time.js';
 export { buildBoardAxis, foldHours, othersOnTask } from './boardAxis.js';

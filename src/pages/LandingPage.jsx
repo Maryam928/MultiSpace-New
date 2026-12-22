@@ -20,8 +20,8 @@ const FEATURES = [
   },
   {
     icon: CheckSquareOffset,
-    en: ['Tasks that plan themselves', 'Board, list, table and calendar views, priorities, shared assignees and smart scheduling across every Space.'],
-    ar: ['مهام بتترتب لوحدها', 'عرض لوحة وقائمة وجدول وتقويم، أولويات، أكتر من مسؤول عن المهمة، وجدولة ذكية لكل المساحات.'],
+    en: ['Tasks that plan themselves', 'Board, list, table and calendar views, priorities, shared assignees and a smart schedule across every Space.'],
+    ar: ['مهام بتترتب لوحدها', 'عرض لوحة وقائمة وجدول وتقويم، أولويات، أكتر من مسؤول عن المهمة، وجدول ذكي لكل المساحات.'],
   },
   {
     icon: HourglassMedium,

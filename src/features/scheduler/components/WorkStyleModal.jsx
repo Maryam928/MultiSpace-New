@@ -1,40 +1,78 @@
 import { useEffect, useState } from 'react';
-import { CalendarRange, ChevronLeft, Layers, ListChecks, Rabbit, Scale, Sparkles } from 'lucide-react';
+import { CalendarRange, Check, ChevronLeft } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Select } from '../../../components/ui/FormControls';
 import { BALANCES, RESERVE_PERCENTS, SESSION_LENGTHS, TASK_SESSIONS } from '../../../lib/planning';
 import { cn } from '../../../utils/cn';
 
-const ICONS = { smart: Sparkles, single: ListChecks, split: Layers, even: Scale, early: Rabbit };
+// What each answer looks like: filled parts of five days in a row.
+const WEEKS = {
+  smart: [2, 0, 1, 1, 0],
+  single: [3, 0, 0, 0, 0],
+  split: [1, 1, 1, 1, 0],
+  even: [2, 2, 2, 2, 2],
+  early: [3, 3, 3, 1, 0],
+};
+
+function MiniWeek({ days, on }) {
+  return (
+    <span className="flex shrink-0 gap-1" aria-hidden="true">
+      {days.map((filled, day) => (
+        <span key={day} className="flex w-3.5 flex-col-reverse gap-0.5">
+          {[0, 1, 2].map((part) => (
+            <span
+              key={part}
+              className={cn(
+                'h-2.5 rounded-[3px] transition-colors',
+                part >= filled ? 'bg-ink-100 dark:bg-ink-800' : on ? 'bg-brand-500' : 'bg-ink-300 dark:bg-ink-600',
+              )}
+            />
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 function Choice({ name, label, values, value, onChange, t }) {
+  const wide = values.length < 3;
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-semibold text-ink-800 dark:text-ink-100">{label}</legend>
-      <div className="grid gap-2">
+      <legend className="mb-2 text-sm font-semibold text-ink-900 dark:text-white">{label}</legend>
+      <div className={cn('grid gap-2', wide ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
         {values.map((v) => {
-          const Icon = ICONS[v];
           const on = v === value;
           return (
             <label
               key={v}
               className={cn(
-                'flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 transition focus-within:outline-2 focus-within:outline-brand-500',
+                'relative flex cursor-pointer items-center gap-3.5 rounded-xl border p-3 transition focus-within:outline-2 focus-within:outline-brand-500',
+                !wide && 'sm:flex-col sm:items-start sm:gap-2.5',
                 on ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/10' : 'border-ink-200 hover:border-ink-300 dark:border-ink-700 dark:hover:border-ink-600',
               )}
             >
               <input type="radio" name={name} value={v} checked={on} onChange={() => onChange(v)} className="sr-only" />
-              <Icon className={cn('mt-0.5 size-4 shrink-0', on ? 'text-brand-600 dark:text-brand-300' : 'text-ink-400')} aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-ink-900 dark:text-white">{t(`schedule.work.${name}.${v}`)}</span>
-                <span className="block text-xs text-ink-500 dark:text-ink-400">{t(`schedule.work.${name}.${v}.hint`)}</span>
+              <MiniWeek days={WEEKS[v]} on={on} />
+              <span className="min-w-0 flex-1 pe-5 sm:pe-0">
+                <span className="block text-sm font-semibold text-ink-900 dark:text-white">{t(`schedule.work.${name}.${v}`)}</span>
+                <span className="block text-xs text-ink-500 dark:text-ink-400">{t(`schedule.work.${name}.${v}.short`)}</span>
               </span>
+              {on && <Check className="absolute end-2.5 top-2.5 size-4 text-brand-600 dark:text-brand-300" aria-hidden="true" />}
             </label>
           );
         })}
       </div>
     </fieldset>
+  );
+}
+
+function Setting({ label, ...select }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-semibold text-ink-900 dark:text-white">{label}</span>
+      <Select aria-label={label} {...select} />
+    </label>
   );
 }
 
@@ -67,49 +105,28 @@ export default function WorkStyleModal({ open, onClose, value, onSave, onOpenHou
       open={open}
       onClose={onClose}
       title={t('schedule.work.title')}
-      description={t('schedule.work.desc')}
+      size="lg"
       footer={(
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
-          {willReplan && <p className="me-auto max-w-xs text-xs text-ink-500 dark:text-ink-400">{t('schedule.work.replan')}</p>}
+        <div className="flex w-full items-center justify-end gap-2">
+          {willReplan && <p className="me-auto min-w-0 text-xs text-ink-500 dark:text-ink-400">{t('schedule.work.replan')}</p>}
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           <Button onClick={save} loading={busy} disabled={busy}>{t('common.save')}</Button>
         </div>
       )}
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         <Choice name="taskSessions" label={t('schedule.work.taskSessions')} values={TASK_SESSIONS} value={form.taskSessions} onChange={(taskSessions) => set({ taskSessions })} t={t} />
-        {form.taskSessions !== 'single' && (
-          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink-800 dark:text-ink-100">
-            <span>
-              {t('schedule.session')}
-              <span className="block text-xs font-normal text-ink-500 dark:text-ink-400">{t('schedule.session.hint')}</span>
-            </span>
-            <span className="w-32 shrink-0">
-              <Select aria-label={t('schedule.session')} value={String(form.sessionMinutes)} onChange={(e) => set({ sessionMinutes: Number(e.target.value) })} options={SESSION_LENGTHS.map((n) => ({ value: String(n), label: dur(n) }))} />
-            </span>
-          </label>
-        )}
         <Choice name="balance" label={t('schedule.work.balance')} values={BALANCES} value={form.balance} onChange={(balance) => set({ balance })} t={t} />
-        <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink-800 dark:text-ink-100">
-          <span>
-            {t('schedule.reserve')}
-            <span className="block text-xs font-normal text-ink-500 dark:text-ink-400">{t('schedule.reserve.hint')}</span>
-          </span>
-          <span className="w-32 shrink-0">
-            <Select aria-label={t('schedule.reserve')} value={String(form.reservePercent)} onChange={(e) => set({ reservePercent: Number(e.target.value) })} options={RESERVE_PERCENTS.map((n) => ({ value: String(n), label: n ? `${n}%` : t('schedule.reserve.none') }))} />
-          </span>
-        </label>
-        <button
-          type="button"
-          onClick={onOpenHours}
-          className="flex w-full items-center gap-3 rounded-xl border border-ink-200 px-3 py-2.5 text-start transition hover:border-ink-300 hover:bg-ink-50 dark:border-ink-700 dark:hover:bg-ink-800/60"
-        >
-          <CalendarRange className="size-4 shrink-0 text-brand-500" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-ink-900 dark:text-white">{t('planner.availability')}</span>
-            <span className="block text-xs text-ink-500 dark:text-ink-400">{t('schedule.work.hours.hint')}</span>
-          </span>
-          <ChevronLeft className="size-4 shrink-0 text-ink-400 ltr:rotate-180" aria-hidden="true" />
+        <div className="grid grid-cols-2 items-end gap-3">
+          {form.taskSessions !== 'single' && (
+            <Setting label={t('schedule.session')} value={String(form.sessionMinutes)} onChange={(e) => set({ sessionMinutes: Number(e.target.value) })} options={SESSION_LENGTHS.map((n) => ({ value: String(n), label: dur(n) }))} />
+          )}
+          <Setting label={t('schedule.reserve')} value={String(form.reservePercent)} onChange={(e) => set({ reservePercent: Number(e.target.value) })} options={RESERVE_PERCENTS.map((n) => ({ value: String(n), label: n ? t('schedule.reserve.ofDay', { n }) : t('schedule.reserve.none') }))} />
+        </div>
+        <button type="button" onClick={onOpenHours} className="inline-flex items-center gap-2 text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-300 dark:hover:text-brand-200">
+          <CalendarRange className="size-4 shrink-0" aria-hidden="true" />
+          {t('planner.availability')}
+          <ChevronLeft className="size-4 shrink-0 ltr:rotate-180" aria-hidden="true" />
         </button>
         {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
       </div>

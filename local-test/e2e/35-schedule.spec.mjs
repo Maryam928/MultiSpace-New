@@ -109,10 +109,10 @@ async function dragTo(page, title, target, { drop = true } = {}) {
   await page.waitForTimeout(80);
   if (drop) await page.mouse.up();
 }
-/** A card opens its session; the task is one more click away. */
+/** A card opens its task's one window, with the session on top. */
 async function openTask(page, title) {
   await card(page, title).click();
-  await page.getByRole('dialog', { name: title }).getByRole('button', { name: 'Task details' }).click();
+  await expect(page.getByRole('dialog', { name: title })).toBeVisible();
 }
 const toast = (page, text) => expect(page.getByText(text).first()).toBeVisible();
 
@@ -302,12 +302,15 @@ for (const lang of ['en', 'ar']) {
     await page.screenshot({ path: path.join(SHOTS, `week-ten-${lang}.png`) });
     const settings = page.getByRole('button', { name: lang === 'en' ? 'Schedule settings' : 'إعدادات الجدول' });
     await settings.click();
+    await page.setViewportSize({ width: 1100, height: 650 }); // a small laptop, or a zoomed page
     const work = lang === 'en' ? 'How I work' : 'أسلوب العمل';
     await page.getByText(work, { exact: true }).click();
     const length = page.getByLabel(lang === 'en' ? 'Session length' : 'مدة جلسة العمل');
     await expect(length).toHaveValue('60');
-    await expect(page.getByLabel(lang === 'en' ? 'Buffer time' : 'وقت احتياطي')).toHaveValue('20');
+    await expect(page.getByLabel(lang === 'en' ? 'Kept free each day' : 'وقت فاضي كل يوم للطوارئ')).toHaveValue('20');
     await length.selectOption('120');
+    // The whole screen of choices is in view: nothing hides below a scrollbar.
+    expect(await page.getByRole('dialog').evaluate((el) => [...el.querySelectorAll('.overflow-y-auto')].every((x) => x.scrollHeight <= x.clientHeight + 1))).toBe(true);
     await page.screenshot({ path: path.join(SHOTS, `plan-settings-${lang}.png`) });
     await page.getByRole('dialog').getByRole('button', { name: lang === 'en' ? 'Save' : 'حفظ', exact: true }).click();
     await expect(jobOne).toHaveCount(3); // 120, 120, 60
@@ -400,6 +403,7 @@ test('a task with no time is dragged onto the board', async ({ page }) => {
   await unfold(page);
   const item = page.locator('aside li[draggable=true]', { hasText: 'Huge' });
   await page.setViewportSize({ width: 1900, height: 1500 });
+  await showHours(page, 9); // in the afternoon the board opens further down
   await expect(item).toBeVisible();
   const from = await item.boundingBox();
   const to = await pointAt(page, 2, 10);
@@ -535,19 +539,23 @@ for (const width of [1600, 1000, 390]) {
   });
 }
 
-test('the full details of a scheduled task can edit and delete it', async ({ page }) => {
+test('the one window of a scheduled task can edit and delete it', async ({ page }) => {
   const id = await seed({ tasks: [{ title: 'Editable', minutes: 60 }], pins: [{ task: 'Editable', at: at(1, 9) }] });
   await openSchedule(page);
   const details = async (title) => {
     await card(page, title).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Task details' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'All details' }).click();
-    await expect(page.getByRole('dialog').getByText('Original Estimate')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(page.getByRole('dialog').getByText('Planned Time')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Planned sessions')).toBeVisible();
   };
   await details('Editable');
   await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
   const title = page.getByRole('dialog').locator('input[type=text], input:not([type])').first();
   await expect(title).toHaveValue('Editable');
+  await expect(page.getByRole('dialog', { name: 'Editable' })).toHaveCount(0); // it took the window's place
+  await page.getByRole('dialog').getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Editable' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Editable' }).getByRole('button', { name: 'Edit', exact: true }).click();
   await title.fill('Edited name');
   await page.getByRole('dialog').getByRole('button', { name: /save/i }).click();
   await expect(card(page, 'Edited name')).toBeVisible();

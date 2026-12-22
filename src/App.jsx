@@ -5,6 +5,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { AccountPreferencesProvider } from './contexts/AccountPreferences';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { FocusProvider } from './contexts/FocusContext';
+import { FocusScheduleProvider } from './contexts/FocusScheduleContext';
 import { WorkspaceProvider } from './contexts/WorkspaceContext';
 import { ChatNotificationsProvider } from './contexts/ChatNotificationsContext';
 import { IntegrationsProvider } from './contexts/IntegrationsContext';
@@ -46,9 +47,11 @@ export default function App() {
               <ChatNotificationsProvider>
                 <WorkspaceProvider>
                   <FocusProvider>
-                    <IntegrationsProvider>
-                      <AppRoutes />
-                    </IntegrationsProvider>
+                    <FocusScheduleProvider>
+                      <IntegrationsProvider>
+                        <AppRoutes />
+                      </IntegrationsProvider>
+                    </FocusScheduleProvider>
                   </FocusProvider>
                 </WorkspaceProvider>
               </ChatNotificationsProvider>

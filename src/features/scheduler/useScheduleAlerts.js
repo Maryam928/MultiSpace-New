@@ -16,7 +16,9 @@ import {
   groupPrepLinks,
   importantEventsToBusy,
   loadAvailability,
+  mayTakeTimes,
   pinsLeft,
+  planFacts,
   planRangeEnd,
   sessionKeepBlocks,
   summarizePreparation,
@@ -24,7 +26,8 @@ import {
 } from '../../lib/planning';
 import { withoutSpaces } from '../../lib/spacePreferences';
 import { listPinnedBlocks } from '../../services/planningLinks.service';
-import { readPlanSessions } from './planPreferences';
+import { personalTaskView } from '../../lib/taskAssignees';
+import { readPlanFacts, readPlanSessions } from './planPreferences';
 import { usePlanPreferences } from './usePlanPreferences';
 import { formatDurationLabel } from './schedulerHelpers';
 
@@ -75,8 +78,11 @@ export function useScheduleAlerts(tasks, t, lang, enabled = true, excludedSpaceI
     const mine = withoutSpaces(events, excludedSpaceIds).filter((e) => e.user_id === userId || e.workspace_id);
     const sessions = readPlanSessions(userId);
     const availability = loadAvailability(userId);
+    const personal = tasks.flatMap((task) => personalTaskView(task, userId) || []);
     const plan = buildPlan(tasks, {
       now,
+      // The same rule as the Schedule, so an alert is about the plan the person sees there.
+      mayTake: mayTakeTimes(planFacts(personal, { now, availability, events: mine, pins, dependencies, prepLinks: links }), readPlanFacts(userId)),
       availability,
       rangeEnd: planRangeEnd(now, availability),
       busy: [...importantEventsToBusy(mine), ...finishedNow(sessions, now)],

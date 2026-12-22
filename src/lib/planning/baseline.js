@@ -50,6 +50,24 @@ export function isValidBaseline(value) {
   );
 }
 
+/** The part of an accepted plan that belongs to these tasks. */
+export function baselineOfTasks(baseline, taskIds) {
+  if (!isValidBaseline(baseline)) return null;
+  return {
+    ...baseline,
+    blocks: baseline.blocks.filter((b) => taskIds.has(String(b.taskId))),
+    tasks: Object.fromEntries(Object.entries(baseline.tasks).filter(([id]) => taskIds.has(id))),
+  };
+}
+
+/** The account's accepted plan after the plan of these tasks was approved again on their Space's page. */
+export function withPartBaseline(baseline, part, taskIds) {
+  if (!isValidBaseline(baseline)) return baseline;
+  const others = Object.entries(baseline.tasks).filter(([id]) => !taskIds.has(id));
+  const blocks = [...baseline.blocks.filter((b) => !taskIds.has(String(b.taskId))), ...part.blocks].sort((x, y) => toMs(x.start) - toMs(y.start));
+  return { ...baseline, blocks, tasks: { ...Object.fromEntries(others), ...part.tasks } };
+}
+
 /**
  * The accepted plan after the user moved sessions themselves, so the old times are
  * not kept next to the new ones and the move is not reported back as a change.

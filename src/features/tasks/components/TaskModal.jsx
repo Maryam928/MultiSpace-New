@@ -42,6 +42,7 @@ export const PRIORITY_SELECT_OPTIONS = [
 export default function TaskModal({
   open,
   onClose,
+  onBack = null, // back to the window the edit was opened from
   workspaceId,
   defaultWorkspaceId = null,
   initialTask: currentTask = null,
@@ -328,8 +329,8 @@ export default function TaskModal({
       size="md"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
-          <Button variant="ghost" type="button" onClick={onClose} disabled={submitting}>
-            {t('common.cancel')}
+          <Button variant="ghost" type="button" onClick={onBack || onClose} disabled={submitting}>
+            {t(onBack ? 'common.back' : 'common.cancel')}
           </Button>
           <Button type="submit" form="task-form" loading={submitting}>
             {t(isEdit ? 'taskModal.save' : 'taskModal.create')}

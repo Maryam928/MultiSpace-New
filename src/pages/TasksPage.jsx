@@ -69,6 +69,7 @@ export default function TasksPage() {
   const [selected, setSelected] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [editFromDetails, setEditFromDetails] = useState(false);
   const [deletingTask, setDeletingTask] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
 
@@ -471,7 +472,7 @@ export default function TasksPage() {
         <TaskTable
           tasks={visible}
           onSelect={setSelected}
-          onEdit={!isReadOnly ? (t) => setEditingTask(t) : undefined}
+          onEdit={!isReadOnly ? (t) => { setEditingTask(t); setEditFromDetails(false); } : undefined}
           onDelete={!isReadOnly ? (task) => canManageTask(task) && setDeletingTask(task) : undefined}
           onToggleStatus={!isReadOnly ? handleToggleStatus : undefined}
           canToggleStatus={(task) => canManageTask(task) && isTaskAssignee(task, user?.id)}
@@ -525,6 +526,7 @@ export default function TasksPage() {
           onEdit={!selectedTaskReadOnly ? (t) => {
             setSelected(null);
             setEditingTask(t);
+            setEditFromDetails(true);
           } : undefined}
         />
       )}
@@ -532,6 +534,7 @@ export default function TasksPage() {
       {/* Create / Edit Task Modal */}
       <TaskModal
         open={createOpen || Boolean(editingTask)}
+        onBack={editingTask && editFromDetails ? () => { setSelected(editingTask); setEditingTask(null); } : undefined}
         initialTask={editingTask}
         workspaceId={scoped ? workspaceId : null}
         defaultWorkspaceId={!scoped && filters.space !== 'all' ? filters.space : null}

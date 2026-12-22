@@ -33,7 +33,7 @@ import {
   zonedParts,
   zonedTimeToUtc,
 } from '../../../lib/planning';
-import { assignTaskToMe, createTask, friendlyTaskError, taskErrorMessage, removeMyTaskAssignment, softDeleteTask, updateMyTaskAssignment, updateTask } from '../../../services/tasks.service';
+import { createTask, friendlyTaskError, taskErrorMessage, softDeleteTask, updateMyTaskAssignment, updateTask } from '../../../services/tasks.service';
 import { hasAssignees, isTaskAssignee, personalTaskView } from '../../../lib/taskAssignees';
 import { cn } from '../../../utils/cn';
 import { formatDurationLabel } from '../schedulerHelpers';
@@ -49,10 +49,11 @@ import WorkStyleModal from './WorkStyleModal';
 import TaskOrderPanel from './TaskOrderPanel';
 import EventFormModal from './EventFormModal';
 import EventDetailsModal from './EventDetailsModal';
-import ScheduledTaskModal from './ScheduledTaskModal';
-import SessionModal from './SessionModal';
+import TaskPlanPanel from './TaskPlanPanel';
+import SessionPanel from './SessionPanel';
+import TaskDetailsModal from '../../tasks/components/TaskDetailsModal';
 import ScheduleGuideModal from './ScheduleGuideModal';
-import { useCanRemoveMyAssignment, useSpacePeople } from '../../tasks/components/AssigneeSelector';
+import { useSpacePeople } from '../../tasks/components/AssigneeSelector';
 import DeleteTaskModal from '../../tasks/components/DeleteTaskModal';
 
 const ACTIVE_EVENT = (e) => !['cancelled', 'canceled', 'completed', 'done'].includes(String(e.status || '').toLowerCase());
@@ -90,7 +91,7 @@ export default function SmartPlanner({
   workspaceName = '',
   workspaceOwnerId = null,
   readOnly = false,
-  onSelectTask = null,
+  accountTasks = null, // the rows of the account's one plan; null: this Space plans itself
   section = 'plan', // 'plan' (the board) | 'events' (every event as cards)
   onSectionChange = () => {},
 }) {
@@ -260,9 +261,10 @@ export default function SmartPlanner({
     scoped,
     workspaceId,
     includeOthers: scoped || includeOthers,
-    excludedSpaceIds: scoped ? null : planningExcludedIds,
+    excludedSpaceIds: accountTasks ? planningExcludedIds : null,
     readOnly,
-    allTasks: scoped ? allTasks : null,
+    allTasks,
+    accountTasks,
   });
   const { plan, availability, now } = data;
   if (availability.timeZone !== viewTz) setViewTz(availability.timeZone);
@@ -287,7 +289,8 @@ export default function SmartPlanner({
     const id = String(r.taskId);
     return [id, r.outcome === 'deferred_focus' ? { ...r, blocks: ahead.filter((s) => s.taskId === id) } : r];
   })), [plan.tasks, ahead]);
-  const titleOf = (id) => tasksById.get(String(id))?.title || '';
+  // A task here can wait for a teammate's, which this list doesn't have.
+  const titleOf = (id) => tasksById.get(String(id))?.title || allTasks.find((task) => String(task.id) === String(id))?.title || '';
   // Tasks the user is not assigned to (shared tasks of teammates, or older rows created by others).
   const hasOthers = useMemo(() => !!data.userId && scheduleTasks.some((task) => !isTaskAssignee(task, data.userId)), [scheduleTasks, data.userId]);
   const showOthers = scoped || includeOthers;
@@ -652,23 +655,6 @@ export default function SmartPlanner({
     return { error: null };
   };
 
-  const changeMyAssignment = async (task, remove = false) => {
-    if (readOnly || !canWriteSpace(task?.workspace_id)) return { error: new Error(t('ui.this_space_is_readonly')) };
-    const result = remove
-      ? await removeMyTaskAssignment(task, user?.id)
-      : await assignTaskToMe(task, user?.id);
-    if (result.error) {
-      toast({ title: t('tasks.assignees.saveError'), description: result.error.message, type: 'error' });
-      return result;
-    }
-    if (result.data) {
-      setTasks((prev) => prev.map((item) => item.id === task.id ? result.data : item));
-      refreshWorkspaces?.(true);
-      toast({ title: t(remove ? 'tasks.assignees.removedMe' : 'tasks.assignees.assignedMe'), type: 'success' });
-    }
-    return result;
-  };
-
   const togglePin = async (block) => {
     if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     if (!canManageScheduleTask(tasksById.get(String(block.taskId)))) return { error: new Error(t('ui.only_the_task_assignees_can_change_its_schedule')) };
@@ -907,8 +893,12 @@ export default function SmartPlanner({
     .filter((e) => ACTIVE_EVENT(e) && toMs(e.starts_at) + eventMinutes(e) * MINUTE_MS > now && toMs(e.starts_at) < now + 30 * DAY_MS)
     .sort((a, b) => toMs(a.starts_at) - toMs(b.starts_at));
 
-  const selectedTask = selectedTaskId ? tasksById.get(selectedTaskId) : null;
-  const canRemoveSelected = useCanRemoveMyAssignment(selectedTask, user?.id);
+  // One window for a task: opened from one of its sessions, that session is on top of it.
+  const selectedTask = sessionTask || (selectedTaskId ? tasksById.get(selectedTaskId) : null);
+  const closeTask = () => {
+    setSelectedSessionId(null);
+    setSelectedTaskId(null);
+  };
   const canCreate = scoped ? canWriteSpace(workspaceId) : workspaces.some((w) => canWriteSpace(w.id));
   const writableSpaces = workspaces.filter((w) => canWriteSpace(w.id));
 
@@ -1054,10 +1044,17 @@ export default function SmartPlanner({
         </div>
       )}
 
-      {data.baseline && data.changes.count > 0 && (
+      {data.baseline && (data.changes.count > 0 || madeRoom.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/5">
-          <span className="text-ink-700 dark:text-ink-200">{t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}
+          <span className="text-ink-700 dark:text-ink-200">{data.changes.count > 0 && t('schedule.changes', { n: data.changes.count, date: dateFmt.format(Date.parse(data.baseline.acceptedAt)) })}
             {madeRoom.length > 0 && <span className="block text-xs text-ink-600 dark:text-ink-300">{t('schedule.rearranged', { tasks: madeRoom.map(titleOf).join(lang === 'ar' ? '، ' : ', ') })}</span>}
+            {/* Other Spaces' tasks are not named here, as on the board. */}
+            {data.movedElsewhere && data.changes.count > 0 && (
+              <span className="block text-xs text-ink-600 dark:text-ink-300">
+                {t('schedule.rearranged.elsewhere')}{' '}
+                <button type="button" onClick={() => navigate('/app/schedule')} className="font-semibold text-brand-600 hover:underline dark:text-brand-300">{t('schedule.rearranged.see')}</button>
+              </span>
+            )}
           </span>
           <Button size="sm" variant="secondary" icon={RefreshCw} disabled={readOnly} onClick={updatePlan}>{t('schedule.update')}</Button>
         </div>
@@ -1300,6 +1297,10 @@ export default function SmartPlanner({
         workspaceId={scoped ? workspaceId : null}
         workspaces={writableSpaces}
         onClose={() => setTaskForm({ open: false, task: null })}
+        onBack={taskForm.back ? () => {
+          setSelectedTaskId(String(taskForm.task.id));
+          setTaskForm({ open: false, task: null });
+        } : undefined}
         onSave={saveTask}
       />
       {selectedEvent && (
@@ -1345,71 +1346,61 @@ export default function SmartPlanner({
           t={t}
         />
       )}
-      {selectedSession && (
-        <SessionModal
-          session={selectedSession}
-          task={sessionTask}
-          spaceName={getSpace?.(sessionTask.workspace_id)?.name || ''}
-          canWork={canWorkSession(sessionTask)}
-          onClose={() => setSelectedSessionId(null)}
-          onStart={startSession}
-          onSave={saveSessionWork}
-          onOpenTask={() => {
-            setSelectedSessionId(null);
-            openTask(selectedSession.taskId);
-          }}
-          onOpenSession={setSelectedSessionId}
-          dateFmt={dateFmt}
-          timeFmt={timeFmt}
-          dur={dur}
-          t={t}
-        />
-      )}
       {selectedTask && (
-        <ScheduledTaskModal
+        <TaskDetailsModal
           key={selectedTask.id}
           task={selectedTask}
-          result={results.get(String(selectedTask.id))}
-          reason={reasonOf(results.get(String(selectedTask.id)))?.text || problemText(problems.find((w) => w.type === 'single_split' && String(w.taskId) === String(selectedTask.id)) || {})}
-          event={eventOfTask(selectedTask.id)}
-          canWrite={canManageScheduleTask(selectedTask)}
-          canChangeStatus={canChangeTaskProgress(selectedTask)}
-          canAssignToMe={!readOnly && canWriteSpace(selectedTask.workspace_id)}
-          assignedToMe={isTaskAssignee(selectedTask, user?.id)}
-          people={(selectedTask.assignees || [])
-            .map((a) => ({ id: String(a.user_id), name: assigneeNames.get(String(a.user_id)), avatar: assigneeAvatars.get(String(a.user_id)) || '', status: a.status || 'todo' }))
-            .filter((person) => person.name)}
-          canRemoveMyAssignment={canRemoveSelected}
-          pinsAvailable={data.linksAvailable && canManageScheduleTask(selectedTask)}
-          now={now}
-          getSpace={getSpace}
-          onClose={() => setSelectedTaskId(null)}
-          onStatus={(status) => setStatus(selectedTask, status)}
-          onAssignToMe={() => changeMyAssignment(selectedTask, false)}
-          onRemoveMe={() => changeMyAssignment(selectedTask, true)}
-          onEdit={() => {
-            setTaskForm({ open: true, task: selectedTask });
-            setSelectedTaskId(null);
+          onClose={closeTask}
+          onTaskUpdated={(updated) => {
+            setTasks((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+            refreshWorkspaces?.(true);
           }}
-          onDelete={() => setDeletingTask(selectedTask)}
-          onOpenSpace={() => navigate(`/app/w/${selectedTask.workspace_id}/tasks`)}
-          onOpenEvent={() => {
-            const ev = eventOfTask(selectedTask.id);
-            setSelectedTaskId(null);
-            if (ev) setSelectedEventId(ev.id);
-          }}
-          onTogglePin={togglePin}
-          onMove={moveTask}
-          onFullDetails={onSelectTask ? () => onSelectTask(selectedTask, {
-            // The full details edit and delete through the same forms and checks as here.
-            edit: (task) => setTaskForm({ open: true, task }),
-            remove: setDeletingTask,
-          }) : null}
-          dateFmt={dateFmt}
-          timeZone={tz}
-          timeFmt={timeFmt}
-          dur={dur}
-          t={t}
+          onStatus={canChangeTaskProgress(selectedTask) ? (status) => setStatus(selectedTask, status) : undefined}
+          onMarkDone={canChangeTaskProgress(selectedTask) ? () => setStatus(selectedTask, personalTaskView(selectedTask, user?.id)?.status === 'done' ? 'todo' : 'done') : undefined}
+          onEdit={canManageScheduleTask(selectedTask) ? (task) => setTaskForm({ open: true, task, back: true }) : undefined}
+          onDelete={canManageScheduleTask(selectedTask) ? () => {
+            setDeletingTask(selectedTask);
+            closeTask();
+          } : undefined}
+          session={selectedSession && sessionTask ? (
+            <SessionPanel
+              session={selectedSession}
+              canWork={canWorkSession(sessionTask)}
+              onStart={startSession}
+              onSave={saveSessionWork}
+              onOpenSession={setSelectedSessionId}
+              dateFmt={dateFmt}
+              timeFmt={timeFmt}
+              dur={dur}
+              t={t}
+            />
+          ) : null}
+          plan={(
+            <TaskPlanPanel
+              task={personalTaskView(selectedTask, user?.id) || selectedTask}
+              result={results.get(String(selectedTask.id))}
+              reason={reasonOf(results.get(String(selectedTask.id)))?.text || problemText(problems.find((w) => w.type === 'single_split' && String(w.taskId) === String(selectedTask.id)) || {})}
+              event={eventOfTask(selectedTask.id)}
+              canWrite={canManageScheduleTask(selectedTask)}
+              pinsAvailable={data.linksAvailable && canManageScheduleTask(selectedTask)}
+              // Sessions already worked in count too, so a session has the same number here and on the timer.
+              doneBefore={sessions.filter((s) => s.taskId === String(selectedTask.id) && s.doneSeconds > 0
+                && !(results.get(s.taskId)?.blocks || []).some((b) => b.sessionId === s.id || b.start === s.start)).length}
+              now={now}
+              onOpenEvent={() => {
+                const ev = eventOfTask(selectedTask.id);
+                closeTask();
+                if (ev) setSelectedEventId(ev.id);
+              }}
+              onTogglePin={togglePin}
+              onMove={moveTask}
+              dateFmt={dateFmt}
+              timeZone={tz}
+              timeFmt={timeFmt}
+              dur={dur}
+              t={t}
+            />
+          )}
         />
       )}
       <DeleteTaskModal

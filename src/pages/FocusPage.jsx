@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Pause, Square, RotateCcw, SkipForward, Target, Flame, Coffee, Sparkles, CheckCircle2, Clock, CalendarDays } from 'lucide-react';
+import { Play, Pause, Square, RotateCcw, SkipForward, Target, Flame, Coffee, Sparkles, CheckCircle2, Clock, CalendarDays, Plus } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import ProgressBar from '../components/ui/ProgressBar';
@@ -15,7 +15,10 @@ import { getAccent } from '../lib/constants';
 import { formatMinutes } from '../utils/format';
 import { cn } from '../utils/cn';
 import { focusGoalStorageKey, normalizeGoal, MAX_DAILY_GOAL } from '../lib/dashboardStats';
-import { isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
+import { hasAssignees, isTaskAssignee, personalTaskView } from '../lib/taskAssignees';
+import AddTimePanel from '../features/focus/components/AddTimePanel';
+import { useFocusSchedule } from '../contexts/FocusScheduleContext';
+import { taskErrorMessage, updateMyTaskAssignment, updateTask } from '../services/tasks.service';
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -40,7 +43,7 @@ const QUOTES_AR = [
 export default function FocusPage() {
   const { workspaceId, workspace, scoped } = useSpaceScope();
   const { user } = useAuth();
-  const { tasks: allTasks, globalTasks, workspaces, adjustTaskEstimate } = useWorkspaces();
+  const { tasks: allTasks, globalTasks, workspaces, refreshWorkspaces } = useWorkspaces();
   // Inside a Space: all of its tasks. Global Focus: isolated Spaces are left out.
   const tasks = scoped ? allTasks : globalTasks;
   const { lang, t } = useT();
@@ -59,6 +62,7 @@ export default function FocusPage() {
     unfinalizedSessionSeconds,
     activeTask: linkedTask,
     sessionStartedAt,
+    savingWork,
     sessionGoal,
     stats,
     selectPreset,
@@ -70,7 +74,10 @@ export default function FocusPage() {
     setSessionGoal,
   } = useFocus();
 
+  const { waiting, part, partsTotal } = useFocusSchedule();
+
   const [customInput, setCustomInput] = useState(String(customMinutes || 25));
+  useEffect(() => { setCustomInput(String(customMinutes || 25)); }, [customMinutes]);
 
   // Brief success ring when a focus session is logged (stats.sessions goes up). Display only.
   const [celebrate, setCelebrate] = useState(false);
@@ -131,26 +138,63 @@ export default function FocusPage() {
   const activeTaskSpace = activeTask?.workspace_id ? spaceById.get(activeTask.workspace_id) : null;
   const activeTaskReadOnly = isTaskReadOnly(activeTask);
 
-  // 5 minutes or less left on the task while a focus session runs on it: offer to add
-  // time, once per session (also right away when the task had less than that to start with).
+  // 5 minutes or less left on the task while a focus session runs on it: offer to add time.
+  // Asked again when time that was added runs out too, so the answer is for this much time.
   const NEAR_END_SECONDS = 5 * 60;
-  const sessionId = phase === 'focus' && activeTask && sessionStartedAt ? `${activeTask.id}:${sessionStartedAt}` : null;
+  const sessionId = phase === 'focus' && activeTask && sessionStartedAt ? `${activeTask.id}:${sessionStartedAt}:${activeTask.estimated_minutes}` : null;
   const taskNearlyOut = Boolean(activeTaskMetrics?.hasEstimate && activeTask?.status !== 'done'
     && activeTaskMetrics.remainingSeconds <= NEAR_END_SECONDS);
   const [addTimeAnsweredFor, setAddTimeAnsweredFor] = useState(null);
-  const [addingTime, setAddingTime] = useState(false);
-  const showAddTime = Boolean(sessionId && taskNearlyOut && !activeTaskReadOnly && addTimeAnsweredFor !== sessionId);
-  const addTaskTime = async (minutes) => {
-    if (!activeTask || addingTime) return;
-    setAddingTime(true);
-    const res = await adjustTaskEstimate(activeTask.id, minutes);
-    setAddingTime(false);
-    if (res.error) {
-      toast({ title: t('focus.addTime.error'), description: res.error.message, type: 'error' });
+  const [addTimeOpen, setAddTimeOpen] = useState(false);
+  const asksForTime = Boolean(sessionId && taskNearlyOut && addTimeAnsweredFor !== sessionId);
+  const canAddTime = Boolean(sessionId && !activeTaskReadOnly && activeTaskMetrics?.hasEstimate);
+  const showAddTime = canAddTime && (asksForTime || addTimeOpen);
+  const closeAddTime = () => {
+    setAddTimeAnsweredFor(sessionId);
+    setAddTimeOpen(false);
+  };
+  const activeTaskId = activeTask ? String(activeTask.id) : null;
+  useEffect(() => { setAddTimeOpen(false); }, [activeTaskId, sessionStartedAt]);
+
+  const wholeLeft = activeTaskMetrics?.hasEstimate ? formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) : '';
+  const onlyPart = Boolean(activeTaskMetrics?.hasEstimate && phase === 'focus' && activeTaskMetrics.remainingSeconds > secondsLeft + 59);
+  const partLabel = partsTotal > 1
+    ? t('focus.part', { i: part, n: partsTotal, left: wholeLeft })
+    : onlyPart ? t('focus.partOnly', { left: wholeLeft }) : '';
+
+  // Stopped with time left: is the task finished, or is the rest for later?
+  const [stoppedTaskId, setStoppedTaskId] = useState(null);
+  const [finishing, setFinishing] = useState(false);
+  const askFinished = Boolean(stoppedTaskId && stoppedTaskId === activeTaskId && !sessionId && !savingWork
+    && activeTask.status !== 'done' && Number(activeTask.estimated_minutes) > 0);
+  const stop = () => {
+    setStoppedTaskId(activeTaskReadOnly ? null : activeTaskId);
+    stopTimer();
+  };
+  // The question can open below the screen: bring it up.
+  const askRef = useRef(null);
+  useEffect(() => {
+    if (askFinished || showAddTime) askRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [askFinished, showAddTime]);
+  const finishTask = async () => {
+    setFinishing(true);
+    const { error } = hasAssignees(linkedTask)
+      ? await updateMyTaskAssignment(linkedTask.id, { status: 'done' })
+      : await updateTask(linkedTask.id, user.id, { status: 'done' });
+    setFinishing(false);
+    if (error) {
+      toast({ title: t('schedule.task.saveError'), description: taskErrorMessage(error, t), type: 'error' });
       return;
     }
-    setAddTimeAnsweredFor(sessionId);
-    toast({ title: t('focus.addTime.added', { minutes: formatMinutes(minutes) }), type: 'success' });
+    setStoppedTaskId(null);
+    setActiveTask(null);
+    refreshWorkspaces(true);
+    toast({ title: t('tasks.toast.completed'), type: 'success' });
+  };
+  const clockTime = (iso) => {
+    const date = new Date(iso);
+    const today = date.toDateString() === new Date().toDateString();
+    return new Intl.DateTimeFormat(isAr ? 'ar-EG' : undefined, { ...(today ? {} : { weekday: 'long' }), hour: 'numeric', minute: '2-digit' }).format(date);
   };
 
   const progress = durationSec > 0 ? Math.max(0, Math.min(1, (durationSec - secondsLeft) / durationSec)) : 0;
@@ -205,7 +249,7 @@ export default function FocusPage() {
         <section className="focus-timer-card relative overflow-hidden rounded-2xl border p-6">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] font-semibold text-brand-100">
-              {isAr ? `الجلسة ${stats.sessions + 1} · اليوم` : `Session ${stats.sessions + 1} · Today`}
+              {t('focus.todayCount', { n: stats.sessions })}
             </p>
             <span className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-white">
               {phase !== 'focus' ? (isAr ? 'استراحة' : 'Break') : running ? (isAr ? 'قيد التنفيذ' : 'In progress') : started ? (isAr ? 'متوقف مؤقتاً' : 'Paused') : (isAr ? 'جاهز' : 'Ready')}
@@ -297,7 +341,7 @@ export default function FocusPage() {
                 {running ? (isAr ? 'إيقاف مؤقت' : 'Pause session') : started ? (isAr ? 'استئناف' : 'Resume') : (isAr ? 'بدء التركيز' : 'Start focus')}
               </button>
               {phase === 'focus' && started && (
-                <button type="button" onClick={stopTimer} disabled={activeTaskReadOnly} title={isAr ? 'إنهاء وحفظ' : 'Stop and save'} aria-label={isAr ? 'إنهاء وحفظ' : 'Stop and save'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40">
+                <button type="button" onClick={stop} disabled={activeTaskReadOnly} title={isAr ? 'إنهاء وحفظ' : 'Stop and save'} aria-label={isAr ? 'إنهاء وحفظ' : 'Stop and save'} className="grid size-11 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40">
                   <Square className="size-4" />
                 </button>
               )}
@@ -315,6 +359,12 @@ export default function FocusPage() {
                 ? <>{isAr ? 'التركيز على' : 'Focusing on'} <span aria-hidden="true">·</span> <span dir="auto">{activeTask.title}</span></>
                 : sessionGoal || (isAr ? 'اختيار مهمة من تحت يربطها بالمؤقت' : 'Pick a task below to link it to this timer')}
             </p>
+            {/* The clock may be on one part of the task: say which, and what the whole task still needs. */}
+            {partLabel && (
+              <p className="mt-2 inline-flex flex-wrap items-center justify-center gap-x-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white" data-focus-part>
+                {partLabel}
+              </p>
+            )}
           </div>
 
           {/* Linked Task Focus Progress */}
@@ -355,35 +405,35 @@ export default function FocusPage() {
                   label={isAr ? 'تقدم وقت التركيز' : 'Focus time progress'}
                 />
               )}
-              {showAddTime && (
-                <div role="status" className="space-y-2 rounded-lg border border-peach-300/40 bg-peach-500/15 p-3">
-                  <p className="text-sm font-semibold text-white">
-                    {t('focus.addTime.title', { left: formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) })}
-                    <span className="ms-1 font-normal text-white/80">{t('focus.addTime.body')}</span>
-                  </p>
+              <div ref={askRef} className="scroll-mb-24 space-y-3 empty:hidden">
+              {showAddTime ? (
+                <AddTimePanel
+                  key={sessionId}
+                  title={asksForTime ? t('focus.addTime.title', { left: formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) }) : t('focus.addTime.open')}
+                  body={asksForTime ? t('focus.addTime.body') : ''}
+                  dismissLabel={asksForTime ? t('focus.addTime.none') : t('common.cancel')}
+                  onDone={closeAddTime}
+                  onDismiss={closeAddTime}
+                />
+              ) : canAddTime && (
+                <button type="button" onClick={() => setAddTimeOpen(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-100 hover:text-white">
+                  <Plus className="size-3.5" />{t('focus.addTime.open')}
+                </button>
+              )}
+              {sessionId && waiting && (
+                <p className="text-xs text-white/80">{t('focus.waiting', { title: waiting.title, time: clockTime(waiting.start), was: clockTime(waiting.was) })}</p>
+              )}
+              {askFinished && (
+                <div role="status" className="space-y-2 rounded-lg border border-white/20 bg-white/10 p-3">
+                  <p className="text-sm font-semibold text-white">{t('focus.finished.ask')}</p>
+                  <p className="text-xs text-white/80">{t('focus.finished.hint', { left: formatFocusDuration(activeTaskMetrics.remainingSeconds, lang) })}</p>
                   <div className="flex flex-wrap gap-2">
-                    {[15, 30, 60].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        disabled={addingTime}
-                        onClick={() => addTaskTime(m)}
-                        className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60"
-                      >
-                        +{formatMinutes(m)}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      disabled={addingTime}
-                      onClick={() => setAddTimeAnsweredFor(sessionId)}
-                      className="h-8 rounded-lg px-3 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
-                    >
-                      {t('focus.addTime.none')}
-                    </button>
+                    <button type="button" disabled={finishing} onClick={finishTask} className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60">{t('focus.finished.yes')}</button>
+                    <button type="button" disabled={finishing} onClick={() => setStoppedTaskId(null)} className="h-8 rounded-lg px-3 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-60">{t('focus.finished.no')}</button>
                   </div>
                 </div>
               )}
+              </div>
             </div>
           )}
 

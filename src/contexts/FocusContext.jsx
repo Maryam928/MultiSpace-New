@@ -41,9 +41,12 @@ import {
   completeFocusPhase,
   createInitialFocusState,
   endedUntaskedSession,
+  extendFocusTimer,
+  fitFocusTimer,
   getPhaseSecondsLeft,
   getUnfinalizedSessionSeconds,
   getUnsavedCheckpointSeconds,
+  isTimerIdle,
   pauseFocusTimer,
   resetFocusTimer,
   selectFocusPreset,
@@ -52,6 +55,7 @@ import {
   startFocusForTask,
   stopFocusTimer,
   toggleFocusTimer,
+  usualFocusSeconds,
 } from '../features/focus/focusTracking';
 
 export { FOCUS_PRESETS };
@@ -605,12 +609,27 @@ export function FocusProvider({ children }) {
 
   const setActiveTask = useCallback(
     (task) => {
-      if (refuseWaiting(task?.id)) return;
+      if (refuseWaiting(task?.id)) return false;
       const result = selectFocusTask(pullSharedState(), task || null, Date.now());
       runTransition(result);
+      return true;
     },
     [runTransition, pullSharedState, refuseWaiting],
   );
+
+  /** The waiting timer takes the length its task needs (see timerFit); a length picked by hand stays. */
+  const fitTimer = useCallback((fit) => {
+    const current = pullSharedState();
+    const next = fitFocusTimer(current, fit);
+    if (next !== current) applyTransition(next);
+  }, [pullSharedState, applyTransition]);
+
+  /** More time on the clock of the session being worked. */
+  const extendTimer = useCallback((seconds) => {
+    const current = pullSharedState();
+    const next = extendFocusTimer(current, seconds);
+    if (next !== current) applyTransition(next);
+  }, [pullSharedState, applyTransition]);
 
   const startTaskFocus = useCallback(
     (task, planSession = null) => {
@@ -759,6 +778,8 @@ export function FocusProvider({ children }) {
       sessionGoal: timerState.sessionGoal,
       stats,
       focusHistory,
+      timerIdle: isTimerIdle(timerState),
+      usualSeconds: usualFocusSeconds(timerState),
       planSessionId: timerState.phase === 'focus' ? sessionOfKey(timerState.sessionKey) : null,
       sessionStartedAt: timerState.sessionStartedAt,
       workHistory,
@@ -776,25 +797,20 @@ export function FocusProvider({ children }) {
       reset: resetTimer,
       skipPhase,
       setActiveTask,
+      fitTimer,
+      extendTimer,
       setSessionGoal,
       startTaskFocus,
       prepareSignOut,
     }),
     [
-      timerState.preset,
-      timerState.sessionKey,
-      timerState.phase,
-      timerState.customMinutes,
-      timerState.durationSec,
-      timerState.running,
-      timerState.sessionGoal,
+      timerState,
       secondsLeft,
       liveTaskFocusSeconds,
       unfinalizedSessionSeconds,
       activeTask,
       stats,
       focusHistory,
-      timerState.sessionStartedAt,
       workHistory,
       loadFocusHistory,
       allWork,
@@ -809,6 +825,8 @@ export function FocusProvider({ children }) {
       resetTimer,
       skipPhase,
       setActiveTask,
+      fitTimer,
+      extendTimer,
       setSessionGoal,
       startTaskFocus,
       prepareSignOut,

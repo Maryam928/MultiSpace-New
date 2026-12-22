@@ -499,6 +499,7 @@ export default function SpaceOverviewPage() {
         workspaceId={workspace.id}
         workspaces={workspaces}
         onClose={() => setEditingTask(null)}
+        onBack={() => { setSelectedTask(editingTask); setEditingTask(null); }}
         onSave={handleSaveTask}
       />
 

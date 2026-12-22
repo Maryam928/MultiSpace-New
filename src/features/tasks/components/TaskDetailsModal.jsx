@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pencil, Trash2, CircleCheck, UserMinus, UserPlus } from 'lucide-react';
+import { Pencil, Play, Trash2, CircleCheck, UserMinus, UserPlus } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
+import { Select } from '../../../components/ui/FormControls';
+import { useFocusOnTask } from '../../focus/useFocusOnTask';
 import DueLabel from './DueLabel';
 import { useWorkspaces } from '../../../contexts/WorkspaceContext';
 import { useT } from '../../../contexts/LanguageContext';
@@ -18,20 +20,28 @@ import { useCanRemoveMyAssignment } from './AssigneeSelector';
 import { formatShortDate } from '../../../utils/format';
 import { cn } from '../../../utils/cn';
 
-function Row({ label, children }) {
+const STATUSES = ['todo', 'in_progress', 'done', 'cancelled'];
+
+function Fact({ label, children }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
-      <dt className="text-sm text-ink-500 dark:text-ink-400">{label}</dt>
-      <dd className="text-sm font-medium text-ink-800 dark:text-ink-100">{children}</dd>
+    <div className="min-w-0">
+      <dt className="text-xs text-ink-500 dark:text-ink-400">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium text-ink-900 dark:text-white">{children}</dd>
     </div>
   );
 }
 
-export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, onEdit, onTaskUpdated }) {
+/**
+ * The one window of a task, wherever it is opened. The schedule adds its own parts to it:
+ * `session` (the session that was clicked, on top) and `plan` (its planned times).
+ * @param {(status: string) => void} [onStatus]  shows the status as a choice
+ */
+export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, onEdit, onTaskUpdated, onStatus, session = null, plan = null }) {
   const { getSpace } = useWorkspaces();
   const { user } = useAuth();
   const { toast } = useToast();
   const { lang, t } = useT();
+  const { canFocus, focusOn } = useFocusOnTask();
   const [busyMine, setBusyMine] = useState(false);
   const [busyAssignment, setBusyAssignment] = useState(false);
   // A task shared by several people: the main button acts on MY part only.
@@ -97,50 +107,26 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
       onClose={onClose}
       size="lg"
       title={task?.title || ''}
-      description={task?.description || 'No description provided.'}
+      description={task?.description || t('common.noDescription')}
       footer={
-        <>
-          {canManageAssignees && !assignedToMe && (
-            <Button variant="secondary" icon={UserPlus} loading={busyAssignment} onClick={() => changeMyAssignment(false)}>
-              {t('tasks.assignees.assignMe')}
-            </Button>
-          )}
-          {canManageAssignees && canRemoveMyAssignment && (
-            <Button variant="ghost" icon={UserMinus} loading={busyAssignment} onClick={() => changeMyAssignment(true)}>
-              {t('tasks.assignees.removeMe')}
-            </Button>
-          )}
-          {onDelete ? (
-            <Button variant="ghost" icon={Trash2} onClick={onDelete} disabled={readOnly}>
-              {t('ui.delete')}
-            </Button>
-          ) : (
-            <Button variant="ghost" icon={Trash2} disabled>
-              {t('ui.delete')}
-            </Button>
-          )}
-
-          {onEdit ? (
-            <Button
-              variant="secondary"
-              icon={Pencil}
-              onClick={() => {
-                onClose();
-                onEdit(task);
-              }}
-              disabled={readOnly}
-            >
-              {t('ui.edit')}
-            </Button>
-          ) : (
-            <Button variant="secondary" icon={Pencil} disabled>
-              {t('ui.edit')}
-            </Button>
-          )}
-
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <Button variant="ghost" icon={Trash2} onClick={onDelete} disabled={!onDelete || readOnly} className="me-auto">
+            {t('ui.delete')}
+          </Button>
+          <Button
+            variant="secondary"
+            icon={Pencil}
+            onClick={() => {
+              onClose();
+              onEdit(task);
+            }}
+            disabled={!onEdit || readOnly}
+          >
+            {t('ui.edit')}
+          </Button>
           {shared ? (
             mine && task.status !== 'cancelled' ? (
-              <Button icon={CircleCheck} loading={busyMine} onClick={toggleMyPart} disabled={readOnly} variant={mine.status === 'done' ? 'secondary' : 'primary'}>
+              <Button icon={CircleCheck} loading={busyMine} onClick={toggleMyPart} disabled={readOnly} variant="secondary">
                 {mine.status === 'done' ? t('tasks.assignees.reopenMine') : t('tasks.assignees.markMine')}
               </Button>
             ) : null
@@ -149,59 +135,80 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
               icon={CircleCheck}
               onClick={onMarkDone}
               disabled={readOnly}
-              variant={task?.status === 'done' ? 'secondary' : 'primary'}
+              variant="secondary"
             >
-              {task?.status === 'done' ? 'Reopen task' : 'Mark done'}
+              {t(task?.status === 'done' ? 'tasks.reopen' : 'ui.mark_done')}
             </Button>
           ) : (
-            <Button icon={CircleCheck} disabled>
+            <Button variant="secondary" icon={CircleCheck} disabled>
               {t('ui.mark_done')}
             </Button>
           )}
-        </>
+          {/* A session on top has its own Start, for its own length. */}
+          {!session && canFocus(task) && (
+            <Button
+              icon={Play}
+              onClick={() => {
+                onClose();
+                focusOn(task);
+              }}
+            >
+              {t('tasks.focus')}
+            </Button>
+          )}
+        </div>
       }
     >
       {task && (
-        <dl className="divide-y divide-ink-100 dark:divide-ink-800">
-          <Row label="Space">
-            {space ? (
-              <Link to={`/app/w/${space.id}`} onClick={onClose} className="inline-flex items-center gap-1.5 text-brand-600 hover:underline dark:text-brand-300">
-                <span className={cn('size-2 rounded-full', getAccent(space.color).solid)} />
-                {space.name}
-              </Link>
-            ) : (
-              <span>{t('ui.general')}</span>
-            )}
-          </Row>
-          <Row label={t('ui.status')}>
-            <StatusBadge status={myView.status} />
-          </Row>
-          <Row label={t('ui.priority')}>
-            <PriorityBadge priority={task.priority} />
-          </Row>
-          <Row label={isAr ? 'الوقت المقدّر' : 'Planned Time'}>
-            {focusMetrics?.hasEstimate ? formatFocusDuration(focusMetrics.plannedSeconds, lang) : '—'}
-          </Row>
-          <Row label={isAr ? 'الوقت المتبقي' : 'Remaining Time'}>
-            {focusMetrics?.hasEstimate ? formatFocusDuration(focusMetrics.remainingSeconds, lang) : '—'}
-          </Row>
-          <Row label={isAr ? 'الوقت المستغرق' : 'Time Spent'}>
-            {formatFocusDuration(focusMetrics?.totalSpentSeconds || 0, lang)}
-          </Row>
-          {task.arrival_at && (
-            <Row label={t('ui.ready_arrival')}>
-              <span>
+        <div className="space-y-5">
+          {session}
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+            <Fact label={t('ui.status')}>
+              {onStatus ? (
+                <Select
+                  aria-label={t('schedule.task.status')}
+                  value={myView.status || 'todo'}
+                  onChange={(e) => onStatus(e.target.value)}
+                  options={STATUSES.map((value) => ({ value, label: t(`schedule.task.statusValue.${value}`) }))}
+                />
+              ) : <StatusBadge status={myView.status} />}
+            </Fact>
+            <Fact label={t('ui.priority')}><PriorityBadge priority={task.priority} /></Fact>
+            <Fact label={t('ui.due')}><DueLabel date={task.deadline || task.due_at} done={task.status === 'done'} /></Fact>
+            <Fact label={isAr ? 'الوقت المقدّر' : 'Planned Time'}>
+              {focusMetrics?.hasEstimate ? formatFocusDuration(focusMetrics.plannedSeconds, lang) : '—'}
+            </Fact>
+            <Fact label={isAr ? 'الوقت المستغرق' : 'Time Spent'}>{formatFocusDuration(focusMetrics?.totalSpentSeconds || 0, lang)}</Fact>
+            <Fact label={isAr ? 'الوقت المتبقي' : 'Remaining Time'}>
+              {focusMetrics?.hasEstimate ? formatFocusDuration(focusMetrics.remainingSeconds, lang) : '—'}
+            </Fact>
+            <Fact label={isAr ? 'المساحة' : 'Space'}>
+              {space ? (
+                <Link to={`/app/w/${space.id}`} onClick={onClose} className="inline-flex max-w-full items-center gap-1.5 text-brand-600 hover:underline dark:text-brand-300">
+                  <span className={cn('size-2 shrink-0 rounded-full', getAccent(space.color).solid)} />
+                  <span className="truncate">{space.name}</span>
+                </Link>
+              ) : t('ui.general')}
+            </Fact>
+            {task.arrival_at && (
+              <Fact label={t('ui.ready_arrival')}>
                 {formatShortDate(task.arrival_at)}{' '}
                 {new Date(task.arrival_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            </Row>
-          )}
-          <Row label={t('ui.due')}>
-            <DueLabel date={task.deadline || task.due_at} done={task.status === 'done'} />
-          </Row>
+              </Fact>
+            )}
+          </dl>
           <AssigneeProgress task={task} currentUserId={user?.id} />
+          {canManageAssignees && (!assignedToMe || canRemoveMyAssignment) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-50/70 px-3 py-2.5 dark:bg-brand-500/10">
+              <p className="text-xs text-ink-600 dark:text-ink-300">{t(assignedToMe ? 'tasks.assignees.myHint' : 'tasks.assignees.notAssignedHint')}</p>
+              <Button size="sm" variant="secondary" icon={assignedToMe ? UserMinus : UserPlus} loading={busyAssignment} onClick={() => changeMyAssignment(assignedToMe)}>
+                {t(assignedToMe ? 'tasks.assignees.removeMe' : 'tasks.assignees.assignMe')}
+              </Button>
+            </div>
+          )}
+          {plan}
           {sessions.length > 0 && (
-            <div className="pt-3">
+            <div>
               <p className="mb-2 text-xs font-semibold text-ink-500 dark:text-ink-400">
                 {isAr ? `سجل الشغل (${sessions.length})` : `Work history (${sessions.length})`}
               </p>
@@ -222,7 +229,7 @@ export default function TaskDetailsModal({ task, onClose, onMarkDone, onDelete, 
               </ul>
             </div>
           )}
-        </dl>
+        </div>
       )}
     </Modal>
   );

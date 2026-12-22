@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Clock3, ListTree, Pause, Play, TimerReset } from 'lucide-react';
-import Modal from '../../../components/ui/Modal';
+import { ArrowRight, Check, Clock3, Pause, Play, TimerReset } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/FormControls';
 import { useFocus } from '../../../contexts/FocusContext';
@@ -16,10 +15,10 @@ const TONE = {
 };
 
 /**
- * One session of the schedule: its own time, what was worked in it, and what is left.
- * The task behind it stays one click away. Saving is the parent's job.
+ * One session of the schedule, at the top of its task's window: its own time, what was
+ * worked in it, and what is left. Saving is the parent's job.
  */
-export default function SessionModal({ session, task, spaceName, canWork, onClose, onStart, onSave, onOpenTask, onOpenSession, dateFmt, timeFmt, dur, t }) {
+export default function SessionPanel({ session, canWork, onStart, onSave, onOpenSession, dateFmt, timeFmt, dur, t }) {
   const focus = useFocus();
   const [step, setStep] = useState(null); // null | 'complete' | 'partial'
   const [minutes, setMinutes] = useState('');
@@ -73,28 +72,7 @@ export default function SessionModal({ session, task, spaceName, canWork, onClos
   const say = session.paused ? 'paused' : status === 'missed' && worked > 0 ? 'missedPart' : status;
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={task.title}
-      description={spaceName}
-      footer={(
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" icon={ListTree} onClick={onOpenTask}>{t('schedule.session.task')}</Button>
-          {canWork && open && !step && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="ghost" icon={Clock3} onClick={openPartial}>{t('schedule.session.partial')}</Button>
-              <Button size="sm" variant="secondary" icon={Check} onClick={() => { setError(''); setStep('complete'); }}>{t('schedule.session.complete')}</Button>
-              {onTimer
-                ? <Button size="sm" icon={session.running ? Pause : Play} onClick={focus.toggleRunning}>{t(session.running ? 'schedule.session.pause' : 'schedule.session.resume')}</Button>
-                : <Button size="sm" icon={Play} onClick={() => onStart(session)}>{t(worked > 0 ? 'schedule.session.resume' : 'schedule.session.start')}</Button>}
-            </div>
-          )}
-          {canWork && late && !step && <Button size="sm" variant="secondary" icon={Clock3} onClick={openPartial}>{t('schedule.session.forgot')}</Button>}
-        </div>
-      )}
-    >
-      <div className="space-y-4" data-session-status={status}>
+    <section className="space-y-4 rounded-2xl border border-ink-200 p-4 dark:border-ink-700" data-session-status={status}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-ink-900 dark:text-white">{range(session.start, session.end)}</p>
           <span className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', TONE[status])}>
@@ -126,6 +104,20 @@ export default function SessionModal({ session, task, spaceName, canWork, onClos
         )}
         {notes.map((note) => <p key={note} className="text-xs text-ink-500 dark:text-ink-400">{note}</p>)}
 
+        {canWork && !step && (open || late) && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {canWork && open && !step && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="ghost" icon={Clock3} onClick={openPartial}>{t('schedule.session.partial')}</Button>
+              <Button size="sm" variant="secondary" icon={Check} onClick={() => { setError(''); setStep('complete'); }}>{t('schedule.session.complete')}</Button>
+              {onTimer
+                ? <Button size="sm" icon={session.running ? Pause : Play} onClick={focus.toggleRunning}>{t(session.running ? 'schedule.session.pause' : 'schedule.session.resume')}</Button>
+                : <Button size="sm" icon={Play} onClick={() => onStart(session)}>{t(worked > 0 ? 'schedule.session.resume' : 'schedule.session.start')}</Button>}
+            </div>
+          )}
+          {canWork && late && !step && <Button size="sm" variant="secondary" icon={Clock3} onClick={openPartial}>{t('schedule.session.forgot')}</Button>}
+        </div>
+        )}
         {step === 'complete' && (
           <div className="space-y-3 rounded-xl bg-ink-50 p-3 dark:bg-ink-800/50">
             <p className="text-sm text-ink-800 dark:text-ink-100">{t('schedule.session.complete.ask', { time: dur(Math.ceil(left / 60)) })}</p>
@@ -150,7 +142,6 @@ export default function SessionModal({ session, task, spaceName, canWork, onClos
         )}
         {error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
         <p className="border-t border-ink-100 pt-3 text-[11px] text-ink-500 dark:border-ink-800 dark:text-ink-400">{t('schedule.session.device')}</p>
-      </div>
-    </Modal>
+    </section>
   );
 }

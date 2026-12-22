@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import StatCard from '../components/ui/StatCard';
 import WorkspaceIcon from '../features/workspaces/components/WorkspaceIcon';
+import { useFocusOnTask } from '../features/focus/useFocusOnTask';
 import TaskDetailsModal from '../features/tasks/components/TaskDetailsModal';
 import TaskModal from '../features/tasks/components/TaskModal';
 import DeleteTaskModal from '../features/tasks/components/DeleteTaskModal';
@@ -78,7 +79,8 @@ export default function DashboardPage() {
   );
   const { toast } = useToast();
   const { lang, t } = useT();
-  const { stats: focusStats, focusHistory, setActiveTask } = useFocus();
+  const { stats: focusStats, focusHistory } = useFocus();
+  const { focusOn } = useFocusOnTask();
   const navigate = useNavigate();
   const firstName = displayName.split(' ')[0];
   const canManageTask = (task) => {
@@ -467,7 +469,7 @@ export default function DashboardPage() {
           action={<Link to="/app/tasks" className="ms-dash-link">{ar ? 'كل المهام' : 'All tasks'}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" /></Link>}
           footer={(
             <Link to="/app/tasks" className="flex items-center gap-2 px-5 py-3 text-xs font-medium text-ink-500 transition hover:text-brand-700 dark:text-ink-400 dark:hover:text-brand-300">
-              <ArrowRight className="size-3.5 rtl:rotate-180" />{ar ? 'فتح مدير المهام' : 'Open task manager'}
+              <ArrowRight className="size-3.5 rtl:rotate-180" />{ar ? 'فتح المهام' : 'Open tasks'}
             </Link>
           )}
         >
@@ -521,7 +523,7 @@ export default function DashboardPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => { if (canAct) setActiveTask(task); navigate('/app/focus'); }}
+                      onClick={() => (canAct ? focusOn(task) : navigate('/app/focus'))}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-[12.5px] font-semibold text-on-brand transition hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400"
                     >
                       <Play className="size-3 fill-current rtl:rotate-180" />{ar ? 'بدء التركيز عليها' : 'Focus on it'}
@@ -819,12 +821,13 @@ export default function DashboardPage() {
         onClose={() => setSelected(null)}
         onTaskUpdated={(u) => { setSelected(u); refreshWorkspaces(true); }}
         onMarkDone={selected && canManageTask(selected) && isTaskAssignee(selected, user?.id) ? () => handleToggleDone(selected) : undefined}
-        onEdit={selected && canManageTask(selected) ? (tItem) => setEditingTask(tItem) : undefined}
-        onDelete={selected && canManageTask(selected) ? () => setDeletingTask(selected) : undefined}
+        onEdit={selected && canManageTask(selected) ? (tItem) => { setSelected(null); setEditingTask(tItem); } : undefined}
+        onDelete={selected && canManageTask(selected) ? () => { const tItem = selected; setSelected(null); setDeletingTask(tItem); } : undefined}
       />
 
       <TaskModal
         open={createOpen || Boolean(editingTask)}
+        onBack={editingTask ? () => { setSelected(editingTask); setEditingTask(null); } : undefined}
         onClose={() => {
           setCreateOpen(false);
           setEditingTask(null);

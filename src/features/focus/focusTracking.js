@@ -90,6 +90,9 @@ export function createInitialFocusState(overrides = {}) {
     activeTaskId: overrides.activeTaskId ? String(overrides.activeTaskId) : null,
     activeTaskSnapshot: overrides.activeTaskSnapshot || null,
     planPreset: overrides.planPreset || null,
+    // The schedule session the next start belongs to, and whether this length was picked by hand.
+    planSessionId: overrides.planSessionId || null,
+    chosenLength: Boolean(overrides.chosenLength),
     sessionGoal: typeof overrides.sessionGoal === 'string' ? overrides.sessionGoal : '',
   };
 }
@@ -99,7 +102,7 @@ export function createInitialFocusState(overrides = {}) {
  * length. Empty when the timer wasn't started from the schedule.
  */
 function ownPreset(state) {
-  return state.planPreset ? { ...state.planPreset, planPreset: null } : {};
+  return state.planPreset ? { ...state.planPreset, planPreset: null, planSessionId: null } : {};
 }
 
 /**
@@ -148,6 +151,17 @@ export function getUnfinalizedSessionSeconds(state, nowMs = Date.now()) {
 }
 
 /**
+ * When the work of this session ended: now, unless its countdown reached 00:00 before that.
+ * A session that ran out while the page was closed ended then, not when the page was
+ * opened again (that may be another day).
+ */
+function sessionEndMs(state, nowMs) {
+  if (!state.running || state.startedAtMs === null || state.startedAtMs === undefined) return nowMs;
+  const remaining = Math.max(0, (Number(state.durationSec) || 0) - (Number(state.accumulatedPhaseSec) || 0));
+  return Math.min(nowMs, state.startedAtMs + remaining * 1000);
+}
+
+/**
  * A focus session with no linked task ended between `prev` and `next` (Stop, Reset,
  * Skip, natural completion or a preset change all clear the session key). Returns the
  * row to log in `focus_sessions` (task_id = null), or null. It reuses the session's own
@@ -159,19 +173,14 @@ export function endedUntaskedSession(prev, next, nowMs = Date.now()) {
   if (next && next.sessionKey === prev.sessionKey) return null; // paused or still running
   const elapsed = getPhaseElapsedSeconds(prev, nowMs);
   if (elapsed <= 0) return null;
-  const completed = Boolean(next && next.phase === 'break');
-  // A session that ran out while the page was closed ended when its countdown hit
-  // 00:00, not when the page was reopened (that may be another day).
-  let endMs = nowMs;
-  if (completed && prev.running && prev.startedAtMs != null) {
-    const remaining = Math.max(0, (Number(prev.durationSec) || 0) - (Number(prev.accumulatedPhaseSec) || 0));
-    endMs = Math.min(nowMs, prev.startedAtMs + remaining * 1000);
-  }
+  // A skipped session goes to the break too, but only the time really worked counts.
+  const completed = Boolean(next && next.phase === 'break') && elapsed >= (Number(prev.durationSec) || 0);
+  const endMs = sessionEndMs(prev, nowMs);
   return {
     clientSessionKey: prev.sessionKey,
     preset: prev.preset,
     plannedSeconds: Math.max(0, Number(prev.durationSec) || 0),
-    elapsedSeconds: completed ? Math.max(elapsed, Number(prev.durationSec) || 0) : elapsed,
+    elapsedSeconds: elapsed,
     endedReason: completed ? 'completed' : 'stopped',
     startedAt: prev.sessionStartedAt || new Date(Math.max(0, endMs - elapsed * 1000)).toISOString(),
     endedAt: new Date(endMs).toISOString(),
@@ -185,6 +194,7 @@ function buildFinalizedFocusPayload(state, endedReason, elapsedSeconds, nowMs) {
   const hasSessionWork =
     elapsed > 0 || state.running || Boolean(state.sessionKey) || checkpointed > 0;
   if (!hasSessionWork) return null;
+  const endMs = sessionEndMs(state, nowMs);
 
   return {
     taskId: state.activeTaskId,
@@ -196,10 +206,59 @@ function buildFinalizedFocusPayload(state, endedReason, elapsedSeconds, nowMs) {
     checkpointSeconds: checkpointed,
     endedReason,
     clientSessionKey: state.sessionKey || createSessionKey(nowMs),
-    startedAt: state.sessionStartedAt || new Date(Math.max(0, nowMs - elapsed * 1000)).toISOString(),
-    endedAt: new Date(nowMs).toISOString(),
+    startedAt: state.sessionStartedAt || new Date(Math.max(0, endMs - elapsed * 1000)).toISOString(),
+    endedAt: new Date(endMs).toISOString(),
     taskSnapshot: state.activeTaskSnapshot,
   };
+}
+
+function newSessionKey(state, nowMs) {
+  const key = createSessionKey(nowMs);
+  return state.activeTaskId && state.planSessionId ? sessionTimerKey(state.planSessionId, key) : key;
+}
+
+/** The length this person works for when the task asks for none. */
+export function usualFocusSeconds(state) {
+  const own = { ...state, ...ownPreset(state) };
+  return getPresetDurationSeconds(own.preset, 'focus', own.customMinutes);
+}
+
+/** Nothing started yet (or everything saved): the length may still follow the task. */
+export function isTimerIdle(state) {
+  return state.phase === 'focus' && !state.running && !state.sessionKey && !state.accumulatedPhaseSec;
+}
+
+/**
+ * Sets the waiting timer to the length its task needs; `fit` null means the person's usual
+ * length. A length picked by hand stays. Returns the same state when nothing changes.
+ * @param {{ seconds: number, sessionId: string|null }|null} fit  see timerFit
+ */
+export function fitFocusTimer(state, fit) {
+  if (!isTimerIdle(state) || (state.chosenLength && state.activeTaskId)) return state;
+  const own = { ...state, ...ownPreset(state) };
+  if (!fit) {
+    if (!state.planPreset && !state.planSessionId) return state;
+    const seconds = getPresetDurationSeconds(own.preset, 'focus', own.customMinutes);
+    return { ...own, planSessionId: null, durationSec: seconds, secondsLeft: seconds };
+  }
+  const seconds = Math.max(1, Math.round(fit.seconds));
+  if (state.planPreset && state.durationSec === seconds && state.planSessionId === (fit.sessionId || null)) return state;
+  return {
+    ...own,
+    preset: 'custom',
+    customMinutes: clampCustomMinutes(seconds / 60),
+    planPreset: { preset: own.preset, customMinutes: own.customMinutes },
+    planSessionId: fit.sessionId || null,
+    durationSec: seconds,
+    secondsLeft: seconds,
+  };
+}
+
+/** More time on the clock of a focus session that is running or paused. */
+export function extendFocusTimer(state, seconds) {
+  const more = Math.max(0, Math.round(Number(seconds) || 0));
+  if (!more || state.phase !== 'focus' || !state.sessionKey) return state;
+  return { ...state, durationSec: state.durationSec + more, secondsLeft: state.secondsLeft + more };
 }
 
 /**
@@ -219,7 +278,7 @@ export function startFocusTimer(state, nowMs = Date.now()) {
 
   const isFocusWithTask = state.phase === 'focus' && Boolean(state.activeTaskId);
   const startsFocusSession = state.phase === 'focus';
-  const sessionKey = startsFocusSession ? (state.sessionKey || createSessionKey(nowMs)) : state.sessionKey;
+  const sessionKey = startsFocusSession ? (state.sessionKey || newSessionKey(state, nowMs)) : state.sessionKey;
   const sessionStartedAt = startsFocusSession
     ? (state.sessionStartedAt || new Date(nowMs).toISOString())
     : state.sessionStartedAt;
@@ -461,6 +520,8 @@ export function selectFocusPreset(state, nextPreset, nextCustomMin, nowMs = Date
       checkpointFlushedSec: 0,
       sessionKey: null,
       sessionStartedAt: null,
+      planSessionId: null,
+      chosenLength: true,
     },
     statusTransition: null,
     pauseCheckpoint: null,
@@ -495,14 +556,16 @@ export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
   const elapsed = getPhaseElapsedSeconds(state, nowMs);
   const finalizedFocus = buildFinalizedFocusPayload(state, 'switched', elapsed, nowMs);
   const focusSec = getPresetDurationSeconds(own.preset, 'focus', own.customMinutes);
+  // The old length was made for the old task.
+  const fresh = Boolean(finalizedFocus) || (Boolean(state.planPreset) && isTimerIdle(state));
   const continuesSession = state.phase === 'focus' && !state.activeTaskId && Boolean(state.sessionKey);
 
   return {
     state: {
       ...own,
       phase: finalizedFocus ? 'focus' : state.phase,
-      durationSec: finalizedFocus ? focusSec : state.durationSec,
-      secondsLeft: finalizedFocus ? focusSec : state.secondsLeft,
+      durationSec: fresh ? focusSec : state.durationSec,
+      secondsLeft: fresh ? focusSec : state.secondsLeft,
       running: finalizedFocus ? false : state.running,
       startedAtMs: finalizedFocus ? null : state.startedAtMs,
       accumulatedPhaseSec: finalizedFocus ? 0 : state.accumulatedPhaseSec,
@@ -511,6 +574,8 @@ export function selectFocusTask(state, nextTask, nowMs = Date.now()) {
       sessionStartedAt: continuesSession ? state.sessionStartedAt : null,
       activeTaskId: nextTaskId,
       activeTaskSnapshot: nextSnapshot,
+      planSessionId: null,
+      chosenLength: false,
     },
     // The timer is already running on it: same status as pressing Start.
     statusTransition: continuesSession && state.running && nextTaskId
@@ -557,6 +622,8 @@ export function startFocusForTask(state, nextTask, nowMs = Date.now(), planSessi
       sessionStartedAt,
       activeTaskId: nextTaskId,
       activeTaskSnapshot: nextSnapshot,
+      planSessionId: null,
+      chosenLength: false,
     },
     statusTransition: nextTaskId ? { taskId: nextTaskId, status: 'in_progress' } : null,
     pauseCheckpoint: null,

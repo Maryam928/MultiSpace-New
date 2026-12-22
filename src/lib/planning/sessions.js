@@ -9,6 +9,7 @@
  * - Work is a saved `focus_sessions` row (timer, or typed by hand with preset "manual").
  *   Its key names the session, so the same work can't be saved twice and every device
  *   can tell what it belongs to.
+ * - `pushed` (the time it had) and `placed` mark sessions the timer moved or added; see focusRoom.js.
  * - A session has `cut` when the rest of its time was needed by something else.
  * - Time passing never counts as work. A session that ends unfinished stays as it was;
  *   what is left is planned again once, because it is still in the task's remaining time.
@@ -133,8 +134,8 @@ export function withUnsavedWork(tasks, rows, userId) {
 export function sessionKeepBlocks(sessions, now, { fresh = false, restart = false, done = null, focusTaskId = null } = {}) {
   return sessions
     .filter((s) => toMs(s.end) > now && !s.cut && minutesLeft(s, done) > 0
-      && ((!fresh && s.accepted) || (!restart && toMs(s.start) <= now) || doneOf(s, done) > 0 || s.taskId === String(focusTaskId)))
-    .map((s) => ({ id: s.id, taskId: s.taskId, start: s.start, end: s.end, minutes: minutesLeft(s, done), begun: doneOf(s, done) > 0 || s.taskId === String(focusTaskId) }));
+      && ((!fresh && (s.accepted || s.pushed || s.placed)) || (!restart && toMs(s.start) <= now) || doneOf(s, done) > 0 || s.taskId === String(focusTaskId)))
+    .map((s) => ({ id: s.id, taskId: s.taskId, start: s.start, end: s.end, minutes: minutesLeft(s, done), begun: doneOf(s, done) > 0 || s.taskId === String(focusTaskId), ...(s.placed ? { placed: true } : {}), ...(s.accepted || s.pushed || s.placed ? { accepted: true } : {}) }));
 }
 
 /** Fixed times without the part already worked in them. */
@@ -172,7 +173,8 @@ export function moveSessions(sessions, moves = []) {
  * @param {string} ctx.userId
  * @param {number} ctx.now
  * @param {Map} [ctx.done]             from workedInSessions
- * @param {boolean} [ctx.accepted]     the plan is the accepted one, so its sessions stay where they are
+ * @param {boolean|((row) => boolean)} [ctx.accepted]  the plan is the accepted one (for all, or for these
+ *   rows of it), so its sessions stay where they are
  * @param {boolean} [ctx.restart]      see sessionKeepBlocks
  * @param {string|null} [ctx.runningTaskId]  its timer is running, so its remaining time isn't final
  * @param {Set<string>} [ctx.closedTaskIds]  finished or cancelled tasks
@@ -184,6 +186,7 @@ export function syncSessions(sessions, plan, { userId, now, done = null, accepte
   const added = [];
   const current = (s) => changed.get(s.id) || s;
   // Accepted times given to more urgent work: said until the plan is accepted again.
+  const isAccepted = typeof accepted === 'function' ? accepted : () => Boolean(accepted);
   const pushed = new Set(accepted ? plan.rearranged || [] : []);
   const planned = new Map(plan.tasks.map((r) => [String(r.taskId), r]));
 
@@ -213,8 +216,10 @@ export function syncSessions(sessions, plan, { userId, now, done = null, accepte
     // Nothing was done in these and the plan no longer has them there: they move, or are not needed.
     const free = open.filter((s) => !used.has(s.id) && !doneOf(s, done)).sort((x, y) => toMs(x.start) - toMs(y.start));
     // Partly worked, and something else took the rest of its time: it ends here.
+    // So does one worked ahead of its time when the task needs the rest of it no more.
+    const settled = ['scheduled', 'partial', 'unscheduled'].includes(r.outcome);
     const cut = open.filter((s) => !used.has(s.id) && doneOf(s, done) > 0
-      && (loose.length || plan.blocks.some((b) => b.taskId !== taskId && toMs(b.start) < toMs(s.end) && toMs(b.end) > Math.max(toMs(s.start), now))));
+      && ((settled && toMs(s.start) > now) || loose.length || plan.blocks.some((b) => b.taskId !== taskId && toMs(b.start) < toMs(s.end) && toMs(b.end) > Math.max(toMs(s.start), now))));
     cut.forEach((s) => changed.set(s.id, { ...s, cut: true }));
     const unfinished = mine
       .filter((s) => (toMs(s.end) <= now || s.cut || cut.includes(s)) && minutesLeft(s, done) > 0 && !(s.next && taken.has(s.next) && !gone.has(s.next)))
@@ -238,7 +243,7 @@ export function syncSessions(sessions, plan, { userId, now, done = null, accepte
       plannedEnd: b.end,
       plannedMinutes: b.minutes,
       pinId: b.pinId ?? null,
-      accepted,
+      accepted: isAccepted(r),
       madeRoom: false,
       done: 0,
       next: null,
@@ -269,7 +274,7 @@ export function syncSessions(sessions, plan, { userId, now, done = null, accepte
       continue;
     }
     const next = { ...current(s), done: doneOf(s, done) };
-    if (toMs(next.end) > now && planned.has(s.taskId)) next.accepted = s.accepted || accepted;
+    if (toMs(next.end) > now && planned.has(s.taskId)) next.accepted = s.accepted || isAccepted(planned.get(s.taskId));
     // Before the plan is accepted, a time the person didn't choose is only a suggestion.
     if (!s.accepted && !next.pinId && !next.done && toMs(next.start) > now) {
       Object.assign(next, { plannedStart: next.start, plannedEnd: next.end, plannedMinutes: next.minutes });

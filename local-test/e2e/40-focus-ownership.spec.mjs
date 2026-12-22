@@ -29,6 +29,7 @@ test('FOCUS-01 signing out stops the Owner\'s timer; the next account starts cle
   await login(page, 'editor');
   await page.goto('app/focus');
   await settled(page);
+  await expect(page.locator('main')).not.toHaveText(/^\s*Loading\s*$/, { timeout: 20_000 }); // the page's own code has arrived
   const text = await mainText(page);
   await page.waitForTimeout(3000);
   const rows = (await admin.from('focus_sessions').select('user_id, task_id').gte('created_at', since)).data || [];

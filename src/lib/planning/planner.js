@@ -27,6 +27,9 @@
  * - A task others wait for takes over their importance and deadline [priority inheritance].
  * - When a task that can still make its deadline would be late, it goes first and may take
  *   accepted times from others [preemption]. Times the user fixed are never touched.
+ * - A task that can't be finished before its deadline any more still gets as much time before
+ *   it as there is, and what is left of it (or of a task already overdue) comes right after,
+ *   before work that can wait: as long as that makes no other task late.
  * - Deadlines are never changed; the engine only reports risk or infeasibility.
  * - Multi-assignee tasks: each person gets an independent plan. A shared task is planned
  *   only for its assignees, with THEIR status and remaining estimate. Other members'
@@ -60,6 +63,8 @@ const FEASIBILITY_DAYS = 60;
 const BALANCE_DAYS = 7;
 /** Tries at saving tasks that would be late; each one re-plans, so keep it small. */
 const RESCUE_ROUNDS = 8;
+const LATE_FIRST_ROUNDS = 4;
+const LATE_FIRST_TRIES = 6;
 const INACTIVE_EVENT = new Set(['cancelled', 'canceled', 'completed', 'done']);
 
 export const PLAN_DEFAULTS = Object.freeze({
@@ -126,14 +131,22 @@ export function planRangeEnd(now, availability) {
  * @param {number|null} [options.sessionMinutes]  longest single session; null = no limit
  * @param {number} [options.focusMinutesLeft]  what the running timer still has to go
  * @param {Object<string, number>} [options.pausedMinutes]  task id -> minutes of its paused focus session
+ * @param {Set<string>|'none'} [options.mayTake]  who may take accepted times from others: these
+ *   tasks, or nobody. Left out: any task that would be late.
  * @param {boolean} [options.holdCurrent]  a session keeps its time until it is over
  * @param {boolean} [options.quick]  one pass, no second tries: for feedback while dragging
  * @param {number} [options.reservePercent=0]  share of each day's hours kept free
  */
-export function buildPlan(tasks = [], options = {}) {
+export function buildPlan(rows = [], options = {}) {
+  // The same tasks give the same plan, whatever order they were loaded in.
+  const tasks = (Array.isArray(rows) ? rows : []).filter(Boolean).sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const now = toMs(options.now) ?? Date.now();
   const horizonEnd = options.rangeEnd ?? now + (options.horizonDays ?? PLAN_DEFAULTS.horizonDays) * DAY_MS;
-  const keepBlocks = Array.isArray(options.keepBlocks) ? options.keepBlocks : [];
+  // What was accepted for work that now waits for something with no known end stays where it is:
+  // it can't be done yet, but it is not this plan's to give away.
+  const waiting = waitingTasks(tasks, options);
+  const keepBlocks = (Array.isArray(options.keepBlocks) ? options.keepBlocks : [])
+    .map((b) => (b.accepted && waiting.has(String(b.taskId)) ? { ...b, stay: true, waiting: true } : b));
   // The same for every try below, and the slowest part, so worked out once.
   const range = { fromMs: now, toMs: horizonEnd };
   const freeSlots = buildFreeSlots(options.availability, { ...range, busy: options.busy || [] });
@@ -150,7 +163,15 @@ export function buildPlan(tasks = [], options = {}) {
   };
   const shared = { ...options, now, horizonEnd, laterMinutes, freeSlots, workSlots };
   if (options.quick) return planOnce(tasks, { ...shared, keepBlocks }, new Set(), new Set());
-  let best = settle(tasks, { ...shared, keepBlocks });
+  // Accepted times stay where they are: a missed session, a timer or another page is no reason to
+  // move them. Only a task the person added or changed since may still ask for one of them.
+  if (options.mayTake && keepBlocks.some((b) => b.accepted)) {
+    const still = settle(tasks, { ...shared, asIs: true, keepBlocks: keepBlocks.map((b) => (b.accepted || b.begun ? { ...b, stay: true, waiting: b.waiting || options.mayTake === 'none' } : b)) });
+    const asks = (id) => options.mayTake !== 'none' && options.mayTake.has(id);
+    if (![...lateTasks(still, now).map((r) => r.taskId), ...lateWork(still)].some(asks)) return { ...still, rearranged: [] };
+  }
+  let used = { ...shared, keepBlocks };
+  let best = settle(tasks, used);
   // Something is still late that need not be. Give up, one step at a time, what is in its way:
   // accepted sessions up to the last missed deadline, all of them, the time kept free until then.
   const steps = [['soon', false], ['all', false], ['none', true], ['all', true]];
@@ -159,21 +180,199 @@ export function buildPlan(tasks = [], options = {}) {
     if (!late.length) break;
     if (openReserve ? !options.reservePercent : !keepBlocks.length) continue;
     const until = Math.max(...late.map((r) => toMs(r.deadline)));
-    const kept = drop === 'none' ? keepBlocks : keepBlocks.filter((b) => b.begun || (drop === 'soon' && toMs(b.start) >= until));
-    const plan = settle(tasks, { ...shared, keepBlocks: kept, noReserveUntil: openReserve ? until : now });
+    const kept = drop === 'none' ? keepBlocks : keepBlocks.filter((b) => b.begun || b.stay || (drop === 'soon' && toMs(b.start) >= until));
+    const attempt = { ...shared, keepBlocks: kept, noReserveUntil: openReserve ? until : now };
+    const plan = settle(tasks, attempt);
     if (lateness(plan, now) >= lateness(best, now)) continue;
-    const still = new Set(plan.blocks.map((b) => `${b.taskId}|${b.start}`));
-    const moved = keepBlocks.filter((b) => toMs(b.start) > now && !still.has(`${b.taskId}|${iso(toMs(b.start))}`)).map((b) => String(b.taskId));
-    best = drop === 'none' ? plan : { ...plan, rearranged: [...new Set(moved)].filter((id) => plan.tasks.some((r) => r.taskId === id)) };
+    best = drop === 'none' ? plan : { ...plan, rearranged: movedTasks(plan, keepBlocks, now) };
+    used = attempt;
   }
-  return best;
+  // Too late to finish these in time: they come first all the same, the first due before the
+  // others, when that gives them more time before the deadline and makes nobody else late.
+  const minBlock = options.minBlockMinutes ?? PLAN_DEFAULTS.minBlockMinutes;
+  const { ids, short } = outOfTime(best, minBlock);
+  // Before the work that can still be on time, or else only before the rest; and when the
+  // accepted times leave no way to do that, by planning them again.
+  const begunOnly = used.keepBlocks.filter((b) => b.begun || b.stay || toMs(b.start) <= now);
+  const ways = !short ? [] : [
+    ...ids.slice(0, 4).flatMap((_, i) => [true, false].map((ahead) => ({ n: ids.length - i, ahead }))),
+    ...(begunOnly.length < used.keepBlocks.length ? [{ n: ids.length, ahead: true, keepBlocks: begunOnly }] : []),
+  ];
+  for (const { n, ...way } of ways) {
+    const plan = settle(tasks, { ...used, ...way, first: new Set(ids.slice(0, n)) });
+    const change = ids.map((id) => minutesInTime(plan, id) - minutesInTime(best, id)).find((x) => Math.abs(x) >= minBlock) || 0;
+    if (change <= 0 || lateness(plan, now) > lateness(best, now)) continue;
+    best = { ...plan, rearranged: [...new Set([...best.rearranged, ...plan.rearranged, ...(way.keepBlocks ? movedTasks(plan, keepBlocks, now) : [])])] };
+    used = { ...used, ...way, first: new Set(ids.slice(0, n)) };
+    break;
+  }
+  const next = lateFirst(tasks, best, used, keepBlocks, minBlock);
+  if (!keepBlocks.length) return next;
+  // The accepted times stay as they are unless the new ones are really better. Both are
+  // measured the same way every time, so a plan can't go back and forth between two answers.
+  const asIs = planOnce(tasks, { ...shared, keepBlocks, asIs: true }, new Set(), new Set());
+  const unplanned = (plan) => plan.tasks.reduce((sum, r) => sum + (r.unscheduledMinutes || 0), 0);
+  const whole = asIs.blocks.every((b) => b.kept || b.pinned) && unplanned(asIs) <= unplanned(next);
+  return whole && !isBetter(next, asIs, now) ? { ...asIs, rearranged: [] } : next;
+}
+
+/** Fewer or less important delays; then, for late work (first due first), more time before the deadline; then sooner. */
+function isBetter(a, b, now) {
+  const less = lateness(a, now) - lateness(b, now);
+  if (less) return less < 0;
+  const ids = lateWork(b);
+  const step = PLAN_DEFAULTS.minBlockMinutes;
+  for (const measure of [(plan, id) => -Math.floor(minutesInTime(plan, id) / step), (plan, id) => Math.floor(waitOf(plan, id) / (step * MINUTE_MS))]) {
+    for (const id of ids) {
+      const [x, y] = [measure(a, id), measure(b, id)];
+      if (x !== y) return x < y;
+    }
+  }
+  return false;
+}
+
+/** Tasks already overdue or that can't be done in time, the first due first. */
+function lateWork(plan) {
+  return plan.tasks
+    .filter((r) => r.deadline && r.outcome !== 'blocked' && r.blocks?.length
+      && plan.warnings.some((w) => w.taskId === r.taskId && (w.type === 'overdue' || w.type === 'deadline_infeasible')))
+    .sort((a, b) => toMs(a.deadline) - toMs(b.deadline) || a.taskId.localeCompare(b.taskId))
+    .map((r) => r.taskId);
+}
+
+/** How long the work of a task waits, on average. */
+function waitOf(plan, id) {
+  const r = plan.tasks.find((x) => x.taskId === id);
+  if (!r?.blocks?.length || r.unscheduledMinutes) return Infinity;
+  return r.blocks.reduce((sum, b) => sum + ((toMs(b.start) + toMs(b.end)) / 2) * b.minutes, 0) / Math.max(1, r.blocks.reduce((sum, b) => sum + b.minutes, 0));
+}
+
+/**
+ * What is late already, or can't be done in time, comes before work that can wait. Tasks this
+ * would make late keep the times they have, and it goes around them.
+ */
+function lateFirst(tasks, start, used, accepted, minBlock) {
+  const { now } = used;
+  const chosen = new Set(accepted.filter((b) => b.placed).map((b) => String(b.taskId))); // its time was asked for
+  const ids = lateWork(start).filter((id) => !chosen.has(id));
+  if (!ids.length) return start;
+  const others = start.tasks.filter((r) => r.deadline && !ids.includes(r.taskId)).map((r) => r.taskId);
+  /** `front` before everything but the `guarded`, which stay where they are in `from`. */
+  const place = (from, front, guarded) => settle(tasks, {
+    ...used,
+    keepBlocks: [
+      ...used.keepBlocks.filter((b) => !guarded.has(String(b.taskId))),
+      ...from.blocks.filter((b) => guarded.has(b.taskId) && !b.pinned).map((b) => {
+        const { begun, stay, waiting } = used.keepBlocks.find((k) => k.id && k.id === b.sessionId) || {};
+        return { ...b, id: b.sessionId ?? null, begun, stay, waiting };
+      }),
+    ],
+    first: new Set(front),
+    ahead: true,
+    front: true,
+    guarded,
+  });
+  /** No late task loses time before its deadline, and nobody else becomes late. */
+  const harmless = (plan, from) => {
+    const already = new Set(lateTasks(from, now).map((r) => r.taskId));
+    return ids.every((id) => minutesInTime(plan, id) - minutesInTime(from, id) > -1) && lateTasks(plan, now).every((r) => already.has(r.taskId));
+  };
+  /** The late task due first, among those whose times change, waits less. */
+  const isSooner = (plan, from) => (ids.map((id) => waitOf(from, id) - waitOf(plan, id)).find((x) => Math.abs(x) >= minBlock * MINUTE_MS) || 0) > 0;
+  /** All the late tasks first, around those they would make late. */
+  const allFirst = (from) => {
+    const guarded = new Set();
+    for (let round = 0; round < LATE_FIRST_ROUNDS; round += 1) {
+      const plan = place(from, ids, guarded);
+      if (harmless(plan, from)) return { plan: isSooner(plan, from) ? plan : from, guarded };
+      const size = guarded.size;
+      lateTasks(plan, now).forEach((r) => { if (!ids.includes(r.taskId)) guarded.add(r.taskId); });
+      // Still not enough: nobody with a deadline moves.
+      if (guarded.size === size || round === LATE_FIRST_ROUNDS - 2) others.forEach((id) => guarded.add(id));
+      if (guarded.size === size) break;
+    }
+    return { plan: from, guarded };
+  };
+
+  let { plan: best, guarded } = allFirst(start);
+  // They don't all fit before a task that can still be on time. Those that do fit, whole, go
+  // before it all the same: it only moves later, still in time, and the rest goes around it.
+  if (guarded.size && ids.length > 1) {
+    let front = [];
+    let moved = null;
+    for (const id of ids.slice(0, LATE_FIRST_TRIES)) {
+      const plan = place(start, [...front, id], new Set());
+      if (!harmless(plan, start)) continue;
+      front = [...front, id];
+      moved = plan;
+    }
+    if (moved) {
+      const { plan } = allFirst(moved);
+      if (harmless(plan, best) && isSooner(plan, best)) best = plan;
+    }
+  }
+  if (best === start) return start;
+  return { ...best, rearranged: [...new Set([...start.rearranged, ...movedTasks(best, accepted, now)])].filter((id) => !ids.includes(id)) };
+}
+
+/** Finished for everyone on it, or cancelled: nothing has to wait for it. */
+function isFinished(task) {
+  const status = normalizeStatus(task?.status);
+  if (status === 'cancelled') return true;
+  return hasAssignees(task) ? task.assignees.every((a) => a.status === 'done') : status === 'done';
+}
+
+/** Somebody else still has a part of this shared task to do, however much of mine is left. */
+const othersAreWorking = (task, userId) => Boolean(userId) && hasAssignees(task) && task.assignees.some((a) => String(a.user_id) !== String(userId) && a.status !== 'done');
+
+/**
+ * Tasks that wait, directly or through others, for work with no end this plan can know:
+ * someone else's part, the task on the timer, or one without a length.
+ */
+function waitingTasks(tasks, { dependencies = [], userId = null, unfinalizedFocusTaskId = null }) {
+  const byId = new Map(tasks.map((t) => [String(t.id), t]));
+  const unknown = (task) => {
+    const mine = userId ? personalTaskView(task, userId) : task;
+    return !mine || othersAreWorking(task, userId) || String(task.id) === String(unfinalizedFocusTaskId) || !(Number(mine.estimated_minutes) > 0);
+  };
+  const links = (Array.isArray(dependencies) ? dependencies : [])
+    .map((d) => [String(d.task_id ?? d.taskId ?? ''), byId.get(String(d.depends_on_task_id ?? d.dependsOnTaskId ?? ''))])
+    .filter(([id, before]) => id && before && String(before.id) !== id && !isFinished(before));
+  const waiting = new Set();
+  for (let size = -1; size !== waiting.size;) {
+    size = waiting.size;
+    for (const [id, before] of links) if (waiting.has(String(before.id)) || unknown(before)) waiting.add(id);
+  }
+  return waiting;
+}
+
+/** Tasks whose accepted times ahead are not in this plan any more. */
+function movedTasks(plan, keepBlocks, now) {
+  const still = new Set(plan.blocks.map((b) => `${b.taskId}|${b.start}`));
+  const moved = keepBlocks.filter((b) => toMs(b.start) > now && !still.has(`${b.taskId}|${iso(toMs(b.start))}`)).map((b) => String(b.taskId));
+  return [...new Set(moved)].filter((id) => plan.tasks.some((r) => r.taskId === id));
+}
+
+/** Minutes a task gets before its deadline. */
+function minutesInTime(plan, id) {
+  const r = plan.tasks.find((x) => x.taskId === id);
+  const due = toMs(r?.deadline);
+  return due === null ? 0 : (r.blocks || []).reduce((sum, b) => sum + Math.max(0, Math.min(toMs(b.end), due) - toMs(b.start)) / MINUTE_MS, 0);
+}
+
+/** Tasks that can't be finished in time, the first due first; `short`: one of them could still get more time. */
+function outOfTime(plan, minBlock) {
+  const late = plan.warnings
+    .filter((w) => w.type === 'deadline_infeasible' && plan.tasks.find((r) => r.taskId === w.taskId)?.outcome !== 'blocked')
+    .sort((a, b) => toMs(a.deadline) - toMs(b.deadline) || a.taskId.localeCompare(b.taskId));
+  return { ids: late.map((w) => w.taskId), short: late.some((w) => w.availableMinutes - minutesInTime(plan, w.taskId) >= minBlock) };
 }
 
 /** Plans, then re-plans with the tasks in trouble first: late ones, then ones eating the time kept free. */
 function settle(tasks, options) {
   const { now } = options;
-  const rush = new Set();
-  const urgent = new Set(); // may also take accepted times
+  const rush = new Set(options.first);
+  const urgent = new Set(options.first); // may also take accepted times
   const givenUp = new Set();
   let plan = planOnce(tasks, options, rush, urgent);
   let best = plan;
@@ -375,11 +574,9 @@ function planOnce(tasks, options, rush, urgentNow) {
     if (!prereqsOf.has(taskId)) prereqsOf.set(taskId, new Set());
     prereqsOf.get(taskId).add(before);
   }
-  const openPrereqs = (taskId) =>
-    [...(prereqsOf.get(taskId) || [])].filter((id) => {
-      const st = normalizeStatus(allById.get(id)?.status);
-      return st !== 'done' && st !== 'cancelled';
-    });
+  const openPrereqs = (taskId) => [...(prereqsOf.get(taskId) || [])].filter((id) => !isFinished(allById.get(id)));
+  // Its end is known only when it is planned here and nobody else still has a part of it to do.
+  const hasKnownEnd = (id) => byId.has(id) && !othersAreWorking(allById.get(id), userId);
 
   // 4) Order. First, a task takes over the importance of the tasks waiting for it, and
   //    must be done while they can still make their own deadline.
@@ -407,8 +604,11 @@ function planOnce(tasks, options, rush, urgentNow) {
       }
     }
   }
+  const isShort = (c) => Boolean(options.first?.has(c.base.taskId));
   candidates.sort((a, b) =>
-    Number(b.rush) - Number(a.rush) || (a.rush ? a.dueBy - b.dueBy : 0) ||
+    Number(b.rush) - Number(a.rush) ||
+    // Among those, the ones that can still be on time before the ones that can't.
+    (a.rush ? Number(isShort(a)) - Number(isShort(b)) : 0) || (a.rush ? a.dueBy - b.dueBy : 0) ||
     a.rank - b.rank ||
     a.dueBy - b.dueBy ||
     a.remaining - b.remaining ||
@@ -487,29 +687,80 @@ function planOnce(tasks, options, rush, urgentNow) {
     else forgiveLateStart(c, pin.start, c.remaining - used - minutes);
   }
 
+  /** The pieces the tasks that can't be on time would take of this free time, besides their sessions that stay. */
+  function lateRoom(list, free, staying) {
+    const out = [];
+    let open = free;
+    const sorted = [...list].sort((a, b) => a.dueBy - b.dueBy);
+    const left = new Map(sorted.map((c) => [c, c.remaining - c.forgiven - (fixedByTask.get(c.base.taskId) || []).reduce((sum, x) => sum + x.minutes, 0)
+      - staying.filter((x) => x.taskId === c.base.taskId).reduce((sum, x) => sum + owed(x), 0)]));
+    const fill = (c, until) => {
+      const fitsWhole = (slot) => Math.min(slot.end, until) - Math.max(slot.start, c.earliestStart) >= left.get(c) * MINUTE_MS;
+      const whole = single && open.some(fitsWhole);
+      for (const slot of open) {
+        if (whole && !fitsWhole(slot)) continue;
+        let start = Math.max(slot.start, c.earliestStart);
+        for (;;) {
+          const most = Math.min(Math.floor((Math.min(slot.end, until) - start) / MINUTE_MS), left.get(c));
+          if (most <= 0 || most < Math.min(minBlock, left.get(c))) break;
+          const minutes = session && most - session >= minBlock ? session : most;
+          const end = start + minutes * MINUTE_MS;
+          out.push({ c, start, end, minutes });
+          left.set(c, left.get(c) - minutes);
+          start = end;
+        }
+      }
+      open = out.reduce((rest, x) => subtractIntervals(rest, [x]), free);
+    };
+    for (const c of sorted) if (c.dueBy > now) fill(c, Math.min(c.dueBy, c.hardEnd));
+    if (options.front) for (const c of sorted) if (left.get(c) > 0) fill(c, c.hardEnd);
+    return out;
+  }
+
   // 4b) Keep blocks from the accepted plan that are still valid, so a small change
   //     (one new task, one edited estimate) doesn't reshuffle the whole schedule.
   //     A kept block must still be in the future, inside free time, after the task's
   //     Available From, before its deadline, and within the task's remaining estimate. Missed (past) blocks
   //     are never kept: their work is simply planned again below.
   const keepBlocks = (Array.isArray(options.keepBlocks) ? options.keepBlocks : [])
-    .map((x) => ({ id: x.id ?? null, taskId: String(x.taskId), start: toMs(x.start), end: toMs(x.end), minutes: x.minutes ?? Infinity, begun: Boolean(x.begun) }))
+    .map((x) => ({ id: x.id ?? null, taskId: String(x.taskId), start: toMs(x.start), end: toMs(x.end), minutes: x.minutes ?? Infinity, begun: Boolean(x.begun), stay: Boolean(x.stay), waiting: Boolean(x.waiting) }))
     .filter((x) => x.start !== null && x.end !== null && x.end > now)
     .sort((x, y) => x.start - y.start);
   // The task in a running focus session keeps its time: now, and the sessions it has later.
-  if (focusNow > 0) reserve(now, now + focusNow * MINUTE_MS);
+  // Nothing new goes there; accepted times that must stay come first and are not pushed out by it.
+  const holdFocus = () => { if (focusNow > 0) reserve(now, now + focusNow * MINUTE_MS); };
+  if (!options.asIs) holdFocus();
 
   // Urgent work that has no room before its deadline takes accepted times from others,
   // the least important first, and no more than it needs.
   const released = new Set();
-  for (const c of candidates.filter((x) => urgentNow.has(x.base.taskId) && Number.isFinite(x.dueBy))) {
+  /** Takes the time `lateRoom` gives to the tasks that can't be on time. */
+  const takeLateRoom = (free, staying = []) => {
+    const list = candidates.filter((x) => isShort(x) && !openPrereqs(x.base.taskId).length);
+    const taken = lateRoom(list, free, staying);
+    for (const { c, start, end, minutes } of taken) {
+      reserve(start, end);
+      if (!fixedByTask.has(c.base.taskId)) fixedByTask.set(c.base.taskId, []);
+      fixedByTask.get(c.base.taskId).push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(start), end: iso(end), minutes });
+    }
+    return taken;
+  };
+  // Late work that comes first (`front`) goes around what must stay; the accepted times it
+  // lands on are given up, and no others.
+  if (options.front) {
+    const mayMove = (x) => !x.begun && !x.stay && !hold(x) && !(options.holdCurrent && x.start <= now && byId.has(x.taskId) && isShort(byId.get(x.taskId))) && !options.guarded.has(x.taskId) && byId.has(x.taskId);
+    const staying = keepBlocks.filter((x) => !mayMove(x));
+    const taken = takeLateRoom(staying.reduce((free, x) => subtractIntervals(free, [x]), slots), staying);
+    keepBlocks.forEach((x) => { if (mayMove(x) && (isShort(byId.get(x.taskId)) || taken.some((y) => y.start < x.end && y.end > x.start))) released.add(x); });
+  }
+  for (const c of candidates.filter((x) => !(options.front && isShort(x)) && urgentNow.has(x.base.taskId) && Number.isFinite(x.dueBy))) {
     const until = Math.min(c.dueBy, c.hardEnd);
     const held = keepBlocks.filter((x) => !released.has(x) && x.taskId !== c.base.taskId && byId.has(x.taskId));
     const open = held.reduce((free, x) => subtractIntervals(free, [x]), slots);
     let missing = c.remaining - sumMinutesBetween(open, c.earliestStart, until);
     const rankOf = (x) => byId.get(x.taskId).rank;
     for (const x of held
-      .filter((k) => k.end > c.earliestStart && k.start < until && !k.begun && !urgentNow.has(k.taskId))
+      .filter((k) => k.end > c.earliestStart && k.start < until && !k.begun && !k.stay && (!urgentNow.has(k.taskId) || (options.ahead && isShort(c) && (!isShort(byId.get(k.taskId)) || byId.get(k.taskId).dueBy > c.dueBy))))
       .sort((a, b) => rankOf(b) - rankOf(a) || b.start - a.start)) {
       if (missing <= 0) break;
       released.add(x);
@@ -520,13 +771,13 @@ function planOnce(tasks, options, rush, urgentNow) {
   const doneBy = (id, ms) => {
     const before = byId.get(id);
     const placed = fixedByTask.get(id) || [];
-    return Boolean(before) && placed.reduce((sum, x) => sum + x.minutes, before.forgiven + before.held) >= before.remaining && placed.every((x) => toMs(x.end) <= ms);
+    return hasKnownEnd(id) && placed.reduce((sum, x) => sum + x.minutes, before.forgiven + before.held) >= before.remaining && placed.every((x) => toMs(x.end) <= ms);
   };
   for (const kb of keepBlocks) {
     if (released.has(kb)) continue;
     const c = byId.get(kb.taskId);
     if (!c && kb.taskId === String(unfinalizedFocusTaskId)) reserve(Math.max(kb.start, now), kb.end);
-    if (!c || !openPrereqs(kb.taskId).every((id) => doneBy(id, kb.start))) continue;
+    if (!c || !(kb.waiting || openPrereqs(kb.taskId).every((id) => doneBy(id, kb.start)))) continue;
     const already = fixedByTask.get(kb.taskId) || [];
     const used = already.reduce((sum, x) => sum + x.minutes, 0);
     const start = Math.max(kb.start, now, c.earliestStart);
@@ -535,7 +786,8 @@ function planOnce(tasks, options, rush, urgentNow) {
     const end = Math.min(kb.end, start + minutes * MINUTE_MS);
     if (end > c.hardEnd) continue;
     // Never hold a task in a place that makes it late: look for an earlier one below.
-    if (c.deadline !== null && c.deadline > now && end > c.deadline) continue;
+    // (The one whose time is now stays: there is no earlier place than now.)
+    if (c.deadline !== null && c.deadline > now && end > c.deadline && !hold(kb) && !options.asIs && !kb.stay) continue;
     if (!slots.some((x) => x.start <= start && x.end >= end)) continue;
     reserve(start, Number.isFinite(kb.minutes) ? kb.end : end);
     already.push({ taskId: c.base.taskId, workspaceId: c.base.workspaceId, start: iso(start), end: iso(end), minutes, kept: true, ...(kb.id ? { sessionId: kb.id } : {}) });
@@ -543,11 +795,17 @@ function planOnce(tasks, options, rush, urgentNow) {
     if (hold(kb)) c.held += owed(kb) - minutes;
     else forgiveLateStart(c, kb.start, c.remaining - used - minutes);
   }
+  if (options.asIs) holdFocus();
   for (const c of candidates) {
     if (!c.held) continue;
     const placed = (fixedByTask.get(c.base.taskId) || []).reduce((sum, x) => sum + x.minutes, 0);
     c.forgiven = Math.max(0, Math.min(c.held, c.remaining - placed));
   }
+
+  // 4c) Tasks that can't be finished in time (`first`): all the time there is before their
+  //     deadline, the first due first. What is left of them is placed below, in its turn,
+  //     unless it comes before the other work (`front`, above).
+  if (options.ahead && !options.front) takeLateRoom(slots);
 
   // 5) Allocate in priority order; a task waiting for others goes after them.
   //    finished: taskId -> finish time (ms) when fully planned, or null when its
@@ -788,7 +1046,7 @@ function planOnce(tasks, options, rush, urgentNow) {
   while (pending.length) {
     // First task (in priority order) whose open prerequisites are all decided.
     const index = pending.findIndex((c) =>
-      openPrereqs(c.base.taskId).every((p) => finished.has(p) || !byId.has(p)),
+      openPrereqs(c.base.taskId).every((p) => finished.has(p) || !hasKnownEnd(p)),
     );
     if (index === -1) {
       // Only a loop is left (the database refuses loops; this guards old or local data).
@@ -803,7 +1061,7 @@ function planOnce(tasks, options, rush, urgentNow) {
     const open = openPrereqs(c.base.taskId);
     // A prerequisite that is not plannable here (no estimate, focus running, someone
     // else's task, not fully planned) has no known finish time: the task must wait.
-    const unknown = open.filter((p) => !byId.has(p) || finished.get(p) == null);
+    const unknown = open.filter((p) => !hasKnownEnd(p) || finished.get(p) == null);
     const fixed = fixedByTask.get(c.base.taskId) || [];
     if (unknown.length) {
       for (const x of fixed) {
@@ -817,7 +1075,7 @@ function planOnce(tasks, options, rush, urgentNow) {
     if (inSessions && !c.rush) {
       for (let i = 0; i < pending.length;) {
         const x = pending[i];
-        if (x.rank === c.rank && !x.rush && openPrereqs(x.base.taskId).every((p) => finished.get(p) != null)) turn.push(...pending.splice(i, 1));
+        if (x.rank === c.rank && !x.rush && openPrereqs(x.base.taskId).every((p) => hasKnownEnd(p) && finished.get(p) != null)) turn.push(...pending.splice(i, 1));
         else i += 1;
       }
     }
