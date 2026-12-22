@@ -89,7 +89,7 @@ export function MiniMonth({ now, tz, locale, lang, days, blocks, onPickDate, t }
   );
 }
 
-/** The session or event that comes next (or is happening now). */
+/** The session or event that comes next (or is happening now). A session whose time is now is going on only while its timer runs. */
 export function NextUpCard({ next, today, onOpen, t }) {
   return (
     <section className="rounded-2xl bg-brand-600 p-3.5 text-on-brand dark:bg-brand-700">
@@ -98,7 +98,7 @@ export function NextUpCard({ next, today, onOpen, t }) {
         <button type="button" onClick={onOpen} className="mt-2 block w-full rounded-xl bg-white/12 p-2.5 text-start transition hover:bg-white/20">
           <span className="flex items-center gap-1.5 text-[11px] font-medium opacity-85">
             {next.kind === 'event' && <CalendarClock className="size-3.5" aria-hidden="true" />}
-            {next.live ? t('schedule.nextUp.now') : t('schedule.nextUp.title')}
+            {t(!next.live ? 'schedule.nextUp.title' : next.kind === 'event' || next.running ? 'schedule.nextUp.now' : 'schedule.nextUp.planned')}
             {next.space && <span className="truncate opacity-90">· {next.space}</span>}
           </span>
           <span dir="auto" className="mt-0.5 block line-clamp-2 text-[15px] font-semibold leading-snug rtl:text-right">{next.title}</span>

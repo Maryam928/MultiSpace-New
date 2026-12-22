@@ -59,7 +59,9 @@ export function FocusScheduleProvider({ children }) {
   const live = phase === 'focus' && activeTask && sessionKey ? { taskId: String(activeTask.id), sessionId: planSessionId } : null;
 
   const latest = useRef({});
-  latest.current = { userId, mine, live, secondsLeft, sessionStartedAt, savingWork, ready, workHistory, allWork, planningExcludedIds, unfinalizedSessionSeconds };
+  // When a running timer ends doesn't change, so it stays right even if the page slept since it was drawn.
+  const endsAt = running ? Date.now() + secondsLeft * 1000 : null;
+  latest.current = { userId, mine, live, secondsLeft, endsAt, sessionStartedAt, savingWork, ready, workHistory, allWork, planningExcludedIds, unfinalizedSessionSeconds };
 
   /** Everything the rules need, read now. Null when the fixed times could not be read: then nothing moves. */
   const readWorld = useCallback(async () => {
@@ -102,7 +104,7 @@ export function FocusScheduleProvider({ children }) {
     const list = readPlanSessions(s.userId);
     if (!list.length) return;
     const now = Date.now();
-    const until = now + s.secondsLeft * 1000;
+    const until = s.endsAt ?? now + s.secondsLeft * 1000;
     if (s.live) {
       // A timer left paused since another day says nothing about today.
       if (s.sessionStartedAt && localDayKey(new Date(s.sessionStartedAt)) !== localDayKey(new Date(now))) return;
@@ -116,7 +118,7 @@ export function FocusScheduleProvider({ children }) {
       const cur = latest.current;
       if (!world || Boolean(cur.live) !== Boolean(s.live) || cur.live?.taskId !== s.live?.taskId || cur.savingWork !== s.savingWork) return;
       const res = cur.live
-        ? { sessions: growOwnSession(world.list, { ...world, ...cur.live, until: world.now + cur.secondsLeft * 1000 }), moves: [] }
+        ? { sessions: growOwnSession(world.list, { ...world, ...cur.live, until: cur.endsAt ?? world.now + cur.secondsLeft * 1000 }), moves: [] }
         : giveBackRoom(world.list, { ...world, leftOf: (id) => (CLOSED.has(cur.mine.get(id)?.status) ? 0 : Number(cur.mine.get(id)?.estimated_minutes) || 0) });
       if (res.sessions !== world.list) store(world.userId, world.list, res.sessions, { moves: res.moves });
     } finally {

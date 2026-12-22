@@ -9,6 +9,8 @@ import { cn } from '../../../utils/cn';
 const TONE = {
   scheduled: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200',
   in_progress: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-200',
+  paused: 'bg-ink-100 text-ink-700 dark:bg-ink-800 dark:text-ink-200',
+  started: 'bg-ink-100 text-ink-700 dark:bg-ink-800 dark:text-ink-200',
   completed: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200',
   missed: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200',
   rescheduled: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200',
@@ -72,11 +74,11 @@ export default function SessionPanel({ session, canWork, onStart, onSave, onOpen
   const say = session.paused ? 'paused' : status === 'missed' && worked > 0 ? 'missedPart' : status;
 
   return (
-    <section className="space-y-4 rounded-2xl border border-ink-200 p-4 dark:border-ink-700" data-session-status={status}>
+    <section className="space-y-4 rounded-2xl border border-ink-200 p-4 dark:border-ink-700" data-session-status={session.shown}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-ink-900 dark:text-white">{range(session.start, session.end)}</p>
-          <span className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', TONE[status])}>
-            {t(`schedule.session.status.${session.paused ? 'paused' : status}`)}
+          <span className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', TONE[session.shown])}>
+            {t(`schedule.session.status.${session.shown}`)}
           </span>
         </div>
         <dl className="grid grid-cols-3 gap-3 text-sm">

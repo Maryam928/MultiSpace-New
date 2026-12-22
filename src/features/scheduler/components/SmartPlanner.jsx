@@ -810,7 +810,7 @@ export default function SmartPlanner({
     for (const b of ahead) {
       const s = toMs(b.start);
       const e = toMs(b.end);
-      if (e > now) list.push({ kind: 'block', id: b.id, s, e, title: titleOf(b.taskId), space: getSpace?.(b.workspaceId)?.name || '' });
+      if (e > now) list.push({ kind: 'block', id: b.id, running: b.running, s, e, title: titleOf(b.taskId), space: getSpace?.(b.workspaceId)?.name || '' });
     }
     for (const ev of scopeEvents.filter(ACTIVE_EVENT)) {
       const s = toMs(ev.starts_at);

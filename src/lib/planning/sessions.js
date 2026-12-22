@@ -309,10 +309,13 @@ export function describeSession(s, { done = null, now, byId, timer = null }) {
   else if (onTimer?.running) status = 'in_progress';
   else if (!ended) status = seconds > 0 || onTimer ? 'in_progress' : 'scheduled';
   else status = seconds > 0 && next ? 'rescheduled' : 'missed';
+  const paused = Boolean(onTimer && !onTimer.running);
   return {
     ...s,
     status,
-    paused: Boolean(onTimer && !onTimer.running),
+    // What is said about it: only a running timer is "in progress"; stopped halfway, it is partly done.
+    shown: paused ? 'paused' : status === 'in_progress' && !onTimer ? 'started' : status,
+    paused,
     running: Boolean(onTimer?.running),
     doneSeconds: seconds,
     savedSeconds: worked.seconds,

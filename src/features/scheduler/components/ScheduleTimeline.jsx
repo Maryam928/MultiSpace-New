@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, CalendarDays, CheckCircle2, ChevronsDownUp, ChevronsUpDown, CircleSlash2, Flag, MapPin, Pause, Pin, Play, Redo2, Target, Users } from 'lucide-react';
+import { CalendarClock, CalendarDays, CheckCircle2, ChevronsDownUp, ChevronsUpDown, CircleDashed, CircleSlash2, Flag, MapPin, Pause, Pin, Play, Redo2, Target, Users } from 'lucide-react';
 import Avatar from '../../../components/ui/Avatar';
 import { PriorityBadge, StatusBadge } from '../../../components/ui/Badge';
 import { MINUTE_MS, buildBoardAxis, calendarDayHours, foldHours, othersOnTask, subtractIntervals, toMs, zonedParts, zonedTimeToUtc } from '../../../lib/planning';
@@ -32,6 +32,8 @@ const DETAIL_GAP = 2;
 /** How a session looks once it is more than a plan. */
 const SESSION_LOOK = {
   in_progress: { icon: Play, text: 'text-sky-700 dark:text-sky-300', box: 'ring-1 ring-sky-400/60' },
+  paused: { icon: Pause, text: 'text-ink-600 dark:text-ink-300', box: 'ring-1 ring-ink-300/70 dark:ring-ink-600' },
+  started: { icon: CircleDashed, text: 'text-ink-600 dark:text-ink-300', box: '' },
   completed: { icon: CheckCircle2, text: 'text-emerald-700 dark:text-emerald-300', box: 'opacity-75' },
   missed: { icon: CircleSlash2, text: 'text-rose-600 dark:text-rose-300', box: 'border-dashed opacity-75' },
   rescheduled: { icon: Redo2, text: 'text-amber-700 dark:text-amber-300', box: 'border-dashed opacity-75' },
@@ -690,9 +692,9 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
   const range = compactTimeRange(timeFmt, it.start, it.end);
   const label = sessionLabel(b);
   const deadlineMs = ctx.deadlineByTask?.get(String(b.taskId)) ?? null;
-  const look = SESSION_LOOK[b.status] || null;
-  const StatusIcon = b.paused ? Pause : look?.icon;
-  const statusText = look ? t(`schedule.session.status.${b.paused ? 'paused' : b.status}`) : '';
+  const look = SESSION_LOOK[b.shown] || null;
+  const StatusIcon = look?.icon;
+  const statusText = look ? t(`schedule.session.status.${b.shown}`) : '';
   const late = !look && deadlineMs !== null && it.end > deadlineMs;
   const medium = height >= 44;
   const roomy = height >= 72;
@@ -715,7 +717,7 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
     <div
       role="button"
       tabIndex={0}
-      data-session={b.status}
+      data-session={b.shown}
       onClick={() => onSelectSession(b.id)}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -787,7 +789,8 @@ function TaskCard({ it, lane, ctx, height, dayView, headH }) {
             {dayView && task && (
               <span style={{ height: rowPx }} className="flex items-center gap-1.5 whitespace-nowrap">
                 <PriorityBadge priority={task.priority || 3} />
-                <StatusBadge status={status || 'todo'} />
+                {/* The session already says whether it is being worked on. */}
+                {!(look && status === 'in_progress') && <StatusBadge status={status || 'todo'} />}
               </span>
             )}
           </span>

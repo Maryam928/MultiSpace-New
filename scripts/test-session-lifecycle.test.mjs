@@ -185,6 +185,7 @@ describe('the sixteen cases of a session', () => {
     d.log(first.id, 25);
     assert.equal(d.left('a'), 35);
     assert.equal(d.view(first.id).status, 'in_progress');
+    assert.equal(d.view(first.id).shown, 'started', 'no timer is running, so it is not shown as going on');
     d.to('2026-12-20 10:00');
     const s = d.view(first.id);
     assert.equal(s.status, 'rescheduled');
@@ -262,7 +263,9 @@ describe('the sixteen cases of a session', () => {
     const ids = d.sessions.map((s) => s.id);
     d.start(ids[0]).to('2026-12-20 09:10', 1);
     assert.deepEqual(d.sessions.map((s) => s.id), ids);
+    assert.equal(d.view(ids[0]).shown, 'in_progress');
     d.pause();
+    assert.equal(d.view(ids[0]).shown, 'paused');
     assert.deepEqual(d.sessions.map((s) => s.id), ids);
     assert.deepEqual([d.view(ids[0]).status, d.view(ids[0]).paused], ['in_progress', true]);
     assert.equal(d.left('a'), 180, 'a pause takes nothing off');

@@ -281,6 +281,47 @@ test('a task cannot be started or finished before the one it waits for, from any
   await settled(page);
 });
 
+test('a stopped timer is not shown as work going on: paused, continued, then stopped', async ({ page }) => {
+  const [me] = people;
+  await seed(me, [{ title: 'Survey', minutes: 180 }]);
+  await open(page, me);
+  await accept(page, me);
+  const panel = page.locator('[data-session-status]');
+  const says = async (text) => {
+    await expect(panel.getByText(text, { exact: true })).toBeVisible();
+    // The card itself: its spoken name and its sign.
+    const survey = page.locator('[data-session]', { hasText: 'Survey' }).first();
+    await expect(survey).toHaveAttribute('aria-label', new RegExp(text));
+    await expect(survey.locator('svg.lucide-play')).toHaveCount(text === 'In progress' ? 1 : 0);
+    await expect(page.getByText('Happening now')).toHaveCount(text === 'In progress' ? 1 : 0);
+    await expect(page.getByText('Planned for now')).toHaveCount(text === 'In progress' ? 0 : 1);
+  };
+  await card(page, 'Survey').first().click();
+  await button(page, 'Start').click();
+  await says('In progress');
+  await page.clock.fastForward('20:00');
+  await button(page, 'Pause').click();
+  await says('Paused');
+  await button(page, 'Continue').click();
+  await says('In progress');
+  await page.clock.fastForward('05:00');
+
+  await page.goto('app/focus');
+  await settled(page);
+  await page.getByRole('button', { name: 'Stop and save' }).click();
+  await settled(page);
+  await page.goto('app/schedule');
+  await ready(page);
+  await page.screenshot({ path: path.join(SHOTS, 'session-stopped.png') });
+  await card(page, 'Survey').first().click();
+  await says('Partly done');
+  await expect(panel.getByText('25m', { exact: true })).toBeVisible();
+  await expect(button(page, 'Continue')).toBeVisible();
+  // Worked and stopped inside its own hour: the session is no longer than it was planned (a minute of rounding).
+  const first = (await stored(page, me)).sort((a, b) => a.start.localeCompare(b.start))[0];
+  expect((Date.parse(first.end) - Date.parse(first.start)) / 60_000).toBeLessThanOrEqual(61);
+});
+
 const timerNow = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ms-focus-session') || 'null'));
 /** Two tasks one after the other today, and the first of them on the timer, `minutes` in. */
 async function workOnFirst(page, who, minutes, lang = 'en') {
