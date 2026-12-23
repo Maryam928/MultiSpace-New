@@ -825,6 +825,10 @@ export default function SmartPlanner({
   const saveEvent = async (payload, id) => {
     if (readOnly) return { error: new Error(t('ui.this_space_schedule_is_readonly')) };
     const res = await data.saveEvent(payload, id);
+    if (res.clash) {
+      const from = toMs(res.clash.starts_at);
+      return { error: new Error(t('schedule.event.error.clash', { event: res.clash.title, date: dateFmt.format(from), end: timeFmt.format(from + eventMinutes(res.clash) * MINUTE_MS) })) };
+    }
     if (res.error) return res;
     toast({ title: id ? t('schedule.event.saved') : t('schedule.event.created'), type: 'success' });
     if (res.droppedFields) toast({ title: t('schedule.event.partialSave'), type: 'info' });
@@ -1332,7 +1336,10 @@ export default function SmartPlanner({
               toast({ title: t('schedule.event.deleted'), type: 'success' });
             }
           }}
-          onStatus={(status) => saveEvent({ ...selectedEvent, status }, selectedEvent.id)}
+          onStatus={async (status) => {
+            const res = await saveEvent({ ...selectedEvent, status }, selectedEvent.id);
+            if (res.error) toast({ title: t('schedule.event.error.save'), description: res.error.message, type: 'error' });
+          }}
           onOpenTask={(task) => {
             setSelectedEventId(null);
             setSelectedTaskId(String(task.id));

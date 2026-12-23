@@ -21,6 +21,7 @@ import {
   saveImportantEvent,
   unlinkPrepTask,
 } from '../../services/importantEvents.service';
+import { findEventClash } from './eventsBoard';
 import { withoutSpaces } from '../../lib/spacePreferences';
 import { getPlanningAvailability, savePlanningAvailability } from '../../services/planning.service';
 import {
@@ -193,6 +194,11 @@ export function usePlanningData({
 
   const saveEvent = useCallback(
     async (event, id = null) => {
+      // Read every event again: this page may show one Space only, or be a little old.
+      const current = await listImportantEvents();
+      if (current.error) return { data: null, error: current.error };
+      const clash = findEventClash(event, current.data, { userId, id });
+      if (clash) return { data: null, error: Object.assign(new Error('Another event is at this time.'), { code: 'event_clash' }), clash };
       const res = await saveImportantEvent(userId, event, id);
       if (res.data) {
         setEvents((old) => [...old.filter((e) => e.id !== res.data.id), res.data].sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at)));

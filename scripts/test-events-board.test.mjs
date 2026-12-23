@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_EVENT_FILTERS, countdownKey, daysUntil, filterEvents, splitEvents } from '../src/features/scheduler/eventsBoard.js';
+import { EMPTY_EVENT_FILTERS, countdownKey, daysUntil, filterEvents, findEventClash, splitEvents } from '../src/features/scheduler/eventsBoard.js';
 
 const TZ = 'Africa/Cairo';
 const now = Date.parse('2026-12-19T20:00:00Z'); // 10 PM in Cairo
@@ -46,4 +46,30 @@ test('days left are calendar days in the schedule time zone', () => {
   assert.equal(key('2026-12-24T10:00:00Z'), 'few');
   assert.equal(key('2027-01-08T10:00:00Z'), 'many');
   assert.equal(key('2027-03-29T10:00:00Z'), 'many'); // 100 days
+});
+
+test('two events cannot share time; touching, closed and other people\'s events are fine', () => {
+  const mine = { user_id: 'me' };
+  const dentist = ev('dentist', '2026-12-24T15:00:00Z', mine);
+  const draft = (startsAt, extra = {}) => ({ title: 'session', starts_at: startsAt, duration_minutes: 120, status: 'scheduled', ...extra });
+  const clash = (d, list = [dentist], id = null) => findEventClash(d, list, { userId: 'me', id })?.id ?? null;
+  assert.equal(clash(draft('2026-12-24T15:00:00Z')), 'dentist');
+  assert.equal(clash(draft('2026-12-24T13:30:00Z')), 'dentist');
+  assert.equal(clash(draft('2026-12-24T13:00:00Z')), null); // ends as it starts
+  assert.equal(clash(draft('2026-12-24T16:00:00Z')), null); // starts as it ends
+  assert.equal(clash(draft('2026-12-24T15:00:00Z'), [{ ...dentist, status: 'cancelled' }]), null);
+  assert.equal(clash(draft('2026-12-24T15:00:00Z', { status: 'completed' })), null);
+  const theirs = { ...dentist, user_id: 'other', workspace_id: 'w1' };
+  assert.equal(clash(draft('2026-12-24T15:00:00Z'), [theirs]), null);
+  assert.equal(clash(draft('2026-12-24T15:00:00Z', { workspace_id: 'w1' }), [theirs]), 'dentist');
+});
+
+test('editing: an event never clashes with itself, and an old clash can be renamed but not moved onto another', () => {
+  const a = ev('a', '2026-12-24T15:00:00Z', { user_id: 'me' });
+  const b = ev('b', '2026-12-24T15:30:00Z', { user_id: 'me' });
+  const run = (d, list = [a, b]) => findEventClash(d, list, { userId: 'me', id: 'a' })?.id ?? null;
+  assert.equal(run({ ...a, title: 'new name' }), null);
+  assert.equal(run({ ...a, starts_at: '2026-12-24T15:10:00Z' }), 'b');
+  assert.equal(run({ ...a, starts_at: '2026-12-24T15:10:00Z' }, [a]), null);
+  assert.equal(run(a, [{ ...a, status: 'cancelled' }, b]), 'b'); // reopening it
 });

@@ -145,6 +145,26 @@ test('an event is added from the Events section', async ({ page }) => {
   ok(await db.from('important_events').delete().eq('user_id', uid).eq('title', 'Robotics cup'));
 });
 
+test('an event is refused while another one has the same time, from any Space', async ({ page }) => {
+  // "Design talk" is personal, 10:00–11:00 UTC; this form belongs to a Space that does not list it.
+  const local = (iso) => page.evaluate((v) => { const d = new Date(v); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }, iso);
+  await open(page, `app/w/${ws}/scheduler/events`);
+  await page.getByRole('button', { name: 'Add event' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('Final exam').fill('Clashing session');
+  const when = dialog.locator('input[type=datetime-local]');
+  await when.fill(await local(at(12)));
+  await dialog.locator('button[type=submit]').click();
+  await expect(dialog.getByRole('alert')).toContainText('"Design talk" is already at this time');
+  await page.screenshot({ path: path.join(SHOTS, 'clash-en.png') });
+  expect(ok(await db.from('important_events').select('id').eq('user_id', uid).eq('title', 'Clashing session'))).toHaveLength(0);
+  await when.fill(await local(at(12, 11))); // starts as the other one ends
+  await dialog.locator('button[type=submit]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card(page, /Clashing session/)).toBeVisible();
+  ok(await db.from('important_events').delete().eq('user_id', uid).eq('title', 'Clashing session'));
+});
+
 test("a Space shows only its own events, and a viewer can't add", async ({ page, browser }) => {
   await open(page, `app/w/${ws}/scheduler/events`);
   await expect(card(page, /Physics final/)).toBeVisible({ timeout: 20_000 });

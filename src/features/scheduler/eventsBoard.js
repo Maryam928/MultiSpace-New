@@ -22,6 +22,25 @@ export function splitEvents(events, now) {
   return { coming, ended };
 }
 
+/**
+ * The first open event that shares time with `draft`, or null. Back-to-back events are fine.
+ * It looks at the person's own events in every Space, plus the events of the draft's Space.
+ * An edit that leaves the time alone is never refused, so an older clash can still be renamed.
+ */
+export function findEventClash(draft, events, { userId, id = null } = {}) {
+  const isClosed = (event) => CLOSED.has(String(event.status || '').toLowerCase());
+  const start = toMs(draft?.starts_at);
+  if (start === null || isClosed(draft)) return null;
+  const end = endOf(draft);
+  const saved = id == null ? null : (events || []).find((e) => String(e.id) === String(id));
+  if (saved && !isClosed(saved) && toMs(saved.starts_at) === start && endOf(saved) === end) return null;
+  return (events || [])
+    .filter((e) => String(e.id) !== String(id) && !isClosed(e) && toMs(e.starts_at) !== null
+      && (String(e.user_id) === String(userId) || (draft.workspace_id && String(e.workspace_id) === String(draft.workspace_id)))
+      && toMs(e.starts_at) < end && endOf(e) > start)
+    .sort((a, b) => toMs(a.starts_at) - toMs(b.starts_at))[0] || null;
+}
+
 /** `prepOf(event)` is the preparation summary: "needs preparation" means linked tasks are still open. */
 export function filterEvents(events, filters, prepOf = () => null) {
   const query = (filters.query || '').trim().toLowerCase();
