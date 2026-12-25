@@ -11,8 +11,8 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+export const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+export const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
 
 /** True when the key is a secret / service_role key that must never be in frontend code. */
 export function looksLikeSecretKey(key) {

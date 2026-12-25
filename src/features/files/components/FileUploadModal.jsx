@@ -1,9 +1,10 @@
-import { useState, useId, useEffect } from 'react';
+import { useState, useId, useEffect, useCallback } from 'react';
 import { Upload, FileUp, X, CheckCircle, AlertCircle, FileText } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/FormControls';
 import Alert from '../../../components/ui/Alert';
+import ProgressBar from '../../../components/ui/ProgressBar';
 import FileTypeIcon from './FileTypeIcon';
 import { FILE_CATEGORIES, validateFile } from '../../../services/files.service';
 import { TASK_STATUSES } from '../../../lib/constants';
@@ -33,6 +34,7 @@ export default function FileUploadModal({
   const [selectedWorkspace, setSelectedWorkspace] = useState('');
   const [error, setError] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
 
   const titleId = useId();
   const catId = useId();
@@ -42,43 +44,59 @@ export default function FileUploadModal({
   const statusId = useId();
   const spaceId = useId();
 
+  // Takes a picked or dropped file, or says why it can't be uploaded.
+  const chooseFile = useCallback((file) => {
+    if (!file) return;
+    const { valid, code, error: reason } = validateFile(file);
+    if (!valid) {
+      const messages = {
+        empty: () => t('files.err.empty'),
+        too_big: () => t('files.err.tooBig', { size: formatBytes(file.size) }),
+      };
+      setError(messages[code]?.() || reason);
+      setSelectedFile(null);
+      return;
+    }
+    setError(null);
+    setSelectedFile(file);
+    setTitle((current) => current || file.name.replace(/\.[^/.]+$/, ''));
+  }, [t]);
+
+  // Start clean only when the window opens. The Spaces list is refreshed in the background
+  // (e.g. on coming back to the tab); that must never clear a file that was already chosen.
   useEffect(() => {
     if (open) {
-      if (initialFile) {
-        setSelectedFile(initialFile);
-        setTitle(initialFile.name.replace(/\.[^/.]+$/, ''));
-      } else {
-        setSelectedFile(null);
-        setTitle('');
-      }
+      setSelectedFile(null);
+      setTitle('');
       setCategory('General');
       setPriority('');
       setPersonalNote('');
       setDeadline('');
       setStatus('');
       setCreateLinkedTask(false);
-      setSelectedWorkspace(workspaceId || (workspaces[0]?.id || ''));
+      setSelectedWorkspace('');
       setError(null);
       setUploading(false);
+      chooseFile(initialFile);
     }
-  }, [open, initialFile, workspaceId, workspaces]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile]);
+
+  // The picked Space while it is still in the list, otherwise the page's Space or the first one.
+  const targetSpace = workspaces.some((w) => w.id === selectedWorkspace)
+    ? selectedWorkspace
+    : workspaceId || workspaces[0]?.id || '';
 
   const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    chooseFile(e.target.files?.[0]);
+    e.target.value = ''; // the same file can be picked again after an error
+  };
 
-    const validation = validateFile(file);
-    if (!validation.valid) {
-      setError(validation.code === 'empty' ? t('files.err.empty') : validation.error);
-      setSelectedFile(null);
-      return;
-    }
-
-    setError(null);
-    setSelectedFile(file);
-    if (!title) {
-      setTitle(file.name.replace(/\.[^/.]+$/, ''));
-    }
+  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+  const handleDrop = (e) => {
+    if (!hasFiles(e)) return; // text dragged into a field
+    e.preventDefault();
+    if (!uploading) chooseFile(e.dataTransfer?.files?.[0]);
   };
 
   const handleSubmit = async (e) => {
@@ -88,7 +106,6 @@ export default function FileUploadModal({
       return;
     }
 
-    const targetSpace = selectedWorkspace || workspaceId;
     if (!targetSpace) {
       setError(t('files.upload.errNoSpace'));
       return;
@@ -99,7 +116,18 @@ export default function FileUploadModal({
     }
 
     setUploading(true);
+    setProgress(0);
     setError(null);
+
+    // A dropped folder, or a file that was moved or deleted since it was chosen.
+    try {
+      await selectedFile.slice(0, 1).arrayBuffer();
+    } catch {
+      setError(t('files.err.unreadable'));
+      setSelectedFile(null);
+      setUploading(false);
+      return;
+    }
 
     try {
       const res = await onUpload({
@@ -112,10 +140,11 @@ export default function FileUploadModal({
         deadline: createLinkedTask && deadline ? new Date(deadline).toISOString() : null,
         status: createLinkedTask ? status : null,
         createLinkedTask,
+        onProgress: setProgress,
       });
 
       if (res?.error) {
-        setError(res.error.code === 'space_suspended' ? t('spacePrefs.frozenError') : (res.error.message || t('files.upload.errGeneric')));
+        setError(res.error.code === 'space_suspended' ? t('spacePrefs.frozenError') : res.error.code === 'network' ? t('files.err.network') : (res.error.message || t('files.upload.errGeneric')));
         setUploading(false);
       } else {
         onClose();
@@ -150,7 +179,7 @@ export default function FileUploadModal({
         </div>
       }
     >
-      <form id="file-upload-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="file-upload-form" onSubmit={handleSubmit} onDragOver={(e) => { if (hasFiles(e)) e.preventDefault(); }} onDrop={handleDrop} className="space-y-4">
         {error && <Alert tone="error" title={error} />}
 
         {/* File Select Area */}
@@ -159,7 +188,6 @@ export default function FileUploadModal({
             <input
               type="file"
               onChange={handleFileChange}
-              accept=".pdf,.docx,.doc,.txt,.markdown,.md,.csv,.png,.jpg,.jpeg,.webp,.gif,.svg,.zip"
               className="sr-only"
             />
             <span className="grid size-11 place-items-center rounded-xl bg-white text-brand-600 shadow-soft dark:bg-ink-800 dark:text-brand-300">
@@ -188,6 +216,7 @@ export default function FileUploadModal({
             <button
               type="button"
               onClick={() => setSelectedFile(null)}
+              disabled={uploading}
               className="rounded-lg p-1 text-ink-400 hover:bg-ink-200/60 hover:text-ink-700 dark:hover:bg-ink-700"
               title={t('files.upload.changeFile')}
             >
@@ -196,11 +225,20 @@ export default function FileUploadModal({
           </div>
         )}
 
+        {uploading && (
+          <div className="space-y-1.5" role="status">
+            <p className="text-xs font-semibold text-ink-700 dark:text-ink-200">
+              {progress < 100 ? t('files.upload.progress', { pct: progress }) : t('files.upload.finishing')}
+            </p>
+            <ProgressBar value={progress} size="sm" label={t('files.upload.title')} />
+          </div>
+        )}
+
         {workspaces.length > 0 && !workspaceId && (
           <Field label={t('files.upload.space')} htmlFor={spaceId}>
             <Select
               id={spaceId}
-              value={selectedWorkspace}
+              value={targetSpace}
               onChange={(e) => setSelectedWorkspace(e.target.value)}
               options={workspaces.map((w) => ({ value: w.id, label: workspaceChoiceLabel(w, t('invites.shared')) }))}
             />

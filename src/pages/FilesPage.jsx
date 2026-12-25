@@ -271,7 +271,7 @@ export default function FilesPage() {
     });
 
     if (uploadErr) {
-      toast({ title: t('files.toast.uploadFailed'), description: uploadErr.code === 'space_suspended' ? t('spacePrefs.frozenError') : uploadErr.message, type: 'error' });
+      toast({ title: t('files.toast.uploadFailed'), description: uploadErr.code === 'space_suspended' ? t('spacePrefs.frozenError') : uploadErr.code === 'network' ? t('files.err.network') : uploadErr.message, type: 'error' });
       return { error: uploadErr };
     }
 

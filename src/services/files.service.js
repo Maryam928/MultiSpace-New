@@ -4,7 +4,7 @@
  * Handles secure file uploads, signed download URLs, private Supabase Storage,
  * file metadata, and optional task integration.
  */
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseUrl, supabaseKey } from '../lib/supabase';
 import { fetchAllPages } from '../lib/fetchAllPages';
 import { hideItem, unhideItem, purgeEntity, processStorageCleanupJobs, setOwnerSharedItemVisibility, isMissingSharedVisibilitySupport } from './hiddenItems.service';
 import { createTask } from './tasks.service';
@@ -40,29 +40,10 @@ export const FILE_CATEGORIES = [
   'Other',
 ];
 
-export const ALLOWED_EXTENSIONS = [
-  '.pdf',
-  '.docx',
-  '.doc',
-  '.txt',
-  '.markdown',
-  '.md',
-  '.csv',
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.webp',
-  '.gif',
-  '.svg',
-  '.zip',
-];
-
 const FILE_COLUMNS =
   'id, user_id, workspace_id, file_name, mime_type, file_size, storage_path, title, category, priority, personal_note, deadline, status, linked_task_id, folder_id, created_at, updated_at';
 
-/**
- * Validates file size and file format/MIME type.
- */
+/** Any type of file is accepted. Only empty files and files over the size limit are refused. */
 export function validateFile(file) {
   if (!file) return { valid: false, error: 'No file provided.' };
 
@@ -71,27 +52,8 @@ export function validateFile(file) {
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
       valid: false,
+      code: 'too_big',
       error: `File size exceeds the 50 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`,
-    };
-  }
-
-  const name = (file.name || '').toLowerCase();
-  const hasAllowedExt = ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext));
-
-  // MIME check or extension fallback
-  const isAllowedMime =
-    file.type.startsWith('image/') ||
-    file.type === 'application/pdf' ||
-    file.type.includes('word') ||
-    file.type.includes('document') ||
-    file.type.startsWith('text/') ||
-    file.type.includes('zip') ||
-    file.type.includes('compressed');
-
-  if (!hasAllowedExt && !isAllowedMime) {
-    return {
-      valid: false,
-      error: 'Unsupported file format. Please upload PDF, DOCX, DOC, TXT, PNG, JPG, or ZIP.',
     };
   }
 
@@ -161,6 +123,40 @@ export async function getAllFilesForUser(userId) {
 }
 
 /**
+ * Sends the file to Storage. The Supabase client can't report progress, so when the caller
+ * wants it the same request goes through XMLHttpRequest. Access rules are the same.
+ */
+async function sendToStorage(storagePath, file, onProgress) {
+  if (!onProgress || typeof XMLHttpRequest === 'undefined') {
+    return supabase.storage.from(STORAGE_BUCKET).upload(storagePath, file, { cacheControl: '3600', upsert: false });
+  }
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  if (!token) return { error: Object.assign(new Error('Please sign in again.'), { statusCode: '401' }) };
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    const lost = () => resolve({ error: Object.assign(new Error('The connection was lost during the upload.'), { code: 'network' }) });
+    xhr.open('POST', `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/${STORAGE_BUCKET}/${storagePath}`);
+    xhr.setRequestHeader('apikey', supabaseKey);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('x-upsert', 'false');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    xhr.onerror = lost;
+    xhr.onabort = lost;
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { resolve({ error: null }); return; }
+      let body = {};
+      try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      resolve({ error: Object.assign(new Error(body.message || `HTTP ${xhr.status}`), { statusCode: String(body.statusCode || xhr.status) }) });
+    };
+    const form = new FormData();
+    form.append('cacheControl', '3600');
+    form.append('', file);
+    xhr.send(form);
+  });
+}
+
+/**
  * Uploads a physical file to Supabase Storage and records metadata in database.
  * If database insert fails, safely cleans up the storage object.
  */
@@ -176,6 +172,7 @@ export async function uploadFile({
   status = null,
   createLinkedTask = false,
   folderId = null,
+  onProgress = null, // called with 0–100 while the file is being sent
 }) {
   if (!supabase) return { data: null, error: new Error('Supabase client is not configured') };
   if (!userId || !workspaceId) return { data: null, error: new Error('Missing user or workspace identifier') };
@@ -195,18 +192,13 @@ export async function uploadFile({
   const storagePath = generateStoragePath(userId, workspaceId, file.name);
 
   // 1. Upload to Supabase Storage bucket
-  const { error: storageError } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(storagePath, file, {
-      cacheControl: '3600',
-      upsert: false,
-    });
+  const { error: storageError } = await sendToStorage(storagePath, file, onProgress);
 
   if (storageError) {
     const frozen = await frozenSpaceError(storageError, workspaceId);
     return {
       data: null,
-      error: frozen || new Error(`Storage upload failed: ${storageError.message}`),
+      error: frozen || Object.assign(new Error(`Storage upload failed: ${storageError.message}`), { code: storageError.code }),
     };
   }
 
